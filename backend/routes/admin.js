@@ -45,6 +45,10 @@ async function saveExtraRoles(userId, roles){
   await pool.query('DELETE FROM user_roles WHERE user_id = ?', [userId]);
   for(const k of roles) await pool.query('INSERT INTO user_roles (user_id, role_key) VALUES (?, ?)', [userId, k]);
 }
+// Only an Owner (or the Builder) may hand out the Owner job, or change, turn off or reset an Owner. Otherwise someone with only the Admin job could make themselves Owner.
+const isOwnerish = u => !!u && (u.role_key === 'builder' || (u.roles || [u.role_key]).includes('owner'));
+async function rolesOf(u){ const [x] = await pool.query('SELECT role_key FROM user_roles WHERE user_id = ?', [u.id]); return [u.role_key].concat(x.map(r => r.role_key)); }
+async function ownerGuard(req, target){ if(isOwnerish(req.user)) return false; return (await rolesOf(target)).includes('owner'); }
 router.get('/users', R, wrap(async (req, res) => {
   const [us] = await pool.query('SELECT * FROM users ORDER BY id');
   const [ov] = await pool.query('SELECT user_id, perm_key, level FROM user_permissions');
@@ -62,6 +66,7 @@ router.post('/users', W, wrap(async (req, res) => {
   if(!role.length) return res.status(400).json({ error: 'unknown_role' });
   if(b.role === 'builder' && req.user.role_key !== 'builder') return res.status(403).json({ error: 'forbidden' });
   const xr = await cleanExtraRoles(b.extraRoles, b.role); if(xr.error) return res.status(xr.error === 'forbidden' ? 403 : 400).json({ error: xr.error });
+  if((b.role === 'owner' || xr.roles.includes('owner')) && !isOwnerish(req.user)) return res.status(403).json({ error: 'owner_only' });
   const [dupe] = await pool.query('SELECT id FROM users WHERE email = ?', [email]);
   if(dupe.length) return res.status(409).json({ error: 'email_in_use' });
   let username = String(b.username || '').trim().toLowerCase();
@@ -101,6 +106,8 @@ router.patch('/users/:id', W, wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [id]); const u = rows[0];
   if(!u) return res.status(404).json({ error: 'not_found' });
   if(u.role_key === 'builder' && req.user.role_key !== 'builder') return res.status(403).json({ error: 'forbidden' });
+  if(await ownerGuard(req, u)) return res.status(403).json({ error: 'owner_only' });
+  if(!isOwnerish(req.user) && (b.role === 'owner' || (Array.isArray(b.extraRoles) && b.extraRoles.includes('owner')))) return res.status(403).json({ error: 'owner_only' });
   const sets = [], vals = [], changed = {};
   if(b.name !== undefined){ const n = String(b.name).trim(); if(!n) return res.status(400).json({ error: 'name_required' }); sets.push('name = ?'); vals.push(n); changed.name = n; }
   if(b.email !== undefined){
@@ -161,6 +168,7 @@ router.post('/users/:id/disable', W, wrap(async (req, res) => {
   const id = Number(req.params.id);
   const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [id]); const u = rows[0];
   if(!u) return res.status(404).json({ error: 'not_found' });
+  if(await ownerGuard(req, u)) return res.status(403).json({ error: 'owner_only' });
   if(id === Number(req.user.id)) return res.status(409).json({ error: 'cannot_disable_self' });
   if(u.role_key === 'builder'){
     if(req.user.role_key !== 'builder') return res.status(403).json({ error: 'forbidden' });
@@ -176,6 +184,7 @@ router.post('/users/:id/enable', W, wrap(async (req, res) => {
   const id = Number(req.params.id);
   const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [id]); const u = rows[0];
   if(!u) return res.status(404).json({ error: 'not_found' });
+  if(await ownerGuard(req, u)) return res.status(403).json({ error: 'owner_only' });
   if(u.role_key === 'builder' && req.user.role_key !== 'builder') return res.status(403).json({ error: 'forbidden' });
   if(u.status === 'active') return res.json({ ok: true });
   await pool.query("UPDATE users SET status = 'active', disabled_at = NULL, failed_count = 0, locked_until = 0 WHERE id = ?", [id]);
@@ -188,6 +197,7 @@ router.post('/users/:id/reset-password', W, wrap(async (req, res) => {
   const id = Number(req.params.id), mode = (req.body && req.body.mode) === 'email' ? 'email' : 'temp';
   const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [id]); const u = rows[0];
   if(!u) return res.status(404).json({ error: 'not_found' });
+  if(await ownerGuard(req, u)) return res.status(403).json({ error: 'owner_only' });
   if(u.role_key === 'builder' && req.user.role_key !== 'builder') return res.status(403).json({ error: 'forbidden' });
   if(u.auth_mode === 'google') return res.status(409).json({ error: 'google_only' });
   if(mode === 'email'){ await sendInvite(u, req.ip, req.user); return res.json({ ok: true }); }
@@ -205,6 +215,7 @@ router.post('/users/:id/set-password', W, wrap(async (req, res) => {
   if(id === req.user.id) return res.status(400).json({ error: 'use_change_password' });
   const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [id]); const u = rows[0];
   if(!u) return res.status(404).json({ error: 'not_found' });
+  if(await ownerGuard(req, u)) return res.status(403).json({ error: 'owner_only' });
   if(u.auth_mode === 'google') return res.status(409).json({ error: 'google_only' });
   // Builder choice: short and simple passwords are allowed here for now (4+ characters).
   if(pw.length < 4) return res.status(400).json({ error: 'weak_password', message: 'Use at least 4 characters.' });
@@ -221,6 +232,7 @@ router.put('/users/:id/permissions', W, wrap(async (req, res) => {
   const id = Number(req.params.id), perms = (req.body && req.body.perms) || {};
   const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [id]); const u = rows[0];
   if(!u) return res.status(404).json({ error: 'not_found' });
+  if(await ownerGuard(req, u)) return res.status(403).json({ error: 'owner_only' });
   if(u.role_key === 'builder') return res.status(409).json({ error: 'builder_is_always_full_access' });
   for(const [k, v] of Object.entries(perms)){ if(!PANE_KEYS.includes(k) || (v !== null && !LEVELS.includes(v))) return res.status(400).json({ error: 'bad_permission', key: k }); }
   if(Object.keys(perms).some(k => BUILDER_ONLY(k) && perms[k] !== null)) return res.status(400).json({ error: 'builder_only_pane' });

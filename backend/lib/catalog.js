@@ -64,6 +64,7 @@ const ROLE_DEFAULTS = {
   owner:     { label: 'Owner', perms: { 'estimator.*': 'write', 'pm.*': 'write', 'payapps.*': 'write', 'sensitive.*': 'write', 'admin.*': 'write', 'admin.audit': 'read' } },
   estimator: { label: 'Estimator', perms: { 'estimator.*': 'write', 'pm.projects': 'read', 'pm.people': 'read', 'pm.calendar': 'read', 'sensitive.estimate_costs': 'write', 'sensitive.contract_values': 'read' } },
   pm:        { label: 'Project Manager', perms: { 'pm.*': 'write', 'pm.catalog': 'read', 'payapps.*': 'write', 'sensitive.contract_values': 'read' } },
+  admin:     { label: 'Admin', perms: { 'admin.users': 'write', 'admin.audit': 'read', 'admin.requests': 'write', 'admin.contacts': 'write' } },
   ar_ap:     { label: 'AR / AP', perms: { 'payapps.*': 'write', 'pm.projects': 'read', 'sensitive.contract_values': 'read' } }
 };
 
