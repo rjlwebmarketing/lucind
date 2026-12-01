@@ -6,6 +6,7 @@ const { newToken, sha256 } = require('../lib/tokens');
 const { SECTIONS, PANE_KEYS, LEVELS, BUILDER_ONLY } = require('../lib/catalog');
 const { audit } = require('../lib/audit');
 const google = require('../lib/googleSignin');
+const access = require('../lib/accessRequests');
 const { sendMail, resetEmail } = require('../lib/mailer');
 const { USERNAME_RE, usernameFromEmail, freeUsername } = require('../lib/schema');
 
@@ -78,7 +79,21 @@ router.post('/users', W, wrap(async (req, res) => {
   await saveExtraRoles(u.id, xr.roles);
   await audit(req.user, 'user.create', 'user', u.id, { email, username, name, role: b.role, extraRoles: xr.roles, authMode }, req.ip);
   if(!temp && authMode !== 'google') await sendInvite(u, req.ip, req.user);
+  try{ await access.close(email, 'approved', req.user.id); }catch(e){ console.error('[access] close failed', e.message); }
   res.json({ id: Number(u.id), username, temporaryPassword: temp, authMode });
+}));
+
+// People who signed in with a company Google account before anyone set them up.
+router.get('/access-requests', R, wrap(async (req, res) => {
+  const [rows] = await pool.query("SELECT id, email, name, first_seen, last_seen, attempts FROM access_requests WHERE status = 'pending' ORDER BY first_seen");
+  res.json({ requests: rows.map(r => ({ id: Number(r.id), email: r.email, name: r.name, firstSeen: Number(r.first_seen), lastSeen: Number(r.last_seen), attempts: Number(r.attempts) })) });
+}));
+router.post('/access-requests/:id/decline', W, wrap(async (req, res) => {
+  const [rows] = await pool.query("SELECT * FROM access_requests WHERE id = ? AND status = 'pending'", [Number(req.params.id)]); const r = rows[0];
+  if(!r) return res.status(404).json({ error: 'not_found' });
+  await access.close(r.email, 'declined', req.user.id);
+  await audit(req.user, 'access.decline', 'user', null, { email: r.email }, req.ip);
+  res.json({ ok: true });
 }));
 
 router.patch('/users/:id', W, wrap(async (req, res) => {

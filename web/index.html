@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-build" content="10.10.1"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
+<meta name="app-build" content="10.10.2"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{
@@ -89,7 +89,7 @@ async function api(method, path, body){
   if(!r.ok) throw Object.assign(new Error(j.message || j.error || ('http_' + r.status)), { code: j.error, status: r.status, data: j });
   return j;
 }
-const MSG = { needs_company_email: 'Google sign-in needs their company address (@lucasindustrial.us). Use that address, or ask the Builder to give them a password instead.', builder_only_password: 'Only the Builder can give someone a password sign-in.', google_not_set_up: 'This Google account is not set up for Lucas Industrial go. Ask the Builder to add you.', google_wrong_domain: 'Use your Lucas Industrial company Google account.', google_failed: 'Google sign-in did not work. Try again.', google_unavailable: 'Google could not be reached. Try again in a minute, or use your password.', google_not_configured: 'Google sign-in is not switched on yet.', google_only: 'This account signs in with Google.', builder_keeps_password: 'The Builder always keeps a password sign-in as the back door.', bad_credentials: 'Email or password is not right.', locked: 'Too many tries. Try again in 15 minutes, or use "Forgot password".', account_disabled: 'This account has been turned off. Ask the Builder.', link_invalid_or_expired: 'That link has expired or was already used. Request a new one.', email_in_use: 'That email already has an account.', username_in_use: 'That username is taken.', bad_username: 'Usernames are 2-39 characters: letters, numbers, dot, dash or underscore, no spaces.', forbidden: 'You do not have access to that.', too_many_requests: 'Too many requests. Wait a few minutes.', wrong_current_password: 'Current password is not right.', last_builder: 'There must always be one active Builder.' };
+const MSG = { needs_company_email: 'Google sign-in needs their company address (@lucasindustrial.us). Use that address, or ask the Builder to give them a password instead.', builder_only_password: 'Only the Builder can give someone a password sign-in.', google_not_set_up: 'Your account is not set up yet. A request has been sent to the office. Once you are approved, sign in again.', google_wrong_domain: 'Use your Lucas Industrial company Google account.', google_failed: 'Google sign-in did not work. Try again.', google_unavailable: 'Google could not be reached. Try again in a minute, or use your password.', google_not_configured: 'Google sign-in is not switched on yet.', google_only: 'This account signs in with Google.', builder_keeps_password: 'The Builder always keeps a password sign-in as the back door.', bad_credentials: 'Email or password is not right.', locked: 'Too many tries. Try again in 15 minutes, or use "Forgot password".', account_disabled: 'This account has been turned off. Ask the Builder.', link_invalid_or_expired: 'That link has expired or was already used. Request a new one.', email_in_use: 'That email already has an account.', username_in_use: 'That username is taken.', bad_username: 'Usernames are 2-39 characters: letters, numbers, dot, dash or underscore, no spaces.', forbidden: 'You do not have access to that.', too_many_requests: 'Too many requests. Wait a few minutes.', wrong_current_password: 'Current password is not right.', last_builder: 'There must always be one active Builder.' };
 const say = e => MSG[e.code] || e.message || 'Something went wrong.';
 
 // ---------- routing ----------
@@ -117,13 +117,13 @@ async function route(){
   const { path, q } = parts();
   if(path === 'reset') return viewReset(q.get('token') || '');
   if(path === 'forgot') return viewForgot();
-  if(!TOKEN){ if(path !== 'login') { navTo('/login', true); return; } return viewLogin(); }
+  if(!TOKEN){ if(path !== 'login' && path !== 'login.sassy') { navTo('/login', true); return; } return viewLogin(path === 'login.sassy'); }
   if(!ME){ try{ ME = await api('GET', '/auth/me'); }catch(e){ if(!TOKEN) viewLogin(); return; } }
   if(ME.user.mustChangePassword) return viewChange();
   // The page is newer than the server: the server has not finished updating (or its update failed). Say so instead of showing empty menus.
   if(!ME.menu){ plain('<h1>Almost there</h1><div class="mut">This page is newer than the server it talks to. The server has not finished updating, or its update failed. In Railway, open the LucInd service, Deployments, and check that the latest deployment says Active. If it says Failed, open it and read the log.</div><p><button class="btn" onclick="location.reload()">Check again</button></p>'); return; }
   // First landing after signing in: the branch of the person's first (primary) role, else the first menu item they have.
-  if(path === 'login' || !path) { const m = ME.menu || [], pref = { estimator: 'estimator', pm: 'pm' }[ME.user.role], pick = m.find(x => x.key === pref) || m[0]; navTo(pick ? menuHref(pick) : '/home', true); return; }
+  if(path === 'login' || path === 'login.sassy' || !path) { const m = ME.menu || [], pref = { estimator: 'estimator', pm: 'pm' }[ME.user.role], pick = m.find(x => x.key === pref) || m[0]; navTo(pick ? menuHref(pick) : '/home', true); return; }
   shell(path);
 }
 function plain(html){ document.body.classList.remove('fullpage', 'menu-open'); $('#app').innerHTML = '<div class="center"><img class="logo" src="/logo.png" alt="Lucas Industrial"><div class="box">' + html + '</div></div>'; eyeify($('#app')); }
@@ -143,28 +143,33 @@ function eyeify(root){
 }
 
 // ---------- public views ----------
-function viewLogin(){
-  plain(`<h1>Lucas Industrial</h1><div class="mut">Sign in</div>
-  <div id="gwrap" style="display:none;margin-top:14px"><div id="gbtn" style="display:flex;justify-content:center;min-height:44px"></div><div id="gm" class="err" style="text-align:center"></div><div class="mut" style="text-align:center;font-size:12px;margin:10px 0 0">Use your company Google account. Or sign in with a password below.</div><hr style="margin:14px 0 4px"></div>
-  <label>Username or email</label><input id="em" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"><label>Password</label><input id="pw" type="password" autocomplete="current-password">
-  <label style="display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:13px;color:var(--ink)"><input id="rem" type="checkbox" style="width:auto"> Keep me signed in for 30 days</label><div class="mut" style="font-size:11px;margin:2px 0 0 24px">Only on a device that is yours.</div>
-  <div id="m" class="err"></div><button class="btn" id="go" style="width:100%">Sign in</button>
-  <p style="text-align:center"><a href="/forgot">Forgot password?</a></p>`);
-  const go = async () => { try{ const r = await api('POST', '/auth/login', { login: $('#em').value, password: $('#pw').value, remember: $('#rem').checked }); saveTok(r.token, $('#rem').checked); ME = null; navTo('/', true); }catch(e){ $('#m').textContent = say(e); } };
-  $('#go').onclick = go; $('#pw').onkeydown = e => { if(e.key === 'Enter') go(); };
+function viewLogin(direct){
+  // Everyone sees only the Google button. The password form is not on this page at all; it lives at /login/sassy (Builder and approved exceptions).
+  if(direct){
+    plain(`<h1>Lucas Industrial Go</h1><div class="mut">Approved direct sign-in only.</div>
+    <label>Username or email</label><input id="em" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"><label>Password</label><input id="pw" type="password" autocomplete="current-password">
+    <label style="display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:13px;color:var(--ink)"><input id="rem" type="checkbox" style="width:auto"> Keep me signed in for 30 days</label><div class="mut" style="font-size:11px;margin:2px 0 0 24px">Only on a device that is yours.</div>
+    <div id="m" class="err"></div><button class="btn" id="go" style="width:100%">Sign in</button>
+    <p style="text-align:center;font-size:13px"><a href="/login">Use your company Google account instead</a></p>`);
+    const go = async () => { try{ const r = await api('POST', '/auth/login', { login: $('#em').value, password: $('#pw').value, remember: $('#rem').checked }); saveTok(r.token, $('#rem').checked); ME = null; navTo('/', true); }catch(e){ $('#m').textContent = say(e); } };
+    $('#go').onclick = go; $('#pw').onkeydown = e => { if(e.key === 'Enter') go(); };
+    return;
+  }
+  plain(`<h1>Lucas Industrial Go</h1><div class="mut">Use your company Google account.</div>
+  <div id="gwrap" style="margin-top:22px"><div id="gbtn" style="display:flex;justify-content:center;min-height:44px"></div><div id="gm" class="err" style="text-align:center"></div></div>`);
   googleButton();
 }
 // Sign in with Google: the button appears only when the server says it is switched on. The server checks Google's token; nothing is trusted here.
 async function googleButton(){
   let cfg = null; try{ cfg = (await api('GET', '/auth/config')).google; }catch(e){}
-  if(!cfg || !cfg.clientId) return;
+  if(!cfg || !cfg.clientId){ if(location.pathname.replace(/\/+$/,'') === '/login') navTo('/login/sassy', true); return; }
   const show = () => { if(!window.google || !google.accounts || !google.accounts.id) return false;
     google.accounts.id.initialize({ client_id: cfg.clientId, auto_select: false, cancel_on_tap_outside: true, callback: async resp => {
       const gm = $('#gm'); if(gm) gm.textContent = '';
       try{ const r = await api('POST', '/auth/google', { credential: resp.credential }); saveTok(r.token, false); ME = null; navTo('/', true); }catch(e){ const g = $('#gm'); if(g) g.textContent = say(e); } } });
     const b = $('#gbtn'); if(!b) return true;
     google.accounts.id.renderButton(b, { theme: 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', width: 300, logo_alignment: 'left' });
-    $('#gwrap').style.display = 'block'; return true; };
+    return true; };
   if(show()) return;
   const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.onload = show; document.head.appendChild(sc);
 }
@@ -305,12 +310,18 @@ async function tabPeople(el, canW){
   const [u, cat] = await Promise.all([api('GET', '/admin/users'), api('GET', '/admin/catalog')]);
   const roleLabel = k => (cat.roles.find(r => r.key === k) || {}).label || k;
   let dom = 'lucasindustrial.us'; try{ const c = await api('GET', '/auth/config'); if(c.google && c.google.domain) dom = c.google.domain; }catch(e){}
+  let reqs = []; try{ reqs = (await api('GET', '/admin/access-requests')).requests; }catch(e){}
   const eligible = u.users.filter(x => x.role !== 'builder' && x.authMode !== 'google' && String(x.email).toLowerCase().endsWith('@' + dom));
-  el.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">People</h2>${canW && ME.user.role === 'builder' && eligible.length ? '<button class="btn sec" id="bulk" style="flex:0;white-space:nowrap">Switch ' + eligible.length + ' to Google only</button>' : ''}${canW ? '<button class="btn" id="add" style="flex:0">+ Add person</button>' : ''}</div>
+  const waiting = reqs.length ? `<div class="card" id="waiting" style="border-color:#e0b34a;background:#fffaf0"><h2 style="margin:0 0 4px">Waiting for access (${reqs.length})</h2><div class="mut" style="margin-bottom:8px">These people signed in with their company Google account but have no role yet. They cannot see anything until you set them up.</div>
+  <table><tr><th>Name</th><th>Email</th><th>First tried</th><th></th></tr>${reqs.map(r => `<tr><td>${esc(r.name || '—')}</td><td>${esc(r.email)}</td><td>${when(r.firstSeen)}</td><td>${canW ? `<button class="btn sm" data-setup="${r.id}">Set up access</button> <button class="btn sec sm" data-decline="${r.id}">Decline</button>` : ''}</td></tr>`).join('')}</table></div>` : '';
+  el.innerHTML = waiting + `<div class="card"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0;flex:1 1 auto">People</h2>${canW && ME.user.role === 'builder' && eligible.length ? '<button class="btn sec" id="bulk" style="flex:none;white-space:nowrap">Switch ' + eligible.length + ' to Google only</button>' : ''}${canW ? '<button class="btn" id="add" style="flex:none;white-space:nowrap">+ Add person</button>' : ''}</div>
   <table><tr><th>Name</th><th>Username</th><th>Email</th><th>Role</th><th>Sign-in</th><th>Status</th><th>Last sign-in</th><th></th></tr>
   ${u.users.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.username || '')}</td><td>${esc(x.email)}</td><td>${esc([x.role].concat(x.extraRoles || []).map(roleLabel).join(' + '))}</td><td>${x.authMode === 'google' ? 'Google' : (x.role === 'builder' ? 'Google + password (back door)' : 'Password (exception)')}${x.googleLinked ? ' <span class="mut" title="Has signed in with Google">✓</span>' : ''}</td><td><span class="tag ${x.status === 'active' ? 'act' : 'dis'}">${esc(x.status)}</span></td><td>${when(x.lastLoginAt)}</td><td>${canW ? `<button class="btn sec sm" data-id="${x.id}">Manage</button>` : ''}</td></tr>`).join('')}</table></div>`;
   if(!canW) return;
   el.querySelector('#add').onclick = () => addPerson(cat, () => tabPeople(el, canW));
+  el.querySelectorAll('button[data-setup]').forEach(b => b.onclick = () => { const r = reqs.find(x => x.id == b.dataset.setup); addPerson(cat, () => tabPeople(el, canW), { name: r.name, email: r.email }); });
+  el.querySelectorAll('button[data-decline]').forEach(b => b.onclick = async () => { const r = reqs.find(x => x.id == b.dataset.decline); if(!confirm('Decline access for ' + (r.name || r.email) + ' (' + r.email + ')? They stay locked out and this request goes away.')) return;
+    try{ await api('POST', '/admin/access-requests/' + r.id + '/decline'); tabPeople(el, canW); }catch(e){ alert(say(e)); } });
   const bk = el.querySelector('#bulk'); if(bk) bk.onclick = async () => { if(!confirm('Move these people to Google only? They will sign in with their company Google account and their password stops working:\n\n' + eligible.map(x => x.name + ' (' + x.email + ')').join('\n'))) return;
     try{ const r = await api('POST', '/admin/users/bulk-google', { ids: eligible.map(x => x.id) }); alert(r.switched + ' moved to Google only.'); tabPeople(el, canW); }catch(e){ alert(say(e)); } };
   el.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => managePerson(u.users.find(x => x.id == b.dataset.id), cat, () => tabPeople(el, canW)));
@@ -319,7 +330,7 @@ async function tabPeople(el, canW){
 const extraBoxes = (roles, primary, have) => '<label>Also does these jobs <span class="mut" style="text-transform:none;font-weight:400">(access is combined)</span></label><div id="xr" style="display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 8px">' +
   roles.filter(r => r.key !== 'builder').map(r => `<label style="display:flex;align-items:center;gap:6px;margin:0;font-weight:400;text-transform:none;letter-spacing:0"><input type="checkbox" value="${r.key}" style="width:auto" ${(have || []).includes(r.key) ? 'checked' : ''}> ${esc(r.label)}</label>`).join('') + '</div>';
 const pickedExtras = m => [...m.querySelectorAll('#xr input:checked')].map(i => i.value);
-function addPerson(cat, done){
+function addPerson(cat, done, pre){
   const roles = cat.roles.filter(r => r.key !== 'builder' || ME.user.role === 'builder');
   const m = modal(`<h2>Add person</h2><label>Name</label><input id="n"><label>Work email (used for password resets)</label><input id="e" type="email"><label>Username (what they type to sign in; leave blank to use the part before the @)</label><input id="un" autocapitalize="none" spellcheck="false">
   <label>Main role</label><select id="r">${roles.map(r => `<option value="${r.key}">${esc(r.label)}</option>`).join('')}</select>${extraBoxes(roles)}
@@ -328,6 +339,7 @@ function addPerson(cat, done){
   <div id="mdw" style="display:none"><label>How should they get a password?</label><select id="md"><option value="invite">Email them a link to choose their own password</option><option value="temp">Give me a temporary password to hand over</option></select></div>
   <div id="m" class="err"></div><div class="row" style="margin-top:12px"><button class="btn sec" id="x">Cancel</button><button class="btn" id="ok">Add</button></div>`);
   m.querySelector('#x').onclick = m.close;
+  if(pre){ m.querySelector('#n').value = pre.name || ''; m.querySelector('#e').value = pre.email || ''; m.querySelector('h2').textContent = 'Set up access'; m.querySelector('#ok').textContent = 'Give access'; }
   const pwx = m.querySelector('#pwx'), rSel = m.querySelector('#r'), syncPw = () => { if(pwx && rSel.value === 'builder'){ pwx.checked = true; pwx.disabled = true; } else if(pwx && pwx.disabled){ pwx.checked = false; pwx.disabled = false; } m.querySelector('#mdw').style.display = pwx && pwx.checked ? 'block' : 'none'; };
   const firstStaff = [...rSel.options].find(o => o.value !== 'builder'); if(firstStaff) rSel.value = firstStaff.value;
   if(pwx) pwx.onchange = syncPw; rSel.onchange = syncPw; syncPw();

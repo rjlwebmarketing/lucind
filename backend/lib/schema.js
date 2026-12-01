@@ -104,6 +104,18 @@ const DDL = [
     resolved_at BIGINT NULL,
     KEY idx_created (created_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS access_requests (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(190) NOT NULL,
+    name VARCHAR(160) NOT NULL DEFAULT '',
+    status VARCHAR(10) NOT NULL DEFAULT 'pending',
+    first_seen BIGINT NOT NULL,
+    last_seen BIGINT NOT NULL,
+    attempts INT NOT NULL DEFAULT 1,
+    decided_by BIGINT NULL,
+    decided_at BIGINT NULL,
+    UNIQUE KEY uq_email (email)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS notification_state (
     user_id BIGINT NOT NULL,
     notification_id BIGINT NOT NULL,

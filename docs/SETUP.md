@@ -1,6 +1,6 @@
 # Setup checklist (Rob)
 
-Do these in order. Each step says what you will have at the end. Nothing here touches the old pm. system.
+Do these in order. Each step says what you will have at the end.
 
 ## 1. GitHub
 1. Create a new **private** repo, e.g. `lucas-go`, under the account/org you want to own it.
@@ -22,7 +22,7 @@ Do these in order. Each step says what you will have at the end. Nothing here to
    - `BUILDER_EMAIL` = your email, `BUILDER_NAME` = Rob, optional `BUILDER_USERNAME` (defaults to the part of your email before the @)
    - `BUILDER_INITIAL_PASSWORD` = a temporary password you will change at first sign-in (or leave blank and read the one-time setup link in the deploy log)
    - `MAIL_PROVIDER` = `resend`, `RESEND_API_KEY` (step 4), `MAIL_FROM` = `Lucas Industrial <no-reply@lucasindustrial.us>`
-   - PM module (copy the values from the old pm. Railway service's Variables; none of these are needed to sign in):
+   - PM module (set these in the Railway Variables; none of these are needed to sign in):
      - `ANTHROPIC_API_KEY` (Logistics AI / assistant), optional `AI_ALLOWED_MODELS`
      - `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, optional `DRIVE_TOKEN_KEY` (Google Drive archive)
      - `PUBLIC_BACKEND_URL` = `https://goapi.lucasindustrial.us/pm` (used to build the Google redirect address)
@@ -45,7 +45,7 @@ Do these in order. Each step says what you will have at the end. Nothing here to
 ## 4b. Google Drive (only if you use the archive)
 In Google Cloud Console → your OAuth client → add this **Authorized redirect URI**:
 `https://goapi.lucasindustrial.us/pm/api/archive/drive/callback`
-(The old pm. address can stay until you retire it.) Then, in the app, Builder → Drive → Connect.
+Then, in the app, Builder → Drive → Connect.
 
 ## 5. First sign-in
 Open https://go.lucasindustrial.us → sign in as Builder (username or email) → set your own password → Users & Access → add people.
@@ -62,3 +62,22 @@ Write down where recovery codes for each account are stored. If you are unreacha
 
 ## Usernames
 Everyone signs in with a **username** (or their email) plus password. When you add a person you pick the username (blank = the part of their email before the @, e.g. `mlucas`). Usernames are lowercase and unique; the **email** is still required because password-reset and invite links go there. You can rename a username later under Manage.
+
+## Sign in with Google (v10.10.0)
+Railway variables (all optional if already set):
+- `GOOGLE_ALLOWED_DOMAIN` = `lucasindustrial.us` (default if left out)
+- `GOOGLE_SIGNIN_CLIENT_ID` = the Google OAuth web client ID (if left out, the Drive client ID `GOOGLE_OAUTH_CLIENT_ID` is used)
+Google Cloud: the OAuth client needs `https://go.lucasindustrial.us` under Authorized JavaScript origins; set the consent screen to Internal.
+Google Admin console: require 2-step verification for the organization.
+Every person must be added in Users & Access first (Google sign-in never creates accounts). The Builder always keeps a password sign-in.
+
+## Onboarding a new employee (v10.10.2)
+1. **Office/IT:** create the person's company Google account (Workspace Admin console). While Google sign-in is in Testing, also add the address under Google Auth Platform, Audience, Test users.
+2. **The person:** goes to go.lucasindustrial.us and chooses Sign in with Google. They see "Your account is not set up yet. A request has been sent to the office."
+3. **Builder and Owner are told:** a toast in the app (to anyone holding Users & Access at write level) and an e-mail to every active Builder and Owner. One request per address; trying again never re-alerts.
+4. **Builder or Owner:** Users & Access, "Waiting for access", Set up access. The form is pre-filled with the name and address; pick the main role and any "also does" roles, Give access. The request closes and the toast clears.
+5. **The person:** signs in again with Google. They land in the branch of their role.
+- Not someone you know: Decline. They stay locked out and are not re-alerted.
+- Only verified company-domain accounts can raise a request. Outside accounts and forged tokens are refused without a trace in the list.
+- Leaving: suspend the Google account AND turn the person off in Users & Access (that ends their sessions).
+- The back door (Builder, and any password exception) is at /login/sassy and is never linked from the sign-in page.
