@@ -100,7 +100,7 @@
   }
   #mobileNavBackdrop.open{display:block;}
   /* Builder/Admin tools moved to the global menu; version + trademark are global too */
-  #devTasksBtn,#requestsBtn,#changeCodeBtn,#settingsHubBtn,#architectureBtn,#exportDataBtn,#appVersionDisplay,#versionStatus,.sidebar-foot > div:last-of-type{display:none !important;}
+  #devTasksBtn,#requestsBtn,#settingsHubBtn,#architectureBtn,#exportDataBtn,#appVersionDisplay,#versionStatus,.sidebar-foot > div:last-of-type{display:none !important;}
   body.only-view #sidebar,body.only-view #mobileTopBar,body.only-view #assistantBar,body.only-view #suggestPill{display:none !important;}
   body.only-view #main{padding:20px 22px 40px;}
   body.ro-mode input:disabled,body.ro-mode select:disabled,body.ro-mode textarea:disabled{opacity:1;color:var(--text);background:var(--panel-2);cursor:default;}
@@ -1057,7 +1057,6 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
       <div id="storageNote">Loading…</div>
       <button class="btn ghost small" id="devTasksBtn" style="padding:4px 0; margin-top:6px; color:var(--text-faint); display:none;" type="button">Loose Ends</button><br>
       <button class="btn ghost small" id="requestsBtn" style="padding:4px 0; color:var(--text-faint); display:none;" type="button">Removal requests<span id="requestsBadge" style="display:none; margin-left:6px; background:var(--status-delayed); color:#fff; border-radius:9px; padding:0 6px; font-size:10px;"></span></button><br>
-      <button class="btn ghost small" id="changeCodeBtn" style="padding:4px 0; color:var(--text-faint); display:none;" type="button">Access Codes</button><br>
       <button class="btn ghost small" id="settingsHubBtn" style="padding:4px 0; color:var(--text-faint); display:none;" type="button">Settings &amp; Connections</button><br>
       <button class="btn ghost small" id="architectureBtn" style="padding:4px 0; color:var(--text-faint); display:none;" type="button">System Architecture</button><br>
       <button class="btn ghost small" id="exportDataBtn" style="padding:4px 0; color:var(--text-faint); display:none;" type="button">Import / Export Data</button><br>
@@ -1486,7 +1485,7 @@ const LIVE_CHANGELOG = [
   {"key": "todo-sow-next", "title": "Scope of Work: next steps", "status": "Future / Ideas", "where": "Estimator > Scope of Work, Project > Scope of Work", "next": "AI-drafted tasks (needs real examples from Rob), per-scope tasks for partial awards, PM-added tasks, what happens when the Estimator revises after hand-off (no sync today), per-task notes and photos, task progress on Dispatch and the dashboard."},
   {"key": "todo-money-stage2", "title": "Pay Apps: next stages", "status": "Waiting On", "where": "Proposals, Pay Apps", "next": "Stage 2: one link to ALL subs with project details (not the GC name or our pricing); each sub submits a proposal, the AI reads and stores the numbers, and the project shows the primary sub plus a backup and the backup's price. Needs a copy of the proposal form you send to subs. Stage 3: cash overview across projects, finer reporting. Also: alert when the PM changes a money value, lengthen the PM access code, more customer billing-window rules as learned."},
   {"key": "todo-pitr-2026-10", "title": "Railway point-in-time recovery", "status": "Future / Ideas", "where": "Railway > MySQL > Backups", "next": "Checked 2026-10-10: volume backups are on, point-in-time recovery is off (extra cost, one redeploy). Not needed now; revisit when the data is something we cannot lose a day of. Also open Edit Schedule on the Backups tab and make sure volume backups run daily, not weekly."},
-  {"key": "todo-arch-confirm", "title": "Confirm the System Architecture details", "status": "To Check", "where": "Builder > System Architecture", "next": "Cards marked Confirm: API domain (lucind-production vs goapi.), Resend verified and plan, which Google account owns the Drive OAuth client, SiteGround and Workspace costs, and whether the old pm.lucasindustrial.us site is still live."},
+  {"key": "todo-arch-confirm", "title": "Confirm the System Architecture details", "status": "To Check", "where": "Builder > System Architecture", "next": "Cards marked Confirm: API domain (lucind-production vs goapi.), Resend verified and plan, which Google account owns the Drive OAuth client, and SiteGround and Workspace costs."},
   {"key": "todo-tax-rate", "title": "Tax rates and the tax database", "status": "Waiting On", "where": "Estimator > Estimate", "next": "Baxter 2118 / 2136 use 9.75%, 2168 uses 7.875%; Nashville 2188 shows two tax lines. Need the rule for which jurisdiction applies and which lines are taxable."},
   {"key": "todo-mobilization", "title": "Mobilization pricing rule", "status": "Waiting On", "where": "Estimator AI, General block", "next": "Mike's rule for pricing mobilization from distance: base plus per mile, trucks, number of mobilizations."},
   {"key": "todo-catalog-prices", "title": "Catalog prices", "status": "Waiting On", "where": "Estimator > Catalog, Estimator AI", "next": "None of the real 2188 items are priced in the catalog (primer, scissor lifts, boom lift, crane service, dektites, roof patch kits, curb install). Enter them, or upload past estimates to the bid as Submitted Estimates."},
@@ -6548,22 +6547,23 @@ const SEC_GROUPS = [
 ];
 const SEC_ITEMS = [
   { k: 'https', g: 0, t: 'Encrypted connection (HTTPS)', d: 'go.lucasindustrial.us loads only over HTTPS, so what people type cannot be read on the way.', s: 'ok', chk: 'https' },
-  { k: 'headers', g: 0, t: 'Browser safety rules on the site (security headers)', d: 'Tell the browser to refuse being framed by another site, to stop guessing file types, and to load scripts only from approved places (CSP). Added in the SiteGround .htaccess, no code change.', s: 'next', chk: 'headers' },
+  { k: 'headers', g: 0, t: 'Browser safety rules on the site (security headers)', d: 'Tell the browser to refuse being framed by another site, to stop guessing file types, and to load scripts only from approved places (CSP). Added in the SiteGround .htaccess on 12-01 and the live check passes. Limit: scripts written inside the pages are still allowed, so this does not stop a script injected into a page itself.', s: 'ok', chk: 'headers' },
   { k: 'hosts', g: 0, t: 'The page loads only from approved sites', d: 'Every outside address the app pulls from is on our list (Google Fonts, Google Maps, our own API).', s: 'ok', chk: 'hosts' },
-  { k: 'shield', g: 0, t: 'Firewall and bot shield (SiteGround or Cloudflare)', d: 'A shield in front of the site that blocks floods and known bad visitors. SiteGround has one included; Cloudflare is a free step up.', s: 'decide' },
+  { k: 'shield', g: 0, t: 'Firewall and bot shield (SiteGround)', d: 'Decision made 12-01: use SiteGround, no second provider. SiteGround runs a firewall, bad-visitor blocking and a bot check on its servers. That covers the web pages only. The sign-in and data live on Railway, which SiteGround does not see; those are protected by the app itself (sign-in limits and lock-out). Next step: ask SiteGround support to confirm what is switched on for this site and plan.', s: 'next' },
   { k: 'anon', g: 0, t: 'The API answers only our own site and turns away anyone not signed in', d: 'The Railway API accepts browser requests only from go.lucasindustrial.us, and every screen and board save needs a signed-in person. An anonymous request gets a refusal.', s: 'ok', chk: 'anon' },
   { k: 'pw-hash', g: 1, t: 'Passwords stored as fingerprints, never readable', d: 'Passwords are scrambled with scrypt before saving. Nobody, including us, can read one back.', s: 'ok' },
   { k: 'lockout', g: 1, t: 'Lock-out after wrong guesses, and a limit on sign-in tries', d: 'Too many wrong passwords locks that account for a while, and one address cannot hammer the sign-in screen.', s: 'ok' },
   { k: 'session', g: 1, t: 'Sign-ins expire', d: 'Signed out after 8 hours of no use (30 days with "Keep me signed in", never longer than that). Session keys are stored as fingerprints too.', s: 'ok' },
-  { k: 'pw-rules', g: 1, t: 'Password rules apply to everyone, including ones the Builder sets', d: 'At least 10 characters and no common passwords. A new password must be changed at first sign-in. Confirm the Builder\'s "set a password" screen applies the same rules.', s: 'fix' },
+  { k: 'pw-rules', g: 1, t: 'Password rules (for the Builder back-door login and anyone who keeps a password)', d: 'At least 10 characters and no common passwords on reset and change. The Builder\'s "set a password" screen allows 4+ characters by design (Builder choice). Once staff are Google only, this applies to the Builder back door and anyone left on "Google or a password": give that login a long, unique password.', s: 'fix' },
   { k: 'roles', g: 1, t: 'Every screen and save checks the person\'s role on the server', d: 'Hiding a button is not security. The server decides. Still to confirm on every save: a PM cannot change bids, wages or Temp For Hire.', s: 'fix' },
-  { k: 'mfa', g: 1, t: 'Staff sign in with their Google Workspace accounts (two-step)', d: 'A "Sign in with Google" button that accepts only @lucasindustrial.us accounts. Workspace enforces two-step verification and password rules, and suspending someone in Google shuts the door in one place. The go. roles and permissions stay as they are, and one Builder password login stays as a back door.', s: 'decide' },
-  { k: 'offboard', g: 1, t: 'A written step for when someone leaves', d: 'Turn off their go. account, end their sessions, change anything they knew. One checklist in the owner\'s hands. (Today suspending a Google account does not end a go. session that is already open, so this step matters until Google sign-in is in.)', s: 'next' },
+  { k: 'mfa', g: 1, t: 'Staff sign in with their Google Workspace accounts', d: 'Built in v10.10.0: a "Sign in with Google" button. The server checks Google\'s signed token, the company domain and a verified email, and the person must already be added in Users & Access. Each person is set to Google only or Google or a password; the Builder always keeps a password as the back door. Google sessions never use "Keep me signed in". Next: sign in once as the test person (rlucas@lucasindustrial.us), then switch staff to Google only.', s: 'next' },
+  { k: 'mfa-enforce', g: 1, t: 'Two-step verification required for every Google Workspace account', d: 'Google sign-in is only as strong as the Google account. In the Google Admin console: Security, Authentication, 2-step verification, turn on enforcement for the whole organization (security keys for the Owner and Builder if possible). Needs the Workspace admin. Also set the Google Cloud consent screen to Internal.', s: 'decide' },
+  { k: 'offboard', g: 1, t: 'A written step for when someone leaves', d: 'Two steps, in this order: suspend them in Google Workspace, then Turn off their account in Users & Access (that ends their go. sessions at once). Google is only checked at sign-in, so an open session lasts until the 8-hour idle limit unless the go. account is turned off. One checklist in the owner\'s hands.', s: 'next' },
   { k: 'file-serve', g: 2, t: 'Files are served safely and capped in size', d: 'Uploaded files open with a rule that stops them running as web pages, the browser may not guess their type, and each upload is capped (5 GB by default) so one file cannot fill the storage.', s: 'ok' },
   { k: 'share', g: 2, t: 'Share links: random, expire, can have a passcode, can be cancelled', d: 'Links last 1 to 30 days, can require a passcode, every open is logged, and a link can be revoked at any time.', s: 'ok' },
   { k: 'file-scan', g: 2, t: 'Uploaded files scanned for viruses', d: 'Files from outside (a GC\'s plans, a sub\'s insurance certificate) are checked before staff open them.', s: 'next' },
   { k: 'public', g: 2, t: 'Public pages are limited', d: 'Sub invites and proposal links are rate-limited per address, and nothing a sub types touches the board until staff confirm it.', s: 'ok' },
-  { k: 'secrets', g: 3, t: 'No passwords or keys inside the page', d: 'Secret keys live only in Railway variables (Anthropic, Resend, database). The Google Maps key is the one left in the page code: make a new key restricted to go.lucasindustrial.us, then remove the old one.', s: 'fix', chk: 'secrets' },
+  { k: 'secrets', g: 3, t: 'No passwords or keys inside the page', d: 'Secret keys live only in Railway variables (Anthropic, Resend, database). The Google Maps key has to sit in the page code, so it is locked in Google Cloud instead: websites go.lucasindustrial.us only, and only Maps, Places and Geocoding (done 12-01). An older Maps key is kept for now; restrict or delete it when convenient.', s: 'ok', chk: 'secrets' },
   { k: 'dns', g: 3, t: 'Email comes only from us (SPF, DKIM and DMARC on lucasindustrial.us)', d: 'System email goes out through Resend from no-reply@lucasindustrial.us. These email records stop other people sending mail that looks like ours, and keep ours out of spam.', s: 'next' },
   { k: 'drive', g: 3, t: 'Google Drive connection uses our company account only', d: 'Closing packets are archived with the company Google account, not a personal one. Confirm the owner account (Loose End).', s: 'decide' },
   { k: 'deps', g: 3, t: 'Automatic checks for vulnerable code (GitHub Dependabot)', d: 'Dependabot alerts and automatic security fixes are on for the repo (turned on 12-01). GitHub warns us when a package has a known hole and opens a fix to merge. Secret scanning is a separate switch on the same GitHub page; not confirmed yet.', s: 'ok' },
@@ -6708,7 +6708,7 @@ function openSecurityPage(){
     // 6. Keys in the page code (never prints the key itself)
     try{ const t = await (await fetch(location.origin + '/app/pm.html?sec=' + Date.now(), { cache: 'no-store' })).text();
       const found = []; [['Google API key', /AIza[0-9A-Za-z_\-]{35}/g], ['Anthropic key', /sk-ant-[A-Za-z0-9_\-]{20,}/g], ['Resend key', /\bre_[A-Za-z0-9]{20,}\b/g], ['private key block', /-----BEGIN [A-Z ]*PRIVATE KEY-----/g]].forEach(([n, re]) => { const c = (t.match(re) || []).length; if(c) found.push(c + ' ' + n + (c > 1 ? 's' : '')); });
-      put('secrets', found.length ? 'fail' : 'pass', found.length ? 'In the page code: ' + found.join(', ') + ' (not shown here)' : 'None found'); }catch(e){ put('secrets', 'warn', 'Could not read the page code'); }
+      const hard = found.filter(x => !/Google API key/.test(x)); put('secrets', hard.length ? 'fail' : (found.length ? 'warn' : 'pass'), hard.length ? 'In the page code: ' + found.join(', ') + ' (not shown here)' : (found.length ? 'Only the Google Maps key, which Google limits to this website (set 12-01). Expected.' : 'None found')); }catch(e){ put('secrets', 'warn', 'Could not read the page code'); }
     DATA.securityCheck = { at: Date.now(), version: ((document.querySelector('meta[name=app-build]') || {}).content) || (window.parent && window.parent !== window ? (function(){ try{ return window.parent.document.querySelector('meta[name=app-build]').content; }catch(e){ return ''; } })() : ''), results: R };
     last = DATA.securityCheck; saveData(); draw(); const mm = document.getElementById('secMsg'); if(mm){ mm.textContent = 'Checked just now'; mm.style.color = cssVar('--ok'); }
   };
@@ -11588,77 +11588,6 @@ async function openVoiceMode(){
   })();
   await VOICE.runP;
 }
-function openAccessCodesModal(){
-  if(!(BUILDER_MODE || OWNER_MODE)) return;
-  const body = document.getElementById('modalBody');
-  // The Builder can change all three codes; the Owner can change their own and the PM's (never the Builder's).
-  const fields = [];
-  if(OWNER_MODE) fields.push({ role:'owner', id:'newOwnerCode', label:'New Owner code', hint:'Your code — full day-to-day control of the board, including deleting, downloading and restoring.' });
-  if(BUILDER_MODE) fields.push({ role:'owner', id:'newOwnerCode', label:'New Owner code', hint:"The company owner's code." });
-  fields.push({ role:'pm', id:'newPmCode', label:'New PM code', hint:'The shared employee code — can add and edit projects, crew and dispatch, but cannot delete anything (they can ask the Owner to remove something instead).' });
-  if(BUILDER_MODE) fields.push({ role:'builder', id:'newBuilderCode', label:'New Builder code', hint:"Your code — development access. The Owner cannot change this one." });
-  const who = BUILDER_MODE ? 'Builder' : 'Owner';
-  body.innerHTML = `
-    <h3>Access codes</h3>
-    <div class="hint" style="margin-bottom:14px;">Codes are checked on the server and stored scrambled — this page never sees them and can't show you the current ones. Leave a box blank to keep that code. New codes need 8+ characters (a short phrase works well) and all logins must differ. Changing a code signs out everyone who was using the old one.</div>
-    ${fields.map((f,i) => `<div class="field" style="${i?'margin-top:16px;':''}">
-      <label>${f.label}</label>
-      <input id="${f.id}" type="password" autocomplete="new-password" placeholder="Leave blank to keep unchanged">
-      <div class="hint">${f.hint}</div>
-    </div>`).join('')}
-    <div class="field" style="margin-top:16px;">
-      <label>Your current ${who} code (to confirm)</label>
-      <input id="confirmCurrentCode" type="password" autocomplete="current-password">
-    </div>
-    <div id="codesErr" style="min-height:18px; margin-top:6px; color:var(--status-delayed); font-size:13px;"></div>
-    <div class="modal-actions">
-      <span></span>
-      <div class="right">
-        <button class="btn ghost" id="cancelCodesBtn" type="button">Cancel</button>
-        <button class="btn primary" id="saveCodesBtn" type="button">Save</button>
-      </div>
-    </div>
-  `;
-  openModal();
-  document.getElementById('cancelCodesBtn').onclick = closeModal;
-  document.getElementById('saveCodesBtn').onclick = async () => {
-    const errEl = document.getElementById('codesErr');
-    const confirmCode = document.getElementById('confirmCurrentCode').value;
-    errEl.textContent = '';
-    // The caller's own code goes LAST: confirmation checks it, so it must still be the old one for earlier changes.
-    const order = ['pm', 'owner', 'builder'];
-    const seen = new Set(), changes = [];
-    fields.forEach(f => {
-      if(seen.has(f.role)) return; seen.add(f.role);
-      const v = document.getElementById(f.id).value.trim();
-      if(v) changes.push({ role:f.role, newCode:v });
-    });
-    changes.sort((a,b) => {
-      const own = (r) => (r === ROLE) ? 1 : 0;
-      return own(a) - own(b) || order.indexOf(a.role) - order.indexOf(b.role);
-    });
-    if(!changes.length){ closeModal(); return; }
-    if(!confirmCode){ errEl.textContent = `Enter your current ${who} code to confirm.`; return; }
-    let confirmNow = confirmCode;
-    for(const ch of changes){
-      let res, out = {};
-      try{
-        res = await authFetch(`${BACKEND_URL}/api/admin/codes`, {
-          method:'POST', headers:{ 'Content-Type':'application/json' },
-          body: JSON.stringify({ role: ch.role, newCode: ch.newCode, currentCode: confirmNow })
-        });
-        try{ out = await res.json(); }catch(e){}
-      }catch(e){ errEl.textContent = "Couldn't reach the server."; return; }
-      if(!res.ok){
-        errEl.textContent = out.message || (res.status === 429 ? 'Too many attempts — try again later.' : 'That change was not accepted.');
-        return;
-      }
-      if(ch.role === ROLE) confirmNow = ch.newCode; // (it's last, so nothing else uses this)
-    }
-    closeModal();
-    await customAlert('Access code' + (changes.length > 1 ? 's' : '') + ' updated. Anyone using the old ' + (changes.length > 1 ? 'codes' : 'code') + ' has been signed out.');
-  };
-}
 
 /* =========================================================
    MAP
@@ -13785,12 +13714,10 @@ function applyBuilderVisibility(){
   // Builder unlocks everything below. The Owner unlocks Access Codes and the
   // Requests inbox only; the PM unlocks none of it.
   const devBtn = document.getElementById('devTasksBtn');
-  const codeBtn = document.getElementById('changeCodeBtn');
   const architectureBtn = document.getElementById('architectureBtn');
   const exportBtn = document.getElementById('exportDataBtn');
   [devBtn, document.getElementById('settingsHubBtn'), architectureBtn].forEach(el => { if(el) el.style.display = BUILDER_MODE ? 'inline-block' : 'none'; });
   // v16.1: the Owner also gets Access Codes (their own and the PM's) and Export / Restore points.
-  if(codeBtn) codeBtn.style.display = (BUILDER_MODE || OWNER_MODE) ? 'inline-block' : 'none';
   // Import / Export Data (which also holds Restore points) is Builder-only again as of v16.3.x.
   if(exportBtn) exportBtn.style.display = BUILDER_MODE ? 'inline-block' : 'none';
   const reqBtn = document.getElementById('requestsBtn');
@@ -14563,7 +14490,6 @@ function wireCommon(){
   });
   const critBtn = document.getElementById('manageCriteriaBtn'); if(critBtn) critBtn.onclick = openCriteriaModal;
   const skillsBtn = document.getElementById('manageSkillsBtn'); if(skillsBtn) skillsBtn.onclick = openSkillsModal;
-  const codeBtn = document.getElementById('changeCodeBtn'); if(codeBtn) codeBtn.remove(); if(false) codeBtn.onclick = () => { closeMobileNav(); openAccessCodesModal(); };
   const settingsHubBtn = document.getElementById('settingsHubBtn'); if(settingsHubBtn) settingsHubBtn.onclick = () => { closeMobileNav(); openSettingsHub('rules'); };
   const devBtn = document.getElementById('devTasksBtn'); if(devBtn) devBtn.onclick = () => { closeMobileNav(); openDevTasksModal(); };
   const architectureBtn = document.getElementById('architectureBtn'); if(architectureBtn) architectureBtn.onclick = () => { closeMobileNav(); openArchitectureModal(); };

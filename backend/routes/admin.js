@@ -22,7 +22,7 @@ async function sendInvite(u, ip, by){
   await sendMail({ to: u.email, subject: m.subject, text: m.text, html: m.html });
   await audit(by, 'user.invite_sent', 'user', u.id, null, ip);
 }
-const shape = (u, ov, extra) => ({ id: Number(u.id), username: u.username || null, email: u.email, name: u.name, role: u.role_key, extraRoles: extra || [], status: u.status, mustChangePassword: !!u.must_change_password, lastLoginAt: u.last_login_at == null ? null : Number(u.last_login_at), createdAt: Number(u.created_at), overrides: ov || {} });
+const shape = (u, ov, extra) => ({ id: Number(u.id), username: u.username || null, email: u.email, name: u.name, role: u.role_key, extraRoles: extra || [], status: u.status, authMode: u.auth_mode === 'google' ? 'google' : 'both', googleLinked: !!u.google_sub, mustChangePassword: !!u.must_change_password, lastLoginAt: u.last_login_at == null ? null : Number(u.last_login_at), createdAt: Number(u.created_at), overrides: ov || {} });
 
 const anyOf = (...keys) => (req, res, next) => keys.some(k => req.perms && req.perms[k] && req.perms[k] !== 'none') ? next() : res.status(403).json({ error: 'forbidden' });
 router.get('/catalog', anyOf('admin.users', 'builder.roles'), wrap(async (req, res) => {
@@ -65,14 +65,16 @@ router.post('/users', W, wrap(async (req, res) => {
   let username = String(b.username || '').trim().toLowerCase();
   if(username){ if(!USERNAME_RE.test(username)) return res.status(400).json({ error: 'bad_username' }); const [d2] = await pool.query('SELECT id FROM users WHERE username = ?', [username]); if(d2.length) return res.status(409).json({ error: 'username_in_use' }); }
   else username = await freeUsername(usernameFromEmail(email));
-  const temp = b.mode === 'temp' ? randomPassword() : null;
-  const [ins] = await pool.query('INSERT INTO users (email, username, name, role_key, status, password_hash, must_change_password, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [email, username, name, b.role, 'active', temp ? await hashPassword(temp) : null, 1, Date.now(), req.user.id]);
+  const authMode = b.authMode === 'google' ? 'google' : 'both';
+  if(authMode === 'google' && b.role === 'builder') return res.status(409).json({ error: 'builder_keeps_password' });
+  const temp = authMode !== 'google' && b.mode === 'temp' ? randomPassword() : null;
+  const [ins] = await pool.query('INSERT INTO users (email, username, name, role_key, status, password_hash, must_change_password, auth_mode, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [email, username, name, b.role, 'active', temp ? await hashPassword(temp) : null, authMode === 'google' ? 0 : 1, authMode, Date.now(), req.user.id]);
   const u = { id: ins.insertId, email, username, name, role_key: b.role };
   await saveExtraRoles(u.id, xr.roles);
-  await audit(req.user, 'user.create', 'user', u.id, { email, username, name, role: b.role, extraRoles: xr.roles }, req.ip);
-  if(!temp) await sendInvite(u, req.ip, req.user);
-  res.json({ id: Number(u.id), username, temporaryPassword: temp });
+  await audit(req.user, 'user.create', 'user', u.id, { email, username, name, role: b.role, extraRoles: xr.roles, authMode }, req.ip);
+  if(!temp && authMode !== 'google') await sendInvite(u, req.ip, req.user);
+  res.json({ id: Number(u.id), username, temporaryPassword: temp, authMode });
 }));
 
 router.patch('/users/:id', W, wrap(async (req, res) => {
@@ -98,6 +100,12 @@ router.patch('/users/:id', W, wrap(async (req, res) => {
     if(u.role_key === 'builder' && b.role !== 'builder'){ const [c] = await pool.query("SELECT COUNT(*) AS c FROM users WHERE role_key = 'builder' AND status = 'active'"); if(Number(c[0].c) <= 1) return res.status(409).json({ error: 'last_builder' }); }
     sets.push('role_key = ?'); vals.push(b.role); changed.role = b.role;
   }
+  if(b.authMode !== undefined){
+    const am = b.authMode === 'google' ? 'google' : 'both', roleNow = b.role !== undefined ? b.role : u.role_key;
+    if(am === 'google' && roleNow === 'builder') return res.status(409).json({ error: 'builder_keeps_password' });
+    if(am !== u.auth_mode){ sets.push('auth_mode = ?'); vals.push(am); changed.authMode = am; }
+  }
+  if(b.role === 'builder' && u.auth_mode === 'google' && b.authMode === undefined){ sets.push("auth_mode = 'both'"); changed.authMode = 'both'; }
   if(b.extraRoles !== undefined){
     if(u.role_key === 'builder') return res.status(409).json({ error: 'builder_is_always_full_access' });
     const xr = await cleanExtraRoles(b.extraRoles, b.role !== undefined ? b.role : u.role_key); if(xr.error) return res.status(xr.error === 'forbidden' ? 403 : 400).json({ error: xr.error });
@@ -144,6 +152,7 @@ router.post('/users/:id/reset-password', W, wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [id]); const u = rows[0];
   if(!u) return res.status(404).json({ error: 'not_found' });
   if(u.role_key === 'builder' && req.user.role_key !== 'builder') return res.status(403).json({ error: 'forbidden' });
+  if(u.auth_mode === 'google') return res.status(409).json({ error: 'google_only' });
   if(mode === 'email'){ await sendInvite(u, req.ip, req.user); return res.json({ ok: true }); }
   const temp = randomPassword();
   await pool.query('UPDATE users SET password_hash = ?, must_change_password = 1, failed_count = 0, locked_until = 0 WHERE id = ?', [await hashPassword(temp), id]);
@@ -159,6 +168,7 @@ router.post('/users/:id/set-password', W, wrap(async (req, res) => {
   if(id === req.user.id) return res.status(400).json({ error: 'use_change_password' });
   const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [id]); const u = rows[0];
   if(!u) return res.status(404).json({ error: 'not_found' });
+  if(u.auth_mode === 'google') return res.status(409).json({ error: 'google_only' });
   // Builder choice: short and simple passwords are allowed here for now (4+ characters).
   if(pw.length < 4) return res.status(400).json({ error: 'weak_password', message: 'Use at least 4 characters.' });
   if(pw.length > 200) return res.status(400).json({ error: 'weak_password', message: 'That password is too long.' });

@@ -449,6 +449,11 @@ async function migrateUsernames(){
   const [rows] = await pool.query('SELECT id, email FROM users WHERE username IS NULL');
   for(const u of rows) await pool.query('UPDATE users SET username = ? WHERE id = ?', [await freeUsername(usernameFromEmail(u.email), u.id), u.id]);
 }
+// Sign in with Google (v10.10.0): how each person may sign in ('both' = Google or password, 'google' = Google only) and the Google account id once linked.
+async function migrateGoogleSignin(){
+  try{ await pool.query("ALTER TABLE users ADD COLUMN auth_mode VARCHAR(8) NOT NULL DEFAULT 'both'"); }catch(e){ /* already there */ }
+  try{ await pool.query('ALTER TABLE users ADD COLUMN google_sub VARCHAR(64) NULL'); }catch(e){ /* already there */ }
+}
 async function ensureSchema(){
   for(const sql of DDL) await pool.query(sql);
   try{ await pool.query('ALTER TABLE sessions ADD COLUMN remember INT NOT NULL DEFAULT 0'); }catch(e){ /* already there */ }
@@ -463,6 +468,6 @@ async function ensureSchema(){
   try{ await pool.query('ALTER TABLE audit_log ADD COLUMN user_username VARCHAR(40) NULL'); }catch(e){ /* already there */ }
   try{ await require('./codes').backfillBidCodes(); }catch(e){ console.error('bid code backfill failed', e); }
   await migrateUsernames();
-  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeStatesV108(); await bootstrapBuilder();
+  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder();
 }
 module.exports = { ensureSchema, getSetting, setSetting, USERNAME_RE, usernameFromEmail, freeUsername };

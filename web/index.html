@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-build" content="10.9.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
+<meta name="app-build" content="10.10.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{
@@ -89,7 +89,7 @@ async function api(method, path, body){
   if(!r.ok) throw Object.assign(new Error(j.message || j.error || ('http_' + r.status)), { code: j.error, status: r.status, data: j });
   return j;
 }
-const MSG = { bad_credentials: 'Email or password is not right.', locked: 'Too many tries. Try again in 15 minutes, or use "Forgot password".', account_disabled: 'This account has been turned off. Ask the Builder.', link_invalid_or_expired: 'That link has expired or was already used. Request a new one.', email_in_use: 'That email already has an account.', username_in_use: 'That username is taken.', bad_username: 'Usernames are 2-39 characters: letters, numbers, dot, dash or underscore, no spaces.', forbidden: 'You do not have access to that.', too_many_requests: 'Too many requests. Wait a few minutes.', wrong_current_password: 'Current password is not right.', last_builder: 'There must always be one active Builder.' };
+const MSG = { google_not_set_up: 'This Google account is not set up for Lucas Industrial go. Ask the Builder to add you.', google_wrong_domain: 'Use your Lucas Industrial company Google account.', google_failed: 'Google sign-in did not work. Try again.', google_unavailable: 'Google could not be reached. Try again in a minute, or use your password.', google_not_configured: 'Google sign-in is not switched on yet.', google_only: 'This account signs in with Google.', builder_keeps_password: 'The Builder always keeps a password sign-in as the back door.', bad_credentials: 'Email or password is not right.', locked: 'Too many tries. Try again in 15 minutes, or use "Forgot password".', account_disabled: 'This account has been turned off. Ask the Builder.', link_invalid_or_expired: 'That link has expired or was already used. Request a new one.', email_in_use: 'That email already has an account.', username_in_use: 'That username is taken.', bad_username: 'Usernames are 2-39 characters: letters, numbers, dot, dash or underscore, no spaces.', forbidden: 'You do not have access to that.', too_many_requests: 'Too many requests. Wait a few minutes.', wrong_current_password: 'Current password is not right.', last_builder: 'There must always be one active Builder.' };
 const say = e => MSG[e.code] || e.message || 'Something went wrong.';
 
 // ---------- routing ----------
@@ -145,12 +145,28 @@ function eyeify(root){
 // ---------- public views ----------
 function viewLogin(){
   plain(`<h1>Lucas Industrial</h1><div class="mut">Sign in</div>
+  <div id="gwrap" style="display:none;margin-top:14px"><div id="gbtn" style="display:flex;justify-content:center;min-height:44px"></div><div id="gm" class="err" style="text-align:center"></div><div class="mut" style="text-align:center;font-size:12px;margin:10px 0 0">Use your company Google account. Or sign in with a password below.</div><hr style="margin:14px 0 4px"></div>
   <label>Username or email</label><input id="em" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"><label>Password</label><input id="pw" type="password" autocomplete="current-password">
   <label style="display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:13px;color:var(--ink)"><input id="rem" type="checkbox" style="width:auto"> Keep me signed in for 30 days</label><div class="mut" style="font-size:11px;margin:2px 0 0 24px">Only on a device that is yours.</div>
   <div id="m" class="err"></div><button class="btn" id="go" style="width:100%">Sign in</button>
   <p style="text-align:center"><a href="/forgot">Forgot password?</a></p>`);
   const go = async () => { try{ const r = await api('POST', '/auth/login', { login: $('#em').value, password: $('#pw').value, remember: $('#rem').checked }); saveTok(r.token, $('#rem').checked); ME = null; navTo('/', true); }catch(e){ $('#m').textContent = say(e); } };
   $('#go').onclick = go; $('#pw').onkeydown = e => { if(e.key === 'Enter') go(); };
+  googleButton();
+}
+// Sign in with Google: the button appears only when the server says it is switched on. The server checks Google's token; nothing is trusted here.
+async function googleButton(){
+  let cfg = null; try{ cfg = (await api('GET', '/auth/config')).google; }catch(e){}
+  if(!cfg || !cfg.clientId) return;
+  const show = () => { if(!window.google || !google.accounts || !google.accounts.id) return false;
+    google.accounts.id.initialize({ client_id: cfg.clientId, auto_select: false, cancel_on_tap_outside: true, callback: async resp => {
+      const gm = $('#gm'); if(gm) gm.textContent = '';
+      try{ const r = await api('POST', '/auth/google', { credential: resp.credential }); saveTok(r.token, false); ME = null; navTo('/', true); }catch(e){ const g = $('#gm'); if(g) g.textContent = say(e); } } });
+    const b = $('#gbtn'); if(!b) return true;
+    google.accounts.id.renderButton(b, { theme: 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', width: 300, logo_alignment: 'left' });
+    $('#gwrap').style.display = 'block'; return true; };
+  if(show()) return;
+  const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.onload = show; document.head.appendChild(sc);
 }
 function viewForgot(){
   plain(`<h1>Reset password</h1><div class="mut">Enter your username or work email and we will send a link to the email on file.</div><label>Username or email</label><input id="em" type="text" autocapitalize="none" spellcheck="false">
@@ -289,8 +305,8 @@ async function tabPeople(el, canW){
   const [u, cat] = await Promise.all([api('GET', '/admin/users'), api('GET', '/admin/catalog')]);
   const roleLabel = k => (cat.roles.find(r => r.key === k) || {}).label || k;
   el.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">People</h2>${canW ? '<button class="btn" id="add" style="flex:0">+ Add person</button>' : ''}</div>
-  <table><tr><th>Name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr>
-  ${u.users.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.username || '')}</td><td>${esc(x.email)}</td><td>${esc([x.role].concat(x.extraRoles || []).map(roleLabel).join(' + '))}</td><td><span class="tag ${x.status === 'active' ? 'act' : 'dis'}">${esc(x.status)}</span></td><td>${when(x.lastLoginAt)}</td><td>${canW ? `<button class="btn sec sm" data-id="${x.id}">Manage</button>` : ''}</td></tr>`).join('')}</table></div>`;
+  <table><tr><th>Name</th><th>Username</th><th>Email</th><th>Role</th><th>Sign-in</th><th>Status</th><th>Last sign-in</th><th></th></tr>
+  ${u.users.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.username || '')}</td><td>${esc(x.email)}</td><td>${esc([x.role].concat(x.extraRoles || []).map(roleLabel).join(' + '))}</td><td>${x.authMode === 'google' ? 'Google only' : 'Google or password'}${x.googleLinked ? ' <span class="mut" title="Has signed in with Google">✓</span>' : ''}</td><td><span class="tag ${x.status === 'active' ? 'act' : 'dis'}">${esc(x.status)}</span></td><td>${when(x.lastLoginAt)}</td><td>${canW ? `<button class="btn sec sm" data-id="${x.id}">Manage</button>` : ''}</td></tr>`).join('')}</table></div>`;
   if(!canW) return;
   el.querySelector('#add').onclick = () => addPerson(cat, () => tabPeople(el, canW));
   el.querySelectorAll('button[data-id]').forEach(b => b.onclick = () => managePerson(u.users.find(x => x.id == b.dataset.id), cat, () => tabPeople(el, canW)));
@@ -303,11 +319,15 @@ function addPerson(cat, done){
   const roles = cat.roles.filter(r => r.key !== 'builder' || ME.user.role === 'builder');
   const m = modal(`<h2>Add person</h2><label>Name</label><input id="n"><label>Work email (used for password resets)</label><input id="e" type="email"><label>Username (what they type to sign in; leave blank to use the part before the @)</label><input id="un" autocapitalize="none" spellcheck="false">
   <label>Main role</label><select id="r">${roles.map(r => `<option value="${r.key}">${esc(r.label)}</option>`).join('')}</select>${extraBoxes(roles)}
-  <label>How should they get in?</label><select id="md"><option value="invite">Email them a link to choose their own password</option><option value="temp">Give me a temporary password to hand over</option></select>
+  <label>How do they sign in?</label><select id="am"><option value="google">Google only (their company Google account)</option><option value="both">Google or a password</option></select>
+  <div id="mdw" style="display:none"><label>How should they get a password?</label><select id="md"><option value="invite">Email them a link to choose their own password</option><option value="temp">Give me a temporary password to hand over</option></select></div>
+  <div class="mut" style="margin-top:6px">With Google only, the email above must be their company Google address. Nothing is emailed.</div>
   <div id="m" class="err"></div><div class="row" style="margin-top:12px"><button class="btn sec" id="x">Cancel</button><button class="btn" id="ok">Add</button></div>`);
   m.querySelector('#x').onclick = m.close;
+  const amSel = m.querySelector('#am'), syncAm = () => { m.querySelector('#mdw').style.display = amSel.value === 'both' ? 'block' : 'none'; };
+  const rSel = m.querySelector('#r'); rSel.onchange = () => { if(rSel.value === 'builder'){ amSel.value = 'both'; } syncAm(); }; amSel.onchange = () => { if(rSel.value === 'builder') amSel.value = 'both'; syncAm(); }; syncAm();
   m.querySelector('#ok').onclick = async () => {
-    try{ const r = await api('POST', '/admin/users', { name: m.querySelector('#n').value, email: m.querySelector('#e').value, username: m.querySelector('#un').value, role: m.querySelector('#r').value, extraRoles: pickedExtras(m), mode: m.querySelector('#md').value });
+    try{ const r = await api('POST', '/admin/users', { name: m.querySelector('#n').value, email: m.querySelector('#e').value, username: m.querySelector('#un').value, role: m.querySelector('#r').value, extraRoles: pickedExtras(m), authMode: m.querySelector('#am').value, mode: m.querySelector('#md').value });
       if(r.temporaryPassword){ m.querySelector('.card').innerHTML = `<h2>Person added</h2><p>Give them this temporary password. It is shown only once. They will choose their own at first sign-in.</p><div class="pw">${esc(r.temporaryPassword)}</div><div style="margin-top:12px"><button class="btn" id="d">Done</button></div>`; m.querySelector('#d').onclick = () => { m.close(); done(); }; }
       else { m.close(); done(); } }catch(e){ m.querySelector('#m').textContent = say(e); }
   };
@@ -320,7 +340,8 @@ function managePerson(u, cat, done){
     return `<tr><td>${esc(p.label)}</td><td><select data-k="${p.key}" ${locked || u.role === 'builder' ? 'disabled' : ''}><option value="">Role default</option>${cat.levels.map(l => `<option value="${l}" ${ov[p.key] === l ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`;
   }).join('')).join('');
   const m = modal(`<h2>${esc(u.name)}</h2><div class="mut">${esc(u.username || '')} · ${esc(u.email)} · ${esc(u.status)}</div>
-  <div class="row" style="margin:10px 0 0;gap:8px"><button class="btn sec sm" id="tp">Set temporary password</button><button class="btn sec sm" id="em">Email a reset link</button>${isBuilder && u.role !== 'builder' ? '<button class="btn sec sm" id="sw">Set password myself</button>' : ''}</div><div id="pwm"></div><hr style="margin:12px 0">
+  <div class="row" style="margin:10px 0 0;gap:8px;align-items:center"><div style="flex:1 1 260px"><label style="margin-top:0">How they sign in</label><select id="am" ${u.role === 'builder' ? 'disabled' : ''}><option value="google" ${u.authMode === 'google' ? 'selected' : ''}>Google only (company Google account)</option><option value="both" ${u.authMode !== 'google' ? 'selected' : ''}>Google or a password</option></select>${u.role === 'builder' ? '<div class="mut" style="font-size:11px">The Builder always keeps a password sign-in as the back door.</div>' : (u.googleLinked ? '<div class="mut" style="font-size:11px">Has signed in with Google ✓</div>' : '<div class="mut" style="font-size:11px">Has not signed in with Google yet.</div>')}</div></div>
+  ${u.authMode === 'google' ? '<div class="mut" style="margin-top:8px">This person has no password. To let them in, they sign in with Google.</div>' : '<div class="row" style="margin:10px 0 0;gap:8px"><button class="btn sec sm" id="tp">Set temporary password</button><button class="btn sec sm" id="em">Email a reset link</button>' + (isBuilder && u.role !== 'builder' ? '<button class="btn sec sm" id="sw">Set password myself</button>' : '') + '</div>'}<div id="pwm"></div><hr style="margin:12px 0">
   <div class="row"><div><label>Name</label><input id="n" value="${esc(u.name)}"></div><div><label>Username</label><input id="un" value="${esc(u.username || '')}" autocapitalize="none" spellcheck="false"></div><div><label>Email</label><input id="e" value="${esc(u.email)}"></div><div><label>Main role</label><select id="r">${roles.map(r => `<option value="${r.key}" ${u.role === r.key ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select></div></div>${u.role === 'builder' ? '' : extraBoxes(roles, u.role, u.extraRoles)}
   <div style="margin-top:8px"><button class="btn sm" id="sv">Save details</button></div><div id="m"></div><hr>
   <h2 style="font-size:15px">Access for this person only</h2><div class="mut">Leave on "Role default" unless this person needs more or less than their role.</div>
@@ -332,10 +353,10 @@ function managePerson(u, cat, done){
   const pmsg = (t, ok) => { m.querySelector('#pwm').innerHTML = `<div class="${ok ? 'okm' : 'err'}">${esc(t)}</div>`; };
   const prun = fn => async () => { try{ await fn(); }catch(e){ pmsg(say(e)); } };
   m.querySelector('#x').onclick = () => { m.close(); done(); };
-  m.querySelector('#sv').onclick = run(async () => { await api('PATCH', '/admin/users/' + u.id, { name: m.querySelector('#n').value, username: m.querySelector('#un').value, email: m.querySelector('#e').value, role: m.querySelector('#r').value, extraRoles: u.role === 'builder' ? undefined : pickedExtras(m) }); msg('Saved.', true); });
+  m.querySelector('#sv').onclick = run(async () => { await api('PATCH', '/admin/users/' + u.id, { name: m.querySelector('#n').value, username: m.querySelector('#un').value, email: m.querySelector('#e').value, role: m.querySelector('#r').value, authMode: u.role === 'builder' ? undefined : m.querySelector('#am').value, extraRoles: u.role === 'builder' ? undefined : pickedExtras(m) }); msg('Saved.', true); });
   m.querySelector('#sp').onclick = run(async () => { const perms = {}; m.querySelectorAll('select[data-k]').forEach(s => { if(s.disabled) return; const v = s.value || null; if((ov[s.dataset.k] || null) !== v) perms[s.dataset.k] = v; }); await api('PUT', '/admin/users/' + u.id + '/permissions', { perms }); msg('Access saved.', true); });
-  m.querySelector('#tp').onclick = prun(async () => { if(!confirm('Set a new temporary password? Their current sessions end.')) return; const r = await api('POST', '/admin/users/' + u.id + '/reset-password', { mode: 'temp' }); m.querySelector('#pwm').innerHTML = `<div class="okm">Temporary password (shown once):</div><div class="pw">${esc(r.temporaryPassword)}</div>`; });
-  m.querySelector('#em').onclick = prun(async () => { await api('POST', '/admin/users/' + u.id + '/reset-password', { mode: 'email' }); pmsg('Link emailed.', true); });
+  const tpB = m.querySelector('#tp'); if(tpB) tpB.onclick = prun(async () => { if(!confirm('Set a new temporary password? Their current sessions end.')) return; const r = await api('POST', '/admin/users/' + u.id + '/reset-password', { mode: 'temp' }); m.querySelector('#pwm').innerHTML = `<div class="okm">Temporary password (shown once):</div><div class="pw">${esc(r.temporaryPassword)}</div>`; });
+  const emB = m.querySelector('#em'); if(emB) emB.onclick = prun(async () => { await api('POST', '/admin/users/' + u.id + '/reset-password', { mode: 'email' }); pmsg('Link emailed.', true); });
   const sw = m.querySelector('#sw'); if(sw) sw.onclick = () => { m.querySelector('#pwm').innerHTML = `<div style="margin-top:10px;padding:12px;border:1px solid var(--line,#dfe3e8);border-radius:8px"><div style="font-weight:600;margin-bottom:2px">Set password for ${esc(u.name)}</div><div class="mut" style="margin-bottom:10px">4 or more characters, any kind. Their open sessions end.</div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input id="spw" type="text" placeholder="New password" autocomplete="off" autocapitalize="none" spellcheck="false" style="flex:1 1 220px;max-width:340px;margin:0"><button class="btn sm" id="sgo" style="white-space:nowrap">Set password</button></div><label style="display:inline-flex;align-items:center;gap:8px;margin:10px 0 0;font-weight:400;cursor:pointer"><input type="checkbox" id="smc" checked style="width:auto;margin:0;flex:none"><span>Ask them to change it at first sign-in</span></label><div id="smm"></div></div>`; const smm = (t, ok) => { m.querySelector('#smm').innerHTML = `<div class="${ok ? 'okm' : 'err'}" style="margin-top:10px">${esc(t)}</div>`; }; m.querySelector('#sgo').onclick = async () => { try{ const pw = m.querySelector('#spw').value; const mc = m.querySelector('#smc').checked; await api('POST', '/admin/users/' + u.id + '/set-password', { password: pw, mustChange: mc }); smm('Password set. Give it to ' + u.name + (mc ? ' (they will choose their own at first sign-in).' : '.'), true); }catch(e){ smm(say(e)); } }; m.querySelector('#spw').focus(); };
   const d = m.querySelector('#dis'); if(d) d.onclick = run(async () => { if(!confirm('Turn off ' + u.name + '? They are signed out now and cannot sign in. Everything they did stays on record under their name.')) return; await api('POST', '/admin/users/' + u.id + '/disable'); m.close(); done(); });
   const en = m.querySelector('#en'); if(en) en.onclick = run(async () => { await api('POST', '/admin/users/' + u.id + '/enable'); m.close(); done(); });
