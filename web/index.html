@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-build" content="10.7.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
+<meta name="app-build" content="10.8.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{
@@ -222,7 +222,7 @@ const DESC = { estimator: 'Estimates, customers and the price book', pm: 'Projec
 // Where a menu item goes: Project Manager opens the whole embedded app; the others open their first permitted screen.
 const FRAMED = { pm: '/app/pm.html?v=' + BUILD, estimator: '/app/estimator.html?v=' + BUILD };   // branches that open as a whole app
 // Screens that are one of the PM app's own tool windows, opened on their own from the Builder / Admin menus.
-const TOOLS = { 'builder.pmsettings': 'settings', 'builder.devtools': 'devTasks', 'builder.architecture': 'architecture', 'builder.pathways': 'pathways', 'builder.report': 'report', 'builder.security': 'security', 'builder.data': 'data', 'admin.requests': 'requests', 'admin.contacts': 'contacts' };
+const TOOLS = { 'builder.pmsettings': 'settings', 'builder.devtools': 'devTasks', 'builder.architecture': 'architecture', 'builder.pathways': 'pathways', 'builder.report': 'report', 'builder.security': 'security', 'builder.aireview': 'aireview', 'builder.data': 'data', 'admin.requests': 'requests', 'admin.contacts': 'contacts' };
 const menuHref = m => FRAMED[m.key] ? U(m.key) : U(firstPane(m));
 const menuOf = path => FRAMED[path] ? path : (path.split('.')[0] === 'estimator' ? 'estimator' : path.split('.')[0] === 'sensitive' ? 'admin' : path.split('.')[0]);
 function shell(path){

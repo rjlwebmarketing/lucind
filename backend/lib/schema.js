@@ -217,6 +217,36 @@ const DDL = [
     result MEDIUMTEXT NULL,
     KEY idx_bid (bid_id, id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  // Estimator AI learning log (answers to the AI's questions, and how the Estimator changed the AI's lines) and the company rules the Builder approves from it.
+  `CREATE TABLE IF NOT EXISTS est_ai_learn (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    bid_id BIGINT UNSIGNED NOT NULL,
+    kind VARCHAR(8) NOT NULL,
+    topic VARCHAR(80) NOT NULL DEFAULT '',
+    question VARCHAR(600) NULL,
+    answer VARCHAR(800) NULL,
+    skipped TINYINT NOT NULL DEFAULT 0,
+    edit_type VARCHAR(16) NULL,
+    line_title VARCHAR(300) NULL,
+    customer VARCHAR(200) NULL,
+    state VARCHAR(10) NULL,
+    user_name VARCHAR(120) NULL,
+    created_at BIGINT NOT NULL,
+    KEY idx_kind (kind, id), KEY idx_bid (bid_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS est_ai_rules (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    scope VARCHAR(10) NOT NULL DEFAULT 'all',
+    customer VARCHAR(200) NULL,
+    text VARCHAR(700) NOT NULL,
+    topic VARCHAR(80) NULL,
+    response TEXT NULL,
+    from_key VARCHAR(120) NULL,
+    active TINYINT NOT NULL DEFAULT 1,
+    created_by VARCHAR(120) NULL,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS est_catalog (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     category VARCHAR(40) NOT NULL DEFAULT 'Materials',
@@ -345,6 +375,14 @@ async function upgradeRoleTemplates(){
   await setSetting('tpl_owner_users_write', '1');
 }
 // v10.4: the Owner gets the new Core Contacts pane (who internal emails go to).
+// v10.8: every bid's state becomes its two-letter code ("Nebraska", "ne " -> NE) so state totals (Tax Watch) never split. Runs once; text that is not a state is left as typed.
+async function upgradeStatesV108(){
+  if(await getSetting('states_v108', '') === '1') return;
+  const { normState } = require('./states');
+  const [rows] = await pool.query("SELECT DISTINCT state FROM est_bids WHERE state IS NOT NULL AND state <> ''");
+  for(const r of rows){ const c = normState(r.state); if(c && c !== r.state) await pool.query('UPDATE est_bids SET state = ? WHERE state = ?', [c, r.state]); }
+  await setSetting('states_v108', '1');
+}
 async function upgradeTemplatesV104(){
   if(await getSetting('tpl_v104_contacts', '') === '1') return;
   await pool.query("DELETE FROM role_permissions WHERE role_key = 'owner' AND perm_key = 'admin.contacts'");
@@ -425,6 +463,6 @@ async function ensureSchema(){
   try{ await pool.query('ALTER TABLE audit_log ADD COLUMN user_username VARCHAR(40) NULL'); }catch(e){ /* already there */ }
   try{ await require('./codes').backfillBidCodes(); }catch(e){ console.error('bid code backfill failed', e); }
   await migrateUsernames();
-  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await bootstrapBuilder();
+  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeStatesV108(); await bootstrapBuilder();
 }
 module.exports = { ensureSchema, getSetting, setSetting, USERNAME_RE, usernameFromEmail, freeUsername };

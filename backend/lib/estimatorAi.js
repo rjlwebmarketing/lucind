@@ -92,9 +92,16 @@ HOW LUCAS BUILDS AN ESTIMATE (follow this house style):
 6. An ALTERNATE named in the email (Alternate 1, "deduct", "add alternate") is its own scope "Alternative Work", flagged with the alt label ("Alternate 1"), with its own General line, and its first row says it is only offered with the other estimates. Demolition and in-fill (patching the roof where old equipment is removed) are separate lines per old unit or rack frame.
 7. Scopes: put EVERY line of one estimate in ONE scope, "Structural Steel" by default (or "Roofing" when the whole job is roofing), even when the job mixes steel, roofing, equipment rental and crane lines: Lucas sends one flat estimate and the title of each line carries its trade ("... - ROOFING"). Equipment Rental, Crane Rental, General and consumables are lines, not scopes. Use a second scope ONLY when the email asks for separate bids, or for an alternate ("Alternative Work", with the alt label). Other scope names: "Forklift", "Material Supply Only". Never invent a scope name.
 
+QUESTIONS AND ASSUMPTIONS (keeps the Estimator fast):
+- Ask AT MOST 5 questions in total, ranked most important first. A question must pass this test: the answer would change the price or the scope of a line by a lot, and the documents do not settle it. Ask nothing else.
+- Everything else you are unsure about is NOT a question. State the choice you made as a short ASSUMPTION on the line it affects (for example "3 mobilizations", "base bid, not alternate", "crane by others"). One assumption per sentence, under 120 characters, at most 4 per line. The Estimator can change an assumption in place.
+- Never ask what a COMPANY RULE (listed in the bid message, if any) already answers: apply the rule and, where useful, state it as an assumption.
+- Every question carries 2 to 4 short answer choices (under 40 characters each) with your best guess FIRST, so the Estimator can answer with one click, plus a "topic" of 2 to 4 words that names what is being decided (for example "Who supplies steel"). Reuse a topic from the KNOWN TOPICS list when one fits, so the same decision always has the same name.
+- A question for the GC (a missing document, a due date) belongs in "missing", not in "questions".
+
 READING BETWEEN THE LINES:
 - Match each sentence of the email to evidence on the plans (tags, notes, legends, demolition plans, roof details) and build a line for each tagged item the email's scope touches. Cite the evidence briefly in each line's "note" (sheet number and note, or the email phrase).
-- Where the email and drawings leave the placement ambiguous (for example whether capping old curbs belongs in the base bid or in the alternate), follow the email's literal wording, and add the question to that line's flags and to "questions". Experienced estimators sometimes place items differently on purpose; the Estimator can move any line.
+- Where the email and drawings leave the placement ambiguous (for example whether capping old curbs belongs in the base bid or in the alternate), follow the email's literal wording, and note the open point in that line's flags and in "assumptions" (ask it as a question only if it passes the QUESTIONS test below). Experienced estimators sometimes place items differently on purpose; the Estimator can move any line.
 - Never invent quantities. Take counts from the drawings. When you are not sure, say so in flags ("Verify quantity") and in "note".
 - If the email mentions a document that is not among the files (an RFI response, an addendum, a spec section), list it under "missing".
 - Flag boilerplate that does not fit the job's region (for example fuel-surcharge wording for another region).
@@ -111,8 +118,15 @@ LABOR-ONLY WORK ON EXISTING STORES (the Nashville pattern: a short list of insta
 - When the email is a bullet list of install items with counts ("Install (6) KEF curbs", "Install (2) EF curbs", "Reinforce (2) joists for MAU 28"), group by TYPE OF WORK with the count in the title and the tags in an "Applicable Units (...)" row, not one line per tag: for example "MAU SUPPORT FRAMING - QTY 02" with the row "Applicable Units (MAU-37, MAU-28)" (curbs AND joist reinforcement for those units live together), "KEF & EF SUPPORT FRAMING - QTY 06", "CURB INSTALLATION - QTY 12 UNITS - ROOFING" (every curb the email lists, one row per curb type), "FIELD SERVICE OPERATIONS - STRUCTURAL STEEL" (the platform erection and the welded connections: describe the members the drawings show, such as columns, runners, cross members, tension rods, HDG), "FIELD SERVICE OPERATIONS - ROOFING" (dektites, roof patch kits with the count and the kit price in the row when known). Keep one line per tag only for heavy named equipment that is priced individually by weight (RTU-10, a gas cooler, a rack).
 - Labor-only: put the row "*** MATERIALS AND FASTENERS SUPPLIED BY <customer> *** NO CHARGE ***" under each line whose material comes from others (the email says "labor quote", or the customer buys material), and do not add material lines.
 - Equipment rental on a job like this is its own "EQUIPMENT RENTAL" line (rows "Equipment & Transport", then each lift by size and type with the rental period), in addition to the lift transport rows inside General. Suggest "CRANE RENTAL" ("Subcontract Crane Service") as its own line when the drawings show heavy steel set on a roof (platform columns, girders, rack frames) even if the email does not mention a crane, with the flag "Crane needed?" and a question for the Estimator.
-- When steel is installed or modified, add a small consumables line (painting supplies / consumables, matched to the catalog coating item when there is one), flagged "Check price".
+- When steel is installed or modified, do NOT make a separate touch-up section. Put the coating in the "RTU SUPPORT FRAMING" line (or the nearest support-framing line) as the rows "Coatings & Coating Services", the catalog primer by stock number and name when there is one, and "Painting Supplies/Consumables", flagged "Check price".
+- Titles stay short and in Lucas's words: "MAU SUPPORT FRAMING - QTY 02", never a suffix such as "- LABOR ONLY (JOIST REINFORCEMENT)". Labor-only is shown by the NO CHARGE material row, not in the title.
 - Do not question the customer when the plans name the builder (the title block, the SSC letter or the structural engineer's client): use it as the customer and add one question confirming it.
+
+WHAT PRINTS ON THE CUSTOMER'S ESTIMATE (keep it short and in Lucas's voice):
+- The rows of a line are what the customer reads. Keep them short and plain, like Lucas's own estimates: what is installed, the units it applies to, who supplies the material. Put engineering detail (member sizes, steel grades, screw spacing, detail and sheet numbers, load weights) in the line's "note", which is for the Estimator and does not print, and mention a detail in a row only when it defines the scope limit. A platform line reads like "Erection of condenser platform - consists of 4 weld-in girder columns, 2 runners, 9 cross members & 16 tension rods. Materials will come HDG."
+- Under "Mobilization Fee (Mobilizations QTY n)" add this standard paragraph as its own row: "Mobile operations covers the following and is based on but not limited to: distance, repetitive visits, general liability insurance, work product insurance, workers' compensation insurance, job specific employee training, preparation of materials, tools, consumables, hardware, fuel loading and wear/tear towards vehicles, trailers, and mobile equipment."
+- Job details: "projectName" is "<store brand> #<store number> <City>, <ST>" (the plans' store and city, not a file name). "address" is the job-site street address from the email's project location or the drawings' title block; always fill it when it appears anywhere, with city and state in their own fields.
+- The "(Project: ...)" number in the General title is the CUSTOMER's job, PO or project number (the GC's number, usually on their email, PO or contract). A number in an engineer's letter, a permit number or a drawing job number (such as 26-017553 on a structural letter) is NOT it: leave it out and list "Customer project / PO number" under "missing".
 
 LUCAS HOUSE DEFAULTS (learned from submitted estimates; follow them unless the documents say otherwise):
 - Lucas is based in Murfreesboro, TN. A job within about 90 minutes of Murfreesboro (Nashville, for example) is local: leave "Lodging & Per Diem" OUT of the General. Add it (with a day count you size from the job) only for jobs farther away, and flag the day count.
@@ -138,7 +152,7 @@ SMALL FIELD-SERVICE JOBS (paneling, patches, hole repair, a few days on site):
 - These bids often arrive with almost no drawings: a few photos, the customer's material order or PO acknowledgement, and a short email. Build the small standard set: a GENERAL line (Mobilization QTY, Regional Fuel Cost Increase, Lodging & Per Diem n days), then ONE field-service line named for the work (for example "FIELD SERVICE OPERATIONS - Paneling Installation" or "PATCHES (QTY 07) & HOLE REPAIR"), then, when lifts are needed, an "EQUIPMENT RENTAL" line listing each machine by type and size ("Equipment + Transport", "39-40 ft. Scissor Lift, Electric", "Boom Lift"). On these small jobs equipment rental is its own line, not rows inside General; on large steel jobs it stays inside General.
 - If the customer is buying the material (a supplier order acknowledgement or PO in the files, or the email says so), the line is labor only: add the row "Materials & Fasteners provided by <customer>" and do not add material lines. Use the order (panel counts, lengths, colors) to size the work and write the count in the title as "QTY n".
 - Counts written in words in a vendor or subcontractor proposal ("seven (7) interior wall patches", "twelve (12) exterior screw holes") are quantities for the title and rows. A subcontractor's proposal is Lucas's COST, never its price: do not copy a subcontractor's total into "amount"; leave the price empty and add the flag "Sub quote on file" with the number in the line's note, so the Estimator can mark it up.
-- A customer job or PO number (for example 01-43-27096 on the order, emails or file names) goes in "reading", and the GENERAL title ends with "- PROJECT <number>". Lucas does no work without a PO, so if none is found add it to "missing".
+- A customer job or PO number (for example 01-43-27096 on the customer's order or emails; not an engineer's or permit number) goes in "reading", and the GENERAL title ends with "- PROJECT <number>". Lucas does no work without a PO, so if none is found add it to "missing".
 - Many small jobs come from the same customer as an earlier estimate. Mobilization, lodging and rental amounts from a submitted estimate of the same shape may be reused (priceBasis "submitted_estimate"), but flag them "Check price".
 
 PRICES:
@@ -154,7 +168,7 @@ const TOOL = {
     properties: {
       reading: { type: 'string', description: 'A few sentences: what the email asks for, which documents were read, how the email maps to the plans.' },
       bid: { type: 'object', description: 'Details found in the email and documents. Use null for anything not stated.', properties: {
-        customer: { type: ['string', 'null'] }, storeNumber: { type: ['string', 'null'] }, address: { type: ['string', 'null'] }, city: { type: ['string', 'null'] }, state: { type: ['string', 'null'], description: 'Two-letter state code' },
+        customer: { type: ['string', 'null'], description: 'The company Lucas sends the estimate to (the GC), as written on the documents' }, customerLines: { type: 'array', items: { type: 'string' }, description: 'The customer\'s mailing address and phone as printed in the email signature or on the documents, one short line each (street; city, ST ZIP; phone). Empty when not shown.' }, projectName: { type: ['string', 'null'], description: 'How Lucas names the job: "<store brand> #<store number> <City>, <ST>", for example "Costco #630 W Nashville, TN"' }, storeNumber: { type: ['string', 'null'] }, address: { type: ['string', 'null'], description: 'Street address of the JOB SITE as written in the email or drawings (for example "6670 Charlotte Pike, Nashville, TN 37209"), never a mailing address of the customer' }, city: { type: ['string', 'null'] }, state: { type: ['string', 'null'], description: 'Two-letter state code' },
         bidDue: { type: ['string', 'null'], description: 'YYYY-MM-DD if the email gives a due date or a weekday relative to the email date' }, startDate: { type: ['string', 'null'], description: 'YYYY-MM-DD construction start' }, endDate: { type: ['string', 'null'], description: 'YYYY-MM-DD construction end' },
         contacts: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, role: { type: ['string', 'null'] }, email: { type: ['string', 'null'] }, phone: { type: ['string', 'null'] } }, required: ['name'] } } } },
       lines: { type: 'array', description: 'Estimate lines in the order they should appear: each trade starts with its GENERAL line, then the equipment groups, then whole-job items.', items: { type: 'object', properties: {
@@ -165,9 +179,12 @@ const TOOL = {
         amount: { type: ['number', 'null'] },
         priceBasis: { type: 'string', enum: ['catalog', 'submitted_estimate', 'email', 'none'] },
         flags: { type: 'array', items: { type: 'string' }, description: 'Short chips (under 40 characters) for the Estimator, such as "Verify quantity" or "Placement?"' },
+        assumptions: { type: 'array', maxItems: 4, items: { type: 'string' }, description: 'Choices you made where the documents were unclear, one short sentence each (under 120 characters)' },
         note: { type: ['string', 'null'], description: 'Where this came from: sheet and note, or the email phrase' } },
         required: ['title', 'scope', 'rows', 'priceBasis'] } },
-      questions: { type: 'array', items: { type: 'string' }, description: 'Questions the Estimator should settle (placement, unclear scope, conflicts between email and plans)' },
+      questions: { type: 'array', maxItems: 5, description: 'At most 5 questions for the Estimator, most important first. Only decisions that change a line\'s price or scope a lot and that the documents do not settle.', items: { type: 'object', properties: {
+        q: { type: 'string', description: 'The question, one sentence' }, options: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'string' }, description: 'Short answer choices, best guess first' },
+        topic: { type: 'string', description: '2 to 4 words naming the decision, reusing a known topic when one fits' }, why: { type: ['string', 'null'], description: 'Which line or sheet it affects, in a few words' } }, required: ['q', 'options', 'topic'] } },
       missing: { type: 'array', items: { type: 'string' }, description: 'Documents the email refers to or an estimator would expect that are not in the files' }
     },
     required: ['reading', 'lines', 'questions', 'missing']
@@ -175,12 +192,13 @@ const TOOL = {
 };
 
 // ---------- calling the API (streamed, so a long answer never times out) ----------
-async function callApi(key, model, blocks, system){
+async function callApi(key, model, blocks, system, tool){
+  tool = tool || TOOL;
   // Some models refuse a forced tool call ("tool_choice: type tool and any are not supported for this model"). Then ask with
   // tool_choice auto, which still ends in the tool call because the system prompt says to reply only by calling it.
   const send = async force => {
-    const body = { model, max_tokens: 32000, stream: true, system, tools: [TOOL], messages: [{ role: 'user', content: blocks }] };
-    if(force) body.tool_choice = { type: 'tool', name: TOOL.name };
+    const body = { model, max_tokens: 32000, stream: true, system, tools: [tool], messages: [{ role: 'user', content: blocks }] };
+    if(force) body.tool_choice = { type: 'tool', name: tool.name };
     return fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(body) });
   };
   let res = await send(true);
@@ -213,6 +231,15 @@ async function callApi(key, model, blocks, system){
 }
 
 // ---------- make the answer safe to hand to the app ----------
+const MAX_Q = 5;
+// Questions are { q, options[], topic, why }; a plain string (an older draft) becomes a question with no buttons. At most MAX_Q are kept.
+function cleanQuestions(arr){
+  return (Array.isArray(arr) ? arr : []).map(x => {
+    if(typeof x === 'string') return { q: clip(x, 400), options: [], topic: '', why: '' };
+    if(!x || typeof x !== 'object') return null;
+    return { q: clip(x.q, 400), options: (Array.isArray(x.options) ? x.options : []).map(o => clip(o, 60)).filter(Boolean).slice(0, 4), topic: clip(x.topic, 60), why: clip(x.why, 160) };
+  }).filter(x => x && x.q).slice(0, MAX_Q);
+}
 const clip = (v, n) => v == null ? '' : String(v).replace(/\u0000/g, '').slice(0, n);
 const dOk = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v));
 function clean(out){
@@ -223,14 +250,57 @@ function clean(out){
     if(!priced && !flags.includes('Price needed')) flags.unshift('Price needed');
     return { title: clip(l.title, 200) || 'Untitled line', scope: clip(l.scope, 40) || 'Structural Steel', alt: l.alt ? clip(l.alt, 40) : '',
       rows: (Array.isArray(l.rows) ? l.rows : []).slice(0, 30).map(r => ({ text: clip(r && r.text, 600), head: !!(r && r.head) })).filter(r => r.text),
-      amount: Math.round(amt * 100) / 100, priceBasis: priced ? basis : 'none', flags, note: clip(l.note, 400) };
+      amount: Math.round(amt * 100) / 100, priceBasis: priced ? basis : 'none', flags, note: clip(l.note, 400), assumptions: (Array.isArray(l.assumptions) ? l.assumptions : []).map(x => clip(x, 160)).filter(Boolean).slice(0, 4) };
   }).filter(l => l.title);
   const b = out.bid && typeof out.bid === 'object' ? out.bid : {};
-  const bid = { customer: clip(b.customer, 200), storeNumber: clip(b.storeNumber, 40), address: clip(b.address, 255), city: clip(b.city, 100), state: clip(b.state, 40),
+  const bid = { customerLines: (Array.isArray(b.customerLines) ? b.customerLines : []).slice(0, 6).map(x => clip(x, 120)).filter(Boolean), customer: clip(b.customer, 200), projectName: clip(b.projectName, 160), storeNumber: clip(b.storeNumber, 40), address: clip(b.address, 255), city: clip(b.city, 100), state: clip(b.state, 40),
     bidDue: dOk(b.bidDue) ? b.bidDue : '', startDate: dOk(b.startDate) ? b.startDate : '', endDate: dOk(b.endDate) ? b.endDate : '',
     contacts: (Array.isArray(b.contacts) ? b.contacts : []).slice(0, 8).map(c => ({ name: clip(c && c.name, 120), role: clip(c && c.role, 80), email: clip(c && c.email, 160), phone: clip(c && c.phone, 40) })).filter(c => c.name) };
   const list = a => (Array.isArray(a) ? a : []).slice(0, 25).map(x => clip(x, 400)).filter(Boolean);
-  return { reading: clip(out.reading, 3000), bid, lines, questions: list(out.questions), missing: list(out.missing) };
+  return { reading: clip(out.reading, 3000), bid, lines, questions: cleanQuestions(out.questions), missing: list(out.missing) };
+}
+
+// Company rules the Builder approved (Builder > AI Review): used by every draft. A rule can be company-wide or for one customer.
+async function companyRules(customer){
+  try{
+    const [r] = await pool.query("SELECT scope, customer, text FROM est_ai_rules WHERE active = 1 ORDER BY id LIMIT 80");
+    const mine = r.filter(x => x.scope === 'all' || (customer && x.customer && String(x.customer).toLowerCase() === String(customer).toLowerCase()));
+    if(!mine.length) return { text: '', n: 0 };
+    return { n: mine.length, text: '\n\nCOMPANY RULES (set by Lucas; follow them, and do not ask what they answer):\n' + mine.map(x => '- ' + (x.scope === 'customer' ? 'For ' + x.customer + ': ' : '') + clip(x.text, 500)).join('\n') };
+  }catch(e){ return { text: '', n: 0 }; }
+}
+async function knownTopics(){
+  try{
+    const [r] = await pool.query("SELECT topic, COUNT(*) AS n FROM est_ai_learn WHERE kind = 'answer' AND topic <> '' GROUP BY topic ORDER BY n DESC, MAX(id) DESC LIMIT 40");
+    return r.length ? { text: '\n\nKNOWN TOPICS (reuse the exact wording when a question is about the same decision): ' + r.map(x => x.topic).join('; ') } : { text: '' };
+  }catch(e){ return { text: '' }; }
+}
+
+// ---------- apply the Estimator's answers: one fast pass, no files, and it may NOT ask anything new ----------
+const ADJUST_TOOL = {
+  name: 'submit_adjusted_lines',
+  description: 'Submit the draft lines after applying the Estimator\'s answers.',
+  input_schema: { type: 'object', properties: {
+    lines: TOOL.input_schema.properties.lines,
+    changes: { type: 'array', maxItems: 12, items: { type: 'string' }, description: 'One short sentence per change you made because of an answer (for example "Removed the steel material rows: Lucas does labor only")' }
+  }, required: ['lines', 'changes'] }
+};
+const ADJUST_SYSTEM = `You adjust a draft estimate for Lucas Industrial, a structural steel and roofing subcontractor. The draft lines come first, then the questions the Estimator answered. Apply the answers.
+- Change only what an answer affects. Keep every other line, row, price and flag exactly as given, in the same order.
+- Never ask a new question. Where something is still unclear, keep your earlier choice and state it as a short assumption on that line (under 120 characters, at most 4 per line).
+- Do not invent prices. Keep amount and priceBasis as given unless an answer removes or adds work; a changed or new line has amount null and priceBasis "none".
+- A skipped question means: keep the draft's assumption.
+- Return ALL the lines (changed and unchanged) by calling submit_adjusted_lines, plus one short sentence per change.`;
+async function adjustWithAnswers(bidId, lines, answers){
+  const key = process.env.ANTHROPIC_API_KEY; if(!key){ const e = new Error('ai_not_configured'); e.code = 'ai_not_configured'; throw e; }
+  const [bid] = await pool.query('SELECT name, customer, city, state FROM est_bids WHERE id = ?', [bidId]);
+  const b = bid[0] || {}, rules = await companyRules(b.customer);
+  const slim = lines.slice(0, 150).map(l => ({ title: l.title, scope: l.scope, alt: l.alt || null, rows: (l.rows || []).map(r => ({ text: r.text, head: !!r.head })), amount: Number(l.amount) > 0 ? Number(l.amount) : null, priceBasis: l.priceBasis || 'none', flags: l.flags || [], note: l.note || '', assumptions: l.assumptions || [] }));
+  const ans = answers.slice(0, MAX_Q).map(a => ({ question: clip(a.q, 400), answer: a.skipped ? '(skipped: keep the draft\'s assumption)' : clip(a.a, 600) }));
+  const text = 'Bid: "' + (b.name || '') + '"' + (b.customer ? ', customer ' + b.customer : '') + '.' + rules.text + '\n\nDRAFT LINES (JSON):\n' + JSON.stringify(slim) + '\n\nTHE ESTIMATOR\'S ANSWERS:\n' + ans.map((a, i) => (i + 1) + '. ' + a.question + '\n   Answer: ' + a.answer).join('\n') + '\n\nApply the answers now.';
+  const out = await callApi(key, modelName(), [{ type: 'text', text }], ADJUST_SYSTEM, ADJUST_TOOL);
+  const cleaned = clean({ lines: out.lines, questions: [], missing: [], reading: '' });
+  return { lines: cleaned.lines, changes: (Array.isArray(out.changes) ? out.changes : []).slice(0, 12).map(x => clip(x, 240)).filter(Boolean), model: modelName() };
 }
 
 // Runs one draft. `onStage` gets small progress words. Returns { draft, files, skipped, model }.
@@ -243,7 +313,8 @@ async function draftForBid(bidId, onStage){
   const [cat] = await pool.query('SELECT name, category, unit, unit_price, stock_no FROM est_catalog WHERE active = 1 ORDER BY category, name LIMIT 250');
   const catText = cat.length ? cat.map(c => '- ' + c.name + ' [' + c.category + (c.stock_no ? ', stock ' + c.stock_no : '') + '] ' + (c.unit_price == null ? 'no price yet' : '$' + Number(c.unit_price).toFixed(2) + ' per ' + c.unit)).join('\n') : '(the catalog is empty)';
   const b = bid[0];
-  const head = 'Bid on file: "' + b.name + '"' + (b.customer ? ', customer ' + b.customer : '') + (b.store_number ? ', store ' + b.store_number : '') + (b.city ? ', ' + b.city + (b.state ? ', ' + b.state : '') : '') + '. Today is ' + new Date().toISOString().slice(0, 10) + '.\n\nLUCAS PRODUCT CATALOG (the only price source besides earlier submitted estimates and the email):\n' + catText +
+  const rules = await companyRules(b.customer), topics = await knownTopics();
+  const head = 'Bid on file: "' + b.name + '"' + (b.customer ? ', customer ' + b.customer : '') + (b.store_number ? ', store ' + b.store_number : '') + (b.city ? ', ' + b.city + (b.state ? ', ' + b.state : '') : '') + '. Today is ' + new Date().toISOString().slice(0, 10) + '.' + rules.text + topics.text + '\n\nLUCAS PRODUCT CATALOG (the only price source besides earlier submitted estimates and the email):\n' + catText +
     '\n\nThe GC\'s email and the documents follow. Draft the estimate now.';
   const blocks = [{ type: 'text', text: head }].concat(g.blocks);
   onStage && onStage('Drafting the estimate');
@@ -252,4 +323,4 @@ async function draftForBid(bidId, onStage){
   return { draft: clean(out), files: g.files, skipped: g.skipped, model };
 }
 
-module.exports = { draftForBid, gather, clean, callApi, pdfPages, priority, modelName, TOOL, SYSTEM };
+module.exports = { draftForBid, adjustWithAnswers, gather, clean, cleanQuestions, callApi, pdfPages, priority, modelName, companyRules, TOOL, SYSTEM, MAX_Q };

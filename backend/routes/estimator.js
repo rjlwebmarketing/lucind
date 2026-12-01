@@ -9,6 +9,7 @@ const codes = require('../lib/codes');
 const tasksLib = require('../lib/tasks');
 const { notify } = require('../lib/notify');
 const estAi = require('../lib/estimatorAi');
+const aiLearn = require('../lib/ailearn');
 
 const router = express.Router();
 router.use(requireAuth, blockUntilPasswordChanged);
@@ -22,6 +23,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 const dateOk = v => v == null || v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v);
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : null; };
 const str = (v, n) => v == null ? null : String(v).slice(0, n);
+const { normState } = require('../lib/states');
+const taxwatch = require('../lib/taxwatch');
 
 const shape = b => ({ id: Number(b.id), name: b.name, storeNumber: b.store_number || '', customer: b.customer || '', address: b.address || '', city: b.city || '', state: b.state || '',
   lat: b.lat == null ? null : Number(b.lat), lon: b.lon == null ? null : Number(b.lon), amount: Number(b.amount), status: b.status,
@@ -32,7 +35,7 @@ const shape = b => ({ id: Number(b.id), name: b.name, storeNumber: b.store_numbe
 // field name in the API -> column, with a cleaner for each
 const FIELDS = {
   name: ['name', v => str(v, 200)], storeNumber: ['store_number', v => str(v, 40)], customer: ['customer', v => str(v, 200)], address: ['address', v => str(v, 255)],
-  city: ['city', v => str(v, 100)], state: ['state', v => str(v, 40)], lat: ['lat', num], lon: ['lon', num], amount: ['amount', v => Math.max(0, num(v) || 0)],
+  city: ['city', v => str(v, 100)], state: ['state', v => { const t = str(v, 40); const c = normState(t); return c || (t ? t.trim() : t); }], lat: ['lat', num], lon: ['lon', num], amount: ['amount', v => Math.max(0, num(v) || 0)],
   bidDue: ['bid_due', v => v || null], bidSubmitted: ['bid_submitted', v => v || null], decidedOn: ['decided_on', v => v || null],
   startDate: ['start_date', v => v || null], endDate: ['end_date', v => v || null], notes: ['notes', v => str(v, 20000)]
 };
@@ -115,6 +118,7 @@ router.patch('/bids/:id', W, wrap(async (req, res) => {
   await pool.query('UPDATE est_bids SET ' + cols.map(c => c + ' = ?').join(', ') + ' WHERE id = ?', cols.map(c => next[c]).concat([cur.id]));
   await history(cur.id, req.user, 'update', changes);
   await audit(req.user, 'bid.update', 'bid', cur.id, changes, req.ip);
+  if(changes.status && changes.status.from === 'Draft' && changes.status.to === 'Bidding') aiLearn.captureEdits(cur.id, req.user).catch(e => console.error('[ai-learn]', e.message));   // underground: what the Estimator changed in the AI's lines
   const [n] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [cur.id]);
   res.json({ bid: shape(n[0]) });
 }));
@@ -332,6 +336,65 @@ router.get('/bids/:id/ai-draft', R, wrap(async (req, res) => {
   res.json({ configured: !!process.env.ANTHROPIC_API_KEY, run: run ? runShape(run, run.status === 'done') : null });
 }));
 
+// ---------- Estimator AI: answers to its questions, and the Builder's review of what the Estimator keeps doing ----------
+// One round: the Estimator answers (up to 5), the AI adjusts the unreviewed AI lines once. Answers are logged quietly for the Builder's AI Review page.
+router.post('/bids/:id/ai-adjust', W, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0, b = req.body || {};
+  const [r] = await pool.query('SELECT id, archived FROM est_bids WHERE id = ?', [id]); if(!r.length) return res.status(404).json({ error: 'not_found' });
+  if(Number(r[0].archived)) return res.status(409).json({ error: 'archived' });
+  const answers = (Array.isArray(b.answers) ? b.answers : []).slice(0, estAi.MAX_Q).map(a => ({ q: String(a && a.q || '').slice(0, 500), a: String(a && a.a || '').slice(0, 700), topic: String(a && a.topic || '').slice(0, 80), skipped: !!(a && a.skipped) || !String(a && a.a || '').trim() })).filter(a => a.q);
+  if(!answers.length) return res.status(400).json({ error: 'no_answers' });
+  const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 150);
+  await aiLearn.recordAnswers(id, req.user, answers).catch(e => console.error('[ai-learn]', e.message));
+  if(!lines.length || answers.every(a => a.skipped)) return res.json({ lines, changes: [] });
+  if(!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ error: 'ai_not_configured', message: AI_MSG.ai_not_configured });
+  try{ const out = await estAi.adjustWithAnswers(id, lines, answers); res.json({ lines: out.lines, changes: out.changes }); }
+  catch(e){ console.error('[estimator-ai] adjust', e.message); res.status(502).json({ error: 'ai_failed', message: 'The AI could not apply the answers just now. Your draft is unchanged.' }); }
+}));
+
+const builderOnly = (req, res, next) => isBuilderUser(req.user) ? next() : res.status(403).json({ error: 'forbidden' });
+const RULE_SHAPE = r => ({ id: r.id, scope: r.scope, customer: r.customer || '', text: r.text, topic: r.topic || '', response: r.response || '', active: !!Number(r.active), createdBy: r.created_by || '', createdAt: Number(r.created_at) });
+router.get('/ai-review', R, builderOnly, wrap(async (req, res) => {
+  const { getSetting } = require('../lib/schema');
+  const [rows] = await pool.query('SELECT * FROM est_ai_learn ORDER BY id DESC LIMIT 5000');
+  let dismissed = []; try{ dismissed = JSON.parse(await getSetting('ai_review_dismissed', '[]')) || []; }catch(e){}
+  const [rules] = await pool.query('SELECT * FROM est_ai_rules ORDER BY active DESC, id DESC');
+  res.json({ patterns: aiLearn.buildPatterns(rows, dismissed), rules: rules.map(RULE_SHAPE), totalLogged: rows.length });
+}));
+router.post('/ai-review/rules', W, builderOnly, wrap(async (req, res) => {
+  const b = req.body || {}, text = String(b.text || '').trim().slice(0, 700); if(!text) return res.status(400).json({ error: 'text_required' });
+  const scope = b.scope === 'customer' ? 'customer' : 'all', customer = scope === 'customer' ? String(b.customer || '').trim().slice(0, 200) : null;
+  if(scope === 'customer' && !customer) return res.status(400).json({ error: 'customer_required' });
+  const now = Date.now();
+  const [ins] = await pool.query('INSERT INTO est_ai_rules (scope, customer, text, topic, response, from_key, active, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)', [scope, customer, text, String(b.topic || '').slice(0, 80), String(b.response || '').slice(0, 4000), String(b.fromKey || '').slice(0, 120), req.user.name, now, now]);
+  if(b.fromKey) await dismissPattern(String(b.fromKey));
+  await audit(req.user, 'ai.rule.create', 'ai_rule', ins.insertId, { scope, customer, text }, req.ip);
+  const [r] = await pool.query('SELECT * FROM est_ai_rules WHERE id = ?', [ins.insertId]); res.json({ rule: RULE_SHAPE(r[0]) });
+}));
+router.patch('/ai-review/rules/:id', W, builderOnly, wrap(async (req, res) => {
+  const b = req.body || {}, id = Number(req.params.id) || 0, set = [], vals = [];
+  if(b.text !== undefined){ const t = String(b.text).trim().slice(0, 700); if(!t) return res.status(400).json({ error: 'text_required' }); set.push('text = ?'); vals.push(t); }
+  if(b.active !== undefined){ set.push('active = ?'); vals.push(b.active ? 1 : 0); }
+  if(!set.length) return res.status(400).json({ error: 'nothing_to_change' });
+  set.push('updated_at = ?'); vals.push(Date.now());
+  const [u] = await pool.query('UPDATE est_ai_rules SET ' + set.join(', ') + ' WHERE id = ?', vals.concat([id])); if(!u.affectedRows) return res.status(404).json({ error: 'not_found' });
+  await audit(req.user, 'ai.rule.update', 'ai_rule', id, b, req.ip);
+  const [r] = await pool.query('SELECT * FROM est_ai_rules WHERE id = ?', [id]); res.json({ rule: RULE_SHAPE(r[0]) });
+}));
+router.delete('/ai-review/rules/:id', W, builderOnly, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0; await pool.query('DELETE FROM est_ai_rules WHERE id = ?', [id]);
+  await audit(req.user, 'ai.rule.delete', 'ai_rule', id, {}, req.ip); res.json({ ok: true });
+}));
+async function dismissPattern(key){
+  const { getSetting, setSetting } = require('../lib/schema');
+  let d = []; try{ d = JSON.parse(await getSetting('ai_review_dismissed', '[]')) || []; }catch(e){}
+  if(!d.includes(key)) d.push(key); await setSetting('ai_review_dismissed', JSON.stringify(d.slice(-500)));
+}
+router.post('/ai-review/dismiss', W, builderOnly, wrap(async (req, res) => {
+  const key = String((req.body || {}).key || '').slice(0, 120); if(!key) return res.status(400).json({ error: 'key_required' });
+  await dismissPattern(key); res.json({ ok: true });
+}));
+
 // ---------- Demo data (Builder only): sample bids and catalog items so people can click around before real jobs are in ----------
 // Every demo bid is named "DEMO · ..." and every demo catalog item has a source starting "DEMO ·". Loading twice is refused. "Archive" tucks the demo bids away
 // (archived, nothing deleted) and retires the demo catalog items. Demo bids are ordinary bids otherwise (they can be opened, edited, handed off, cloned).
@@ -530,6 +593,18 @@ router.patch('/tasks/:id', W, wrap(async (req, res) => {
 router.delete('/tasks/:id', W, wrap(async (req, res) => {
   await pool.query('DELETE FROM est_tasks WHERE id = ? AND user_id = ?', [Number(req.params.id) || 0, req.user.id]);
   res.json({ ok: true });
+}));
+// Tax Watch: contracted (Won) work per state and calendar year, by start date, against the tax threshold (see lib/taxwatch.js). Company-wide for every Estimator, Owner and Builder.
+// The value of a bid is its estimate subtotal BEFORE tax (alternate lines left out); a bid with no estimate yet uses its typed bid amount (source "bid").
+router.get('/tax-watch', R, wrap(async (req, res) => {
+  const [rows] = await pool.query('SELECT b.id, b.name, b.state, b.status, b.start_date, b.amount, b.archived, e.doc FROM est_bids b LEFT JOIN est_estimates e ON e.bid_id = b.id WHERE b.deleted_at IS NULL');
+  const bids = rows.map(r => {
+    let value = null;
+    if(r.doc){ try{ const d = JSON.parse(r.doc); if(d && Array.isArray(d.lines)) value = d.lines.filter(l => !l.alt).reduce((a, l) => a + (Number(l.amount) || 0), 0); }catch(e){} }
+    const est = value != null && value > 0;
+    return { id: Number(r.id), name: r.name, state: r.state, status: r.status, start_date: r.start_date || null, archived: !!Number(r.archived), value: est ? value : Number(r.amount) || 0, source: est ? 'estimate' : 'bid' };
+  });
+  res.json(taxwatch.compute(bids, today().slice(0, 4)));
 }));
 // Analytics: bid totals, conversion and awards by month. Counts archived bids too (history); "mine" unless the person may see everyone.
 router.get('/analytics', R, wrap(async (req, res) => {

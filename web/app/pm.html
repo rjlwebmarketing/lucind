@@ -113,6 +113,7 @@
   .arch-wide{max-width:1600px !important;} .le-wide{max-width:1280px !important;}
   body.tool-mode .modal-back.open .modal.le-wide{max-width:1280px;}
   .pw-pill.sec-fix{background:#fde0d6; color:#8a2a10;} .pw-pill.sec-decide{background:#e4dcf5; color:#4a2f8a;} .sec-edit-pill{cursor:pointer;}
+  .ar-card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;background:var(--surface,#fff)} .ar-h{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap} .ar-n{font-size:12px;color:var(--text-dim,#6b7280)} .ar-l{display:block;font-size:11.5px;font-weight:600;margin:8px 0 2px} .ar-card textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13px} .ar-b{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px} .ar-rule-row{display:flex;gap:8px;align-items:flex-start;border-bottom:1px solid var(--line);padding:8px 0;font-size:13px} .ar-tag{background:#FFDC4B66;border-radius:9px;padding:1px 8px;font-size:11px;font-weight:700}
   .sec-tiles{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; margin-top:12px;} .sec-tile{display:flex; flex-direction:column; gap:2px; text-align:left; padding:12px 14px; border:1px solid var(--line); border-radius:10px; background:var(--surface,#fff); font:inherit; color:var(--text); cursor:pointer;} .sec-tile.sec-live{cursor:default;}
   .sec-tile b{font-size:26px; line-height:1.1;} .sec-tile span{font-size:12.5px; color:var(--text-dim);} .sec-tile.on{outline:2px solid var(--accent,#2a5bd7);} .sec-tile.ok b{color:#1d5a2a;} .sec-tile.fix b{color:#b3361a;} .sec-tile.next b{color:#2a4a8a;} .sec-tile.decide b{color:#5b3aa8;}
   .sec-card{border:1px solid var(--line); border-radius:12px; background:var(--surface,#fff); margin-bottom:14px; overflow:hidden;} .sec-gh{display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; padding:11px 16px; border-bottom:1px solid var(--line);} .sec-gh b{font-size:15px;} .sec-gh span{font-size:12.5px; color:var(--text-dim);}
@@ -6580,6 +6581,64 @@ const SEC_ITEMS = [
   { k: 'scan', g: 6, t: 'Automated security scan (OWASP ZAP, Mozilla Observatory)', d: 'A free scan of the live site that lists common weaknesses. Run it once the headers are in.', s: 'next' },
   { k: 'pentest', g: 6, t: 'Outside review: penetration test and insurance', d: 'Later, once the app holds more customer money and data: a hired tester tries to break in. Today, ask the broker whether the cyber policy covers a breach of this app.', s: 'decide' }
 ];
+
+// ---- Builder: AI Review. What the Estimator AI keeps being corrected on, in plain words, and the company rules you approve from it. ----
+async function openAiReviewPage(){
+  if(!BUILDER_MODE) return;
+  const body = document.getElementById("modalBody"), E = esc;
+  let st = { patterns: [], rules: [], totalLogged: 0 }, all = false, err = '';
+  const call = async (method, path, b) => { const r = await authFetch(`${BACKEND_URL}/api/estimator${path}`, { method, headers: b ? { 'Content-Type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined }); if(!r.ok) throw new Error('failed'); return r.json(); };
+  const load = async () => { try{ st = await call('GET', '/ai-review'); err = ''; }catch(e){ err = 'Could not load the review just now.'; } };
+  const sugg = p => {
+    if(p.kind === 'answer'){ const top = p.answers[0]; return top ? (p.question || p.topic) + ' Usual answer: ' + top.text + '.' : (p.question || p.topic); }
+    const t = p.title || 'this line';
+    return p.editType === 'deleted' ? 'Do not include "' + t + '" unless the documents clearly call for it.' : p.editType === 'repriced' ? 'Do not price "' + t + '" from the catalog; leave it for the Estimator.' : p.editType === 'added' ? 'Add a line for "' + t + '" when the documents mention it.' : p.editType === 'retitled' ? 'Word "' + t + '" the way the Estimator rewrites it.' : 'The Estimator usually rewrites the wording of "' + t + '".';
+  };
+  const label = p => p.kind === 'answer' ? 'Question: ' + (p.question || p.topic) : ({ deleted: 'Deleted by the Estimator', repriced: 'Price changed by the Estimator', added: 'Added by the Estimator', retitled: 'Renamed by the Estimator', rewritten: 'Reworded by the Estimator' }[p.editType] || 'Changed') + ': ' + (p.title || '');
+  const draw = () => {
+    const shown = st.patterns.filter(p => all || p.count >= 2);
+    body.innerHTML = `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px"><h3 style="margin:0;font-size:24px">AI Review</h3>
+      <span class="hint" style="margin:0">Answers and edits the Estimators make to the AI's drafts, collected quietly. Repeats show here. Nothing becomes a rule until you approve it.</span></div>
+      ${err ? `<div class="hint" style="color:#b3261e">${E(err)}</div>` : ''}
+      <div style="margin:10px 0"><label style="font-size:13px"><input type="checkbox" id="arAll" ${all ? 'checked' : ''}> Show things seen only once (${st.patterns.filter(p => p.count < 2).length})</label></div>
+      <h4 style="margin:12px 0 6px">Worth a look (${shown.length})</h4>
+      ${shown.length ? shown.map((p, i) => `<div class="ar-card" data-i="${i}"><div class="ar-h"><b>${E(label(p))}</b><span class="ar-n">${p.count} time${p.count === 1 ? '' : 's'} · ${p.bids} bid${p.bids === 1 ? '' : 's'} · ${p.customers.length} customer${p.customers.length === 1 ? '' : 's'}</span></div>
+        ${p.answers && p.answers.length ? `<div class="hint">Answers given: ${p.answers.map(a => E(a.text) + ' (' + a.n + ')').join(' · ')}</div>` : ''}
+        ${p.kind === 'edit' && p.samples.length ? `<div class="hint">${p.samples.slice(0, 2).map(x => (x.before ? 'Was: ' + E(x.before).slice(0, 120) : '') + (x.after ? ' → Now: ' + E(x.after).slice(0, 120) : '')).filter(Boolean).join(' | ')}</div>` : ''}
+        <div class="hint">Seen with: ${p.customers.slice(0, 6).map(E).join(', ') || 'no customer on file'}</div>
+        <label class="ar-l">What the owner said (optional, more than yes or no is welcome)</label><textarea class="ar-resp" rows="2" placeholder="e.g. We never furnish steel for Crossland, only on public jobs."></textarea>
+        <label class="ar-l">Rule for the AI (edit as needed)</label><textarea class="ar-rule" rows="2">${E(sugg(p))}</textarea>
+        <div class="ar-b"><button class="btn small" data-act="all">Add as company rule</button>
+          <select class="ar-cust">${p.customers.map(c => `<option>${E(c)}</option>`).join('')}</select><button class="btn small ghost" data-act="cust" ${p.customers.length ? '' : 'disabled'}>Add for this customer only</button>
+          <button class="btn small ghost" data-act="no">Not a rule</button></div></div>`).join('') : '<div class="hint">Nothing repeated yet. As Estimators use the AI, patterns will show up here.</div>'}
+      <h4 style="margin:18px 0 6px">Rules the AI follows (${st.rules.filter(r => r.active).length} on)</h4>
+      ${st.rules.length ? st.rules.map(r => `<div class="ar-rule-row" data-id="${r.id}"><div style="flex:1"><span class="ar-tag">${r.scope === 'customer' ? E(r.customer) : 'Everyone'}</span> <span ${r.active ? '' : 'style="opacity:.5;text-decoration:line-through"'}>${E(r.text)}</span>${r.response ? `<div class="hint">Owner said: ${E(r.response)}</div>` : ''}</div>
+        <button class="btn small ghost" data-ract="toggle">${r.active ? 'Turn off' : 'Turn on'}</button><button class="btn small ghost" data-ract="edit">Edit</button><button class="btn small ghost" data-ract="del">Delete</button></div>`).join('') : '<div class="hint">No rules yet.</div>'}
+      <div style="margin-top:12px"><button class="btn small ghost" id="arNew">Add a rule by hand</button></div>`;
+    const re = async fn => { try{ await fn(); }catch(e){ err = 'That did not save. Try again.'; } await load(); draw(); };
+    body.querySelector('#arAll').onchange = e => { all = e.target.checked; draw(); };
+    body.querySelectorAll('.ar-card').forEach(card => {
+      const p = shown[Number(card.dataset.i)];
+      card.querySelectorAll('[data-act]').forEach(b => b.onclick = () => re(async () => {
+        const act = b.dataset.act;
+        if(act === 'no') return call('POST', '/ai-review/dismiss', { key: p.key });
+        const text = card.querySelector('.ar-rule').value.trim(); if(!text) return;
+        return call('POST', '/ai-review/rules', { scope: act === 'cust' ? 'customer' : 'all', customer: act === 'cust' ? card.querySelector('.ar-cust').value : '', text, topic: p.topic || '', response: card.querySelector('.ar-resp').value.trim(), fromKey: p.key });
+      }));
+    });
+    body.querySelectorAll('.ar-rule-row').forEach(row => {
+      const id = Number(row.dataset.id), r = st.rules.find(x => x.id === id);
+      row.querySelectorAll('[data-ract]').forEach(b => b.onclick = () => re(async () => {
+        if(b.dataset.ract === 'toggle') return call('PATCH', '/ai-review/rules/' + id, { active: !r.active });
+        if(b.dataset.ract === 'del'){ if(!confirm('Delete this rule?')) return; return call('DELETE', '/ai-review/rules/' + id); }
+        const t = prompt('Edit the rule', r.text); if(t && t.trim()) return call('PATCH', '/ai-review/rules/' + id, { text: t.trim() });
+      }));
+    });
+    body.querySelector('#arNew').onclick = () => re(async () => { const t = prompt('Rule for the AI (applies to every bid)'); if(t && t.trim()) return call('POST', '/ai-review/rules', { scope: 'all', text: t.trim() }); });
+  };
+  await load(); draw(); openModal();
+  const mm = document.querySelector('#modalBack .modal'); if(mm) mm.classList.add('le-wide');
+}
 function openSecurityPage(){
   if(!BUILDER_MODE) return;
   const body = document.getElementById('modalBody');
@@ -13665,7 +13724,7 @@ function openMobileNav(){
   }
 })();
 // The global menu opens one of the old footer tools directly: app/pm.html?tool=devTasks etc. Only that tool's window is shown.
-const TOOL_OPENERS = { devTasks: () => openDevTasksModal(), architecture: () => openArchitectureModal(), data: () => openDataTransferModal(), settings: () => openSettingsHub('rules'), contacts: () => openContactsPage(), pathways: () => openPathwaysPage(), report: () => openProgressReportPage(), security: () => openSecurityPage(), requests: () => openRequestsModal() };
+const TOOL_OPENERS = { devTasks: () => openDevTasksModal(), architecture: () => openArchitectureModal(), data: () => openDataTransferModal(), settings: () => openSettingsHub('rules'), contacts: () => openContactsPage(), pathways: () => openPathwaysPage(), report: () => openProgressReportPage(), security: () => openSecurityPage(), aireview: () => openAiReviewPage(), requests: () => openRequestsModal() };
 let TOOL_NAME = null; try{ TOOL_NAME = new URLSearchParams(location.search).get('tool'); }catch(e){}
 // The Estimator's Crew & Subs is this very screen, view-only: ?only=people shows just the Crew & Subs page and, unless the person has write access
 // to it, switches on view-only mode: every field is locked and every add / change / pause / delete control is hidden. People and Assignments still open.
