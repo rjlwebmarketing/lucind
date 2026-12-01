@@ -6566,7 +6566,7 @@ const SEC_ITEMS = [
   { k: 'secrets', g: 3, t: 'No passwords or keys inside the page', d: 'Secret keys live only in Railway variables (Anthropic, Resend, database). The Google Maps key is the one left in the page code: make a new key restricted to go.lucasindustrial.us, then remove the old one.', s: 'fix', chk: 'secrets' },
   { k: 'dns', g: 3, t: 'Email comes only from us (SPF, DKIM and DMARC on lucasindustrial.us)', d: 'System email goes out through Resend from no-reply@lucasindustrial.us. These email records stop other people sending mail that looks like ours, and keep ours out of spam.', s: 'next' },
   { k: 'drive', g: 3, t: 'Google Drive connection uses our company account only', d: 'Closing packets are archived with the company Google account, not a personal one. Confirm the owner account (Loose End).', s: 'decide' },
-  { k: 'deps', g: 3, t: 'Automatic checks for outdated or leaked code (GitHub)', d: 'Turn on GitHub\'s Dependabot and secret scanning for the repo. Free, and it emails us.', s: 'next' },
+  { k: 'deps', g: 3, t: 'Automatic checks for vulnerable code (GitHub Dependabot)', d: 'Dependabot alerts and automatic security fixes are on for the repo (turned on 12-01). GitHub warns us when a package has a known hole and opens a fix to merge. Secret scanning is a separate switch on the same GitHub page; not confirmed yet.', s: 'ok' },
   { k: 'audit', g: 4, t: 'Activity log and change history with undo', d: 'Sign-ins, lock-outs, shares and changes record the person, the time and the address. The board keeps recent copies, so a bad edit can be rolled back.', s: 'ok' },
   { k: 'audit-view', g: 4, t: 'A screen to read the activity log', d: 'The log is recorded, but it can only be read in the database today. Add a Builder page with a filter by person, date and action.', s: 'next' },
   { k: 'backup', g: 5, t: 'Backups', d: 'Railway Pro keeps automatic database backups, and the Builder can download a copy of the board from the app.', s: 'ok' },
@@ -6644,28 +6644,37 @@ function openSecurityPage(){
   const body = document.getElementById('modalBody');
   if(!DATA.securityStatus || typeof DATA.securityStatus !== 'object') DATA.securityStatus = {};
   if(!DATA.securityNote || typeof DATA.securityNote !== 'object') DATA.securityNote = {};
+  if(!DATA.securityRemoved || typeof DATA.securityRemoved !== 'object') DATA.securityRemoved = {};   // items the Builder took off the list (kept so they can be restored)
+  const liveItems = () => SEC_ITEMS.filter(i => !DATA.securityRemoved[i.k]);
+  let showRemoved = false;
   let last = DATA.securityCheck && DATA.securityCheck.results ? DATA.securityCheck : null;   // { at, version, results: { key: { r: 'pass'|'fail'|'warn', t: 'what was found' } } }
   const stOf = i => (DATA.securityStatus[i.k] && SEC_ST[DATA.securityStatus[i.k]]) ? DATA.securityStatus[i.k] : i.s;
   let filter = '';
   const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' hr ago' : Math.round(m / 1440) + ' days ago'; };
   const chkPill = i => { if(!i.chk) return ''; const r = last && last.results[i.k]; return r ? `<span class="sec-chk sec-${r.r}">${r.r === 'pass' ? 'Pass' : r.r === 'fail' ? 'Fail' : 'Check'}</span>` : '<span class="sec-chk sec-none">Not run</span>'; };
   const draw = () => {
-    const cnt = k => SEC_ITEMS.filter(i => stOf(i) === k).length;
-    const pass = last ? Object.values(last.results).filter(r => r.r === 'pass').length : 0, fail = last ? Object.values(last.results).filter(r => r.r === 'fail').length : 0;
+    const cnt = k => liveItems().filter(i => stOf(i) === k).length;
+    const lr = last ? Object.entries(last.results).filter(([k]) => !DATA.securityRemoved[k]).map(([, v]) => v) : [];
+    const pass = lr.filter(r => r.r === 'pass').length, fail = lr.filter(r => r.r === 'fail').length, warnN = lr.filter(r => r.r === 'warn').length;
+    const gone = SEC_ITEMS.filter(i => DATA.securityRemoved[i.k]);
     const tile = (k, n, label, cls) => `<button type="button" class="sec-tile ${cls}${filter === k ? ' on' : ''}" data-filter="${k}"><b>${n}</b><span>${label}</span></button>`;
-    const shown = SEC_ITEMS.filter(i => !filter || stOf(i) === filter);
+    const shown = liveItems().filter(i => !filter || stOf(i) === filter);
     body.innerHTML = `
       <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:6px;"><h3 style="margin:0; font-size:24px;">Security</h3>
-        <span class="hint" style="margin:0;">What keeps go. safe, in plain words. Click a status to change it, click a row to add a note. Saved on the board.</span>
+        <span class="hint" style="margin:0;">What keeps go. safe, in plain words. Click a status to change it, click a row to add a note or remove it. Saved on the board.</span>
         <span style="margin-left:auto; display:flex; gap:8px; align-items:center;"><span class="hint" id="secMsg" style="margin:0;"></span><button class="btn" id="secCopy" type="button">Copy Report</button><button class="btn primary" id="secRun" type="button">Run Security Check</button></span></div>
       <div class="sec-tiles">${tile('ok', cnt('ok'), 'In place', 'ok')}${tile('fix', cnt('fix'), 'Need fixing', 'fix')}${tile('next', cnt('next'), 'Planned', 'next')}${tile('decide', cnt('decide'), 'Need your decision', 'decide')}
-        <div class="sec-tile sec-live"><b>${last ? pass + ' / ' + (pass + fail + Object.values(last.results).filter(r => r.r === 'warn').length) : '–'}</b><span>live checks pass</span></div></div>
+        <div class="sec-tile sec-live"><b>${last ? pass + ' / ' + (pass + fail + warnN) : '–'}</b><span>live checks pass</span></div></div>
       <div class="hint" style="margin:8px 0 14px;">${last ? 'Live checks last run ' + ago(last.at) + ' from this browser (app version ' + esc(last.version || '?') + '). The checks only read; they change nothing.' : 'Live checks have not been run yet. They test the real site from this browser and change nothing.'}${filter ? ' · <a href="#" id="secClear">Show everything</a>' : ''}</div>
       ${SEC_GROUPS.map((G, gi) => { const rows = shown.filter(i => i.g === gi); if(!rows.length) return ''; return `<div class="sec-card"><div class="sec-gh"><b>${esc(G.g)}</b><span>${esc(G.sub)}</span></div>${rows.map(i => { const st = stOf(i), r = last && last.results[i.k], note = DATA.securityNote[i.k] || '';
         return `<div class="sec-row" data-k="${i.k}"><div class="sec-main"><div class="sec-t">${esc(i.t)}</div><div class="sec-d">${esc(i.d)}</div>${r ? `<div class="sec-found sec-f-${r.r}">Found: ${esc(r.t)}</div>` : ''}${note ? `<div class="sec-note">Note: ${esc(note)}</div>` : ''}
-          <div class="sec-edit" hidden><input type="text" data-note="${i.k}" value="${esc(note)}" placeholder="A note for yourself: who, when, link…" style="width:100%; box-sizing:border-box;"></div></div>
-          <div class="sec-pills">${chkPill(i)}<span class="pw-pill ${SEC_ST[st][1]} sec-edit-pill" role="button" tabindex="0" data-st="${i.k}" title="Click to change">${SEC_ST[st][0]}</span></div></div>`; }).join('')}</div>`; }).join('') || '<div class="empty">Nothing in this list.</div>'}`;
+          <div class="sec-edit" hidden><input type="text" data-note="${i.k}" value="${esc(note)}" placeholder="A note for yourself: who, when, link…" style="width:100%; box-sizing:border-box;"><div style="margin-top:6px"><button type="button" class="btn small ghost" data-rm="${i.k}">Remove this item</button> <span class="hint" style="margin:0">It leaves the list and the report. You can restore it below.</span></div></div></div>
+          <div class="sec-pills">${chkPill(i)}<span class="pw-pill ${SEC_ST[st][1]} sec-edit-pill" role="button" tabindex="0" data-st="${i.k}" title="Click to change">${SEC_ST[st][0]}</span></div></div>`; }).join('')}</div>`; }).join('') || '<div class="empty">Nothing in this list.</div>'}
+      ${gone.length ? `<div class="hint" style="margin:14px 0 6px"><a href="#" id="secShowGone">${showRemoved ? 'Hide' : 'Show'} ${gone.length} removed item${gone.length === 1 ? '' : 's'}</a></div>${showRemoved ? `<div class="sec-card">${gone.map(i => `<div class="sec-row"><div class="sec-main"><div class="sec-t" style="opacity:.6">${esc(i.t)}</div></div><div class="sec-pills"><button type="button" class="btn small ghost" data-restore="${i.k}">Restore</button></div></div>`).join('')}</div>` : ''}` : ''}`;
     body.querySelectorAll('[data-filter]').forEach(b => { b.onclick = () => { filter = filter === b.dataset.filter ? '' : b.dataset.filter; draw(); }; });
+    body.querySelectorAll('[data-rm]').forEach(b => { b.onclick = e => { e.stopPropagation(); const it = SEC_ITEMS.find(x => x.k === b.dataset.rm); if(!confirm('Remove “' + it.t + '” from the Security list?')) return; DATA.securityRemoved[it.k] = true; saveData(); draw(); }; });
+    body.querySelectorAll('[data-restore]').forEach(b => { b.onclick = () => { delete DATA.securityRemoved[b.dataset.restore]; saveData(); draw(); }; });
+    const sg = document.getElementById('secShowGone'); if(sg) sg.onclick = e => { e.preventDefault(); showRemoved = !showRemoved; draw(); };
     const clr = document.getElementById('secClear'); if(clr) clr.onclick = e => { e.preventDefault(); filter = ''; draw(); };
     body.querySelectorAll('.sec-row').forEach(row => { row.querySelector('.sec-main').onclick = e => { if(e.target.tagName === 'INPUT') return; const ed = row.querySelector('.sec-edit'); ed.hidden = !ed.hidden; if(!ed.hidden) ed.querySelector('input').focus(); }; });
     body.querySelectorAll('[data-note]').forEach(inp => { inp.onchange = () => { const v = inp.value.trim(); if(v) DATA.securityNote[inp.dataset.note] = v; else delete DATA.securityNote[inp.dataset.note]; saveData(); draw(); }; });
@@ -6676,7 +6685,7 @@ function openSecurityPage(){
   };
   const copy = async () => {
     const lines = ['Security report, go.lucasindustrial.us, ' + new Date().toLocaleDateString('en-US') + (last ? ' (live checks ' + ago(last.at) + ')' : '')];
-    SEC_GROUPS.forEach((G, gi) => { lines.push('', G.g.toUpperCase()); SEC_ITEMS.filter(i => i.g === gi).forEach(i => { const r = last && last.results[i.k]; lines.push('- [' + SEC_ST[stOf(i)][0] + '] ' + i.t + (r ? ' (live check: ' + r.r + ', ' + r.t + ')' : '') + (DATA.securityNote[i.k] ? ' | Note: ' + DATA.securityNote[i.k] : '')); }); });
+    SEC_GROUPS.forEach((G, gi) => { const gl = liveItems().filter(i => i.g === gi); if(!gl.length) return; lines.push('', G.g.toUpperCase()); gl.forEach(i => { const r = last && last.results[i.k]; lines.push('- [' + SEC_ST[stOf(i)][0] + '] ' + i.t + (r ? ' (live check: ' + r.r + ', ' + r.t + ')' : '') + (DATA.securityNote[i.k] ? ' | Note: ' + DATA.securityNote[i.k] : '')); }); });
     const m = document.getElementById('secMsg');
     try{ await navigator.clipboard.writeText(lines.join('\n')); if(m){ m.textContent = 'Report copied'; m.style.color = cssVar('--ok'); } }catch(e){ if(m) m.textContent = 'Could not copy'; }
   };
