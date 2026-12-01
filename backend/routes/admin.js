@@ -5,6 +5,7 @@ const { hashPassword, randomPassword, passwordProblem } = require('../lib/passwo
 const { newToken, sha256 } = require('../lib/tokens');
 const { SECTIONS, PANE_KEYS, LEVELS, BUILDER_ONLY } = require('../lib/catalog');
 const { audit } = require('../lib/audit');
+const google = require('../lib/googleSignin');
 const { sendMail, resetEmail } = require('../lib/mailer');
 const { USERNAME_RE, usernameFromEmail, freeUsername } = require('../lib/schema');
 
@@ -65,8 +66,11 @@ router.post('/users', W, wrap(async (req, res) => {
   let username = String(b.username || '').trim().toLowerCase();
   if(username){ if(!USERNAME_RE.test(username)) return res.status(400).json({ error: 'bad_username' }); const [d2] = await pool.query('SELECT id FROM users WHERE username = ?', [username]); if(d2.length) return res.status(409).json({ error: 'username_in_use' }); }
   else username = await freeUsername(usernameFromEmail(email));
-  const authMode = b.authMode === 'google' ? 'google' : 'both';
-  if(authMode === 'google' && b.role === 'builder') return res.status(409).json({ error: 'builder_keeps_password' });
+  // Google is the way in. A password is an exception only the Builder can grant (someone with no company Google account), and the Builder's own account always keeps one.
+  const isBuilder = req.user.role_key === 'builder';
+  if(b.authMode === 'both' && b.role !== 'builder' && !isBuilder) return res.status(403).json({ error: 'builder_only_password' });
+  const authMode = (b.role === 'builder' || (b.authMode === 'both' && isBuilder)) ? 'both' : 'google';
+  if(authMode === 'google' && !email.endsWith('@' + google.domain())) return res.status(409).json({ error: 'needs_company_email' });
   const temp = authMode !== 'google' && b.mode === 'temp' ? randomPassword() : null;
   const [ins] = await pool.query('INSERT INTO users (email, username, name, role_key, status, password_hash, must_change_password, auth_mode, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [email, username, name, b.role, 'active', temp ? await hashPassword(temp) : null, authMode === 'google' ? 0 : 1, authMode, Date.now(), req.user.id]);
@@ -101,10 +105,13 @@ router.patch('/users/:id', W, wrap(async (req, res) => {
     sets.push('role_key = ?'); vals.push(b.role); changed.role = b.role;
   }
   if(b.authMode !== undefined){
+    if(req.user.role_key !== 'builder') return res.status(403).json({ error: 'builder_only_password' });
     const am = b.authMode === 'google' ? 'google' : 'both', roleNow = b.role !== undefined ? b.role : u.role_key;
     if(am === 'google' && roleNow === 'builder') return res.status(409).json({ error: 'builder_keeps_password' });
+    if(am === 'google' && !String(changed.email || u.email).toLowerCase().endsWith('@' + google.domain())) return res.status(409).json({ error: 'needs_company_email' });
     if(am !== u.auth_mode){ sets.push('auth_mode = ?'); vals.push(am); changed.authMode = am; }
   }
+  if((changed.authMode || u.auth_mode) === 'google' && changed.email && !changed.email.endsWith('@' + google.domain())) return res.status(409).json({ error: 'needs_company_email' });
   if(b.role === 'builder' && u.auth_mode === 'google' && b.authMode === undefined){ sets.push("auth_mode = 'both'"); changed.authMode = 'both'; }
   if(b.extraRoles !== undefined){
     if(u.role_key === 'builder') return res.status(409).json({ error: 'builder_is_always_full_access' });
@@ -118,6 +125,21 @@ router.patch('/users/:id', W, wrap(async (req, res) => {
   delete changed.rolesChanged;
   await audit(req.user, 'user.update', 'user', id, changed, req.ip);
   res.json({ ok: true });
+}));
+
+// Builder only: move everyone who has a company Google address (and is not a Builder) to Google only, in one step.
+router.post('/users/bulk-google', W, wrap(async (req, res) => {
+  if(req.user.role_key !== 'builder') return res.status(403).json({ error: 'builder_only_password' });
+  const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(Number).filter(n => n > 0), dom = google.domain();
+  let switched = 0; const skipped = [];
+  for(const id of ids){
+    const [r] = await pool.query('SELECT * FROM users WHERE id = ?', [id]); const u = r[0];
+    if(!u || u.auth_mode === 'google') continue;
+    if(u.role_key === 'builder' || !String(u.email).toLowerCase().endsWith('@' + dom)){ skipped.push(u.name); continue; }
+    await pool.query("UPDATE users SET auth_mode = 'google' WHERE id = ?", [id]); switched++;
+  }
+  await audit(req.user, 'user.bulk_google', 'user', null, { switched, skipped: skipped.length }, req.ip);
+  res.json({ ok: true, switched, skipped });
 }));
 
 router.post('/users/:id/disable', W, wrap(async (req, res) => {
