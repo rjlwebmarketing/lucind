@@ -943,7 +943,8 @@
   .es-bigbtn{width:100%;padding:14px 16px;font-size:15px;font-weight:700;border-radius:10px;cursor:pointer}.es-bluebtn{background:#013CAE;color:#fff;border:0}.es-bluebtn:hover{filter:brightness(1.12)}.es-submit{padding:0;border:0;background:none}.es-submit .es-sub-note{font-size:12px;color:var(--text-dim);margin-top:6px;display:block}.es-submit.done{background:#E8F3EC;border:1px solid #bfe0cb;border-radius:12px;padding:12px 14px}.es-sub-state{font-weight:700;color:#1E6B3A}
   .bp-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:var(--text-faint,#8a93a6);font-weight:400;margin-left:6px;letter-spacing:.02em}
   .es-addline{margin:6px 0 14px}.es-totals{margin:18px 0 0 auto;width:min(380px,100%);font-size:14px}.es-totals>div{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #999}.es-totals .tot{border-bottom:0;font-size:15px}
-  .es-notes{margin-top:22px;border-top:1px solid #bbb;padding-top:12px;font-size:13px}.es-notes textarea{width:100%;margin-top:6px;border:1px solid transparent;font-size:13px;line-height:1.55;font-family:inherit;background:transparent;resize:none;border-radius:6px;padding:4px 6px}.es-notes textarea:hover,.es-notes textarea:focus{border-color:var(--line,#ccc);background:#fff}.es-terms{margin-top:18px;font-size:11.5px;color:#888}
+  .es-gen{padding:6px 12px 8px}.es-gi{display:flex;align-items:flex-start;gap:10px;padding:7px 0;border-top:1px solid #eee}.es-gi:first-child{border-top:0}.es-gl{width:18px;font-weight:700;color:#555;padding-top:6px}.es-itai{background:#e8eefc;color:#013CAE}.es-gi .es-gn,.es-gi .es-gn b{text-align:left}.es-gn{flex:1;min-width:0}.es-gn b{font-size:13px}.es-gn .es-chip{margin-left:8px}.es-gn textarea{width:100%;margin-top:3px;border:1px solid transparent;background:transparent;font:inherit;font-size:12.5px;line-height:1.45;resize:none;border-radius:6px;padding:3px 6px}.es-gn textarea:hover,.es-gn textarea:focus{border-color:var(--line,#ccc);background:#fff}.es-gi.empty .es-gn b{color:#8a8f98;font-weight:600}.es-gq{display:flex;flex-direction:column;font-size:10.5px;color:#777;gap:2px;width:84px}.es-gq input{width:100%;padding:6px 8px;font-size:13px}.es-gtot b{font-size:15px;padding:2px 6px}
+  .es-notes{margin-top:22px;border-top:1px solid #bbb;padding-top:12px;font-size:13px}.es-notes .es-auto{margin-top:6px;line-height:1.55;padding:0 6px}.es-notes textarea{width:100%;margin-top:6px;border:1px solid transparent;font-size:13px;line-height:1.55;font-family:inherit;background:transparent;resize:none;border-radius:6px;padding:4px 6px}.es-notes textarea:hover,.es-notes textarea:focus{border-color:var(--line,#ccc);background:#fff}.es-terms{margin-top:18px;font-size:11.5px;color:#888}
   .es-side{position:sticky;top:12px;display:flex;flex-direction:column;gap:14px}.es-card{background:#fff;border:1px solid var(--line,#dde);border-radius:12px;padding:14px}.es-card h4{margin:0 0 8px;font-size:13px}.es-card.es-plain,.es-card.es-submit:not(.done){background:none;border:0;padding:0}.es-stack{display:flex;flex-direction:column;gap:8px}.es-big{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}.es-big span{font-size:34px;font-weight:800;color:#8a6a00}.es-big small{font-size:12px;color:var(--text-dim,#777)}.es-hint{font-size:12px;color:var(--text-dim,#777);line-height:1.45;margin-bottom:10px}.es-kv2{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:13px;margin-bottom:10px}
   @media(max-width:1000px){.es-wrap{grid-template-columns:minmax(0,1fr)}.es-side{position:static}}
 .nb-rec{padding:14px 16px 10px;text-align:center}.nb-rec-t{font-size:12px;font-weight:700;letter-spacing:.02em;color:var(--text);margin-bottom:8px}
@@ -985,6 +986,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
   .legend label{display:flex;align-items:center;gap:6px;cursor:pointer}.dot{width:12px;height:12px;border-radius:50%;display:inline-block;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
   #estMap{width:100%;height:calc(100vh - 150px);min-height:380px;border-radius:var(--radius);border:1px solid var(--line)}
   .ro-note{font-size:12px;color:var(--text-dim);background:var(--panel-2);border-radius:8px;padding:8px 12px;margin-bottom:14px}
+  .hist-acc>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--brand-blue,#013CAE);padding:4px 0}.hist-acc[open]>summary{margin-bottom:6px}
   .hist-row{font-size:12px;padding:6px 0;border-bottom:1px solid var(--line-soft)}
 </style>
 </head>
@@ -1403,7 +1405,7 @@ function bidPage(el){
       ${sec('Schedule')}<div class="row2">${f('Bid due', 'f_due', d.bidDue, 'type="date"')}${f('Submitted on', 'f_sub', d.bidSubmitted, 'type="date"')}</div><div class="row2">${f('Decided on', 'f_dec', d.decidedOn, 'type="date"')}<span></span></div><div class="row2">${f('Planned start', 'f_start', d.startDate, 'type="date"')}${f('Planned end', 'f_end', d.endDate, 'type="date"')}</div>
       ${sec('Notes')}<div class="field"><textarea id="f_notes" style="min-height:110px" ${ro ? 'disabled' : ''}>${esc(d.notes)}</textarea></div>`, '<span class="bp-sub">Carries forward with the job</span>'),
     media: card('media', 'Media &amp; Documents', b ? '<div id="bidMedia"></div>' : `<div class="nb-drop" id="stDrop" tabindex="0" role="button" aria-label="Drop files here, or press Enter to choose files" style="margin:12px 0"><div style="font-size:15px;color:var(--text);margin-bottom:6px">Drop files here</div>Drag drawings, specs and emails (or whole folders) onto this box. They are filed on the bid when you save it, ready for the Estimator AI.<div class="nb-sub">or <a href="#" id="stPick">choose files</a> · <a href="#" id="stPickDir">choose a folder</a></div></div><div id="stList"></div><input type="file" id="stF" multiple hidden><input type="file" id="stD" webkitdirectory hidden>`, b ? '<span class="bp-sub">Every file for this job</span>' : ''),
-    history: card('history', 'Change History', b ? '<div id="hist" style="font-size:12.5px">Loading…</div>' : '<div class="hint" style="font-size:13px;color:var(--text-dim)">History starts when the bid is saved.</div>')
+    history: card('history', 'Change History', b ? '<details id="histBox" class="hist-acc"><summary id="histSum">Show change history</summary><div id="hist" style="font-size:12.5px">Loading…</div></details>' : '<div class="hint" style="font-size:13px;color:var(--text-dim)">History starts when the bid is saved.</div>')
   };
   const order = getOrder();
   el.innerHTML = `<div class="bp-top"><button class="btn small ghost" id="bpBack" type="button">← All bids</button>
@@ -1420,7 +1422,7 @@ function bidPage(el){
   $('#bpReset').onclick = () => { setOrder(DEFAULT_ORDER); bidPage(el); };
   if(b && window.MediaPanel) { const pend = PENDING_FILES; PENDING_FILES = null; MediaPanel.mount($('#bidMedia'), { type: 'bid', id: b.id, api: GO_CONFIG.API, token: () => TOKEN, me: () => ME && ME.id, pending: pend, onUploaded: pend && AI_AFTER === b.id ? aiAfterUpload : null }); }
   if(!b && $('#stDrop')) stagedFiles();
-  if(b) api('GET', '/bids/' + b.id + '/history').then(r => { const h = $('#hist'); if(!h) return; h.innerHTML = r.history.length ? r.history.map(x => `<div class="hist-row"><b>${esc(x.name || 'System')}</b>${x.username ? ' (' + esc(x.username) + ')' : ''} · ${esc(x.action)} · ${new Date(x.at).toLocaleString()}${x.changes ? '<br><span style="color:var(--text-dim)">' + esc(Object.entries(x.changes).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.join(' → ') : JSON.stringify(v))).join(' · ')) + '</span>' : ''}</div>`).join('') : 'No changes yet.'; }).catch(() => {});
+  if(b) api('GET', '/bids/' + b.id + '/history').then(r => { const h = $('#hist'); if(!h) return; h.innerHTML = r.history.length ? r.history.map(histRow).join('') : 'No changes yet.'; const sm = $('#histSum'); if(sm){ const n = r.history.length, x = r.history[0]; sm.textContent = n ? 'Show change history (' + n + ' entr' + (n === 1 ? 'y' : 'ies') + ', latest ' + new Date(x.at).toLocaleDateString() + ' by ' + (x.name || 'System') + ')' : 'Show change history (nothing yet)'; } }).catch(() => {});
   // drag sections into any order
   const grid = $('#bpGrid'); let dragKey = null;
   grid.querySelectorAll('.bp-grip').forEach(g => { const c = g.closest('.bp-card'); g.ondragstart = e => { dragKey = c.dataset.card; e.dataTransfer.effectAllowed = 'move'; try{ e.dataTransfer.setData('text/plain', dragKey); e.dataTransfer.setDragImage(c, 20, 20); }catch(x){} setTimeout(() => c.classList.add('dragging'), 0); }; g.ondragend = () => { dragKey = null; grid.querySelectorAll('.bp-card').forEach(x => x.classList.remove('dragging', 'over')); }; });
@@ -1829,40 +1831,62 @@ async function gcContractCard(b){
 const HQ_ADDR = '1303 West College Street, Murfreesboro, TN 37129', NOTE_LABELS = ['Destination', 'Address', 'Distance', 'Construction Start', 'Construction End'], DIST_CACHE = {};
 const usDate = v => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v || ''); return m ? (+m[2]) + '/' + (+m[3]) + '/' + m[1] : ''; };
 const isNoteLine = ln => NOTE_LABELS.some(l => ln.startsWith(l + ':'));
-function driveFromShop(b){   // "6 hr 42 min (399 miles)" via Google, or null when it cannot be worked out
+let DRIVE_WHY = '';   // why the last lookup failed (shown under Notes so a missing drive is never a mystery)
+const driveText = (secs, meters) => { const mins = Math.round(secs / 60), h = Math.floor(mins / 60), m = mins % 60, mi = Math.round(meters / 1609.344); return (h ? h + ' hr ' : '') + m + ' min (' + mi.toLocaleString('en-US') + ' miles)'; };
+function driveFromShop(b){   // "6 hr 42 min (399 miles)" via Google, or null when it cannot be worked out (DRIVE_WHY says why)
   const dest = b.lat != null && b.lon != null ? { lat: b.lat, lng: b.lon } : [b.address, b.city, b.state].filter(Boolean).join(', ');
-  if(!dest) return Promise.resolve(null);
+  if(!dest) { DRIVE_WHY = 'There is no address on the bid yet.'; return Promise.resolve(null); }
   const key = JSON.stringify(dest); if(DIST_CACHE[key]) return Promise.resolve(DIST_CACHE[key]);
   return new Promise(res => {
-    const done = v => { clearTimeout(t); if(v) DIST_CACHE[key] = v; res(v); }, t = setTimeout(() => res(null), 9000);
-    try{ loadMaps(() => { try{
-      if(!(window.google && google.maps && google.maps.DistanceMatrixService)) return done(null);
-      new google.maps.DistanceMatrixService().getDistanceMatrix({ origins: [HQ_ADDR], destinations: [dest], travelMode: google.maps.TravelMode.DRIVING, unitSystem: google.maps.UnitSystem.IMPERIAL }, (r, st) => {
-        const el = st === 'OK' && r && r.rows && r.rows[0] && r.rows[0].elements[0]; if(!el || el.status !== 'OK') return done(null);
-        const mins = Math.round(el.duration.value / 60), h = Math.floor(mins / 60), m = mins % 60, mi = Math.round(el.distance.value / 1609.344);
-        done((h ? h + ' hr ' : '') + m + ' min (' + mi.toLocaleString('en-US') + ' miles)'); });
-    }catch(e){ done(null); } }); }catch(e){ done(null); }
+    const done = v => { clearTimeout(t); if(v){ DIST_CACHE[key] = v; DRIVE_WHY = ''; } res(v); }, t = setTimeout(() => { DRIVE_WHY = DRIVE_WHY || 'Google did not answer in time.'; res(null); }, 14000);
+    const why = [];
+    const viaMatrix = () => {   // the older service, kept as a fallback
+      try{
+        if(!(window.google && google.maps && google.maps.DistanceMatrixService)){ why.push('Distance Matrix: not available'); return fail(); }
+        new google.maps.DistanceMatrixService().getDistanceMatrix({ origins: [HQ_ADDR], destinations: [dest], travelMode: google.maps.TravelMode.DRIVING, unitSystem: google.maps.UnitSystem.IMPERIAL }, (r, st) => {
+          const el = st === 'OK' && r && r.rows && r.rows[0] && r.rows[0].elements[0]; if(!el || el.status !== 'OK'){ why.push('Distance Matrix: ' + (st !== 'OK' ? st : (el && el.status) || 'no answer')); return fail(); }
+          done(driveText(el.duration.value, el.distance.value)); });
+      }catch(e){ why.push('Distance Matrix: ' + (e && e.message || e)); fail(); }
+    };
+    const fail = () => { DRIVE_WHY = why.join(' / '); done(null); };
+    try{ loadMaps(async () => {
+      try{   // the newer Routes library first (Google is replacing Distance Matrix with it)
+        if(window.google && google.maps && google.maps.importLibrary){
+          const { Route } = await google.maps.importLibrary('routes');
+          const out = await Route.computeRoutes({ origin: HQ_ADDR, destination: dest, travelMode: 'DRIVING', fields: ['durationMillis', 'distanceMeters'] });
+          const r = out && out.routes && out.routes[0];
+          if(r && r.distanceMeters != null && r.durationMillis != null) return done(driveText(r.durationMillis / 1000, r.distanceMeters));
+          why.push('Routes: no route found');
+        }
+      }catch(e){ why.push('Routes: ' + String(e && e.message || e).slice(0, 140)); }
+      viaMatrix();
+    }); }catch(e){ why.push('Maps: ' + (e && e.message || e)); fail(); }
   });
 }
 function noteLinesFor(b, dist){
   const addr = [b.address, [b.city, b.state].filter(Boolean).join(', ')].filter(Boolean).join(', '), NS = '(not set)';
   return ['Destination: ' + (b.name || NS), 'Address: ' + (addr || NS), 'Distance: ' + (dist || NS), 'Construction Start: ' + (usDate(b.startDate) || NS), 'Construction End: ' + (usDate(b.endDate) || NS)];
 }
-async function esAutoNotes(el, force){
+// The five lines are never typed: they follow the bid (name, address, dates, drive from the shop) every time the estimate opens or the bid changes.
+// Only what the Estimator adds underneath ("extra notes") is theirs. Sent / locked estimates keep exactly what was sent.
+const noteSplit = notes => ({ auto: (notes || []).filter(isNoteLine), extra: (notes || []).filter(l => !isNoteLine(l)) });
+function esNotesPaint(){ const box = $('#esNotesAuto'); if(box) box.innerHTML = noteSplit(EST.doc.notes).auto.map(l => '<div>' + esc(l) + '</div>').join(''); }
+async function esAutoNotes(el){
   if(EST.ro) return;
-  const d = EST.doc, b = EST.bid, cur = d.notes || [];
-  if(!force && cur.some(isNoteLine)) return;               // already has them (typed, edited or sent): never overwritten by itself
-  const set = dist => { d.notes = noteLinesFor(b, dist).concat(cur.filter(l => l.trim() && !isNoteLine(l))); const ta = $('#esNotes'); if(ta){ ta.value = d.notes.join('\n'); ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; } esDirty(el); esNotesHint(); };
-  const hint = $('#esNotesHint'); if(hint) hint.textContent = 'Looking up the drive from our shop…';
-  set(DIST_CACHE[JSON.stringify(b.lat != null && b.lon != null ? { lat: b.lat, lng: b.lon } : [b.address, b.city, b.state].filter(Boolean).join(', '))] || null);
+  const d = EST.doc, b = EST.bid, extra = noteSplit(d.notes).extra, before = JSON.stringify(d.notes || []);
+  const oldAuto = noteSplit(d.notes).auto, sameAddr = (oldAuto.find(l => l.startsWith('Address:')) || '') === noteLinesFor(b, null)[1];   // an old drive time is kept only while the address is the same
+  const have = sameAddr ? (oldAuto.find(l => l.startsWith('Distance:')) || '').replace(/^Distance:\s*/, '') : '', cached = DIST_CACHE[JSON.stringify(b.lat != null && b.lon != null ? { lat: b.lat, lng: b.lon } : [b.address, b.city, b.state].filter(Boolean).join(', '))];
+  const set = dist => { d.notes = noteLinesFor(b, dist).concat(extra); esNotesPaint(); if(JSON.stringify(d.notes) !== before) esDirty(el); esNotesHint(); };
+  const hint = $('#esNotesHint'); if(hint) hint.textContent = 'Checking the drive from our shop…';
+  set(cached || (have && have !== '(not set)' ? have : null));   // show what we already know while Google answers
   const dist = await driveFromShop(b);
-  if(!$('#esNotes') || EST.bid !== b) return;
-  if(dist){ const n = d.notes.map(l => l.startsWith('Distance:') ? 'Distance: ' + dist : l); d.notes = n; $('#esNotes').value = n.join('\n'); esDirty(el); }
-  esNotesHint();
+  if(!$('#esNotesAuto') || EST.bid !== b) return;
+  if(dist) set(dist); else esNotesHint();
 }
 function esNotesHint(){
   const h = $('#esNotesHint'); if(!h) return; const miss = (EST.doc.notes || []).filter(l => isNoteLine(l) && /\(not set\)/.test(l)).map(l => l.split(':')[0]);
-  h.textContent = miss.length ? 'Still to fill in: ' + miss.join(', ') + '. Set them on the bid (Overview) and press Refresh, or type them here.' : 'Filled from the bid. Edit freely; Refresh redoes only these five lines.';
+  const why = miss.includes('Distance') && DRIVE_WHY ? ' Drive time: Google would not give it (' + DRIVE_WHY + '). Tell the Builder.' : '';
+  h.textContent = miss.length ? 'Still to fill in: ' + miss.join(', ') + '. Set them on the bid (Overview tab); this updates by itself.' + why : 'The five lines above come from the bid and update by themselves. Type anything else in the box above.';
 }
 
 // ---------- Catalog (Owner / Estimator): the standard things we buy, make and install ----------
@@ -2033,16 +2057,76 @@ async function estimatePane(el, b, ro){
   let r; try{ r = await api('GET', '/bids/' + b.id + '/estimate'); }catch(e){ el.innerHTML = '<div class="empty">Could not load the estimate (' + esc(e.message) + ').</div>'; return; }
   if(!el.isConnected) return;   // the person already moved on while the estimate was loading
   EST = { bid: b, doc: r.estimate || { number: '', date: iso(new Date()), preparedFor: { name: b.customer || '', lines: [] }, tax: 0, notes: [], lines: [] }, updatedAt: r.updatedAt || null, dirty: false, ro };
-  esDraw(el); esNotesHint(); esAutoNotes(el, false); aiResume(el);
+  if(!ro) genEnsure(EST.doc);
+  esDraw(el); esNotesHint(); esAutoNotes(el); aiResume(el);
+}
+// ---------- General: the universal first section of every estimate ----------
+// Five fixed items (A to E). Each has its own quantity and amount; the General line's total is their sum and its printed rows are made from them.
+// Items left empty print nothing, and an estimate whose General is entirely empty is not saved with one (it comes back by itself).
+const GEN_ITEMS = [
+  { key: 'mob', letter: 'A', name: 'Mobilization', head: 'Mobilization Fee', word: 'mobilizations', qtyLabel: 'Mobilizations', hint: 'Details (one per line). The standard "Mobile operations covers…" paragraph prints by itself.', fixed: 'Mobile operations covers the following and is based on but not limited to: distance, repetitive visits, general liability insurance, work product insurance, workers\' compensation insurance, job specific employee training, preparation of materials, tools, consumables, hardware, fuel loading and wear/tear towards vehicles, trailers, and mobile equipment.', pat: /^\s*mobili[sz]ation/i },
+  { key: 'diesel', letter: 'B', name: 'Diesel', head: 'Regional Fuel Cost Increase', word: '', qtyLabel: 'Trucks', hint: 'e.g. Southeast Fuel Surcharge Increase @ Avg. 30% = $250.00 each truck per mobilization', pat: /^\s*(regional\s+)?(fuel|diesel)/i },
+  { key: 'lodging', letter: 'C', name: 'Lodging & Per Diem', head: 'Lodging & Per Diem', word: 'estimated days', qtyLabel: 'Days', hint: 'Details (one per line)', pat: /^\s*(lodging|per\s*diem)/i },
+  { key: 'equip', letter: 'D', name: 'Equipment and Transport', head: 'Equipment + Transport', word: '', qtyLabel: 'Units', hint: 'One lift per line, e.g. 19 ft. Scissor Lift, Electric, Narrow Cat Class: 300-2000', pat: /^\s*equipment/i },
+  { key: 'admin', letter: 'E', name: 'Admin Etc', head: 'Administrative, Tax Application Fee & Project Insurance', word: '', qtyLabel: 'Qty', hint: 'Details (one per line)', pat: /^\s*admin/i }
+];
+const isGen = l => !!l && l.kind === 'general';
+const genItem = (l, k) => (l.items || []).find(i => i.key === k);
+const genUsed = it => !!it && (Number(it.amount) > 0 || String(it.qty == null ? '' : it.qty).trim() !== '' || String(it.text || '').trim() !== '');
+const blockEmpty = l => isGen(l) && !(l.items || []).some(genUsed) && !(Number(l.lump) > 0);
+function genNew(scope){ return { id: uid_(), kind: 'general', title: 'GENERAL', amount: 0, scope: scope || ES_DEF, source: 'manual', lump: 0, items: GEN_ITEMS.map(g => ({ key: g.key, qty: '', amount: '', text: '' })), rows: [] }; }
+function genSync(l){   // the total and the printed rows always follow the items
+  let sum = Number(l.lump) || 0; const rows = [];
+  GEN_ITEMS.forEach(g => { const it = genItem(l, g.key); if(!genUsed(it)) return; sum += Number(it.amount) || 0;
+    const q = String(it.qty == null ? '' : it.qty).trim();
+    rows.push({ id: it.rid || (it.rid = uid_()), text: g.head + (g.word ? ' (' + g.word + ')' : '') + (q ? ' - QTY ' + q : ''), head: true });
+    const det = String(it.text || '').split('\n').map(x => x.trim()).filter(Boolean);
+    (det.length ? det : (g.fixed ? [g.fixed] : [])).forEach((t, i) => rows.push({ id: (it.drid = it.drid || {})[i] || (it.drid[i] = uid_()), text: t, head: false })); });
+  l.amount = Math.round(sum * 100) / 100; l.rows = rows;
+}
+function genEnsure(d){   // every estimate has one; it sits first; the Estimator never has to add it
+  let g = d.lines.find(isGen);
+  if(!g && !d.lines.some(l => /^\s*general\b/i.test(l.title || '') || (l.rows || []).some(r => /^\s*mobili[sz]ation/i.test(r.text)))){
+    const rest = d.lines.filter(l => !blockEmpty(l)), sc = esScopeList({ lines: rest })[0];
+    g = genNew(sc); d.lines.unshift(g);
+  }
+  if(g && d.lines[0] !== g){ d.lines = [g].concat(d.lines.filter(l => l !== g)); }
+  return g;
+}
+// An AI-drafted GENERAL line fills the block instead of becoming a second General: its rows are sorted into A to E by their wording.
+function genFill(g, ai){
+  const seen = {}, det = {}, qty = {}, amt = {}; GEN_ITEMS.forEach(x => { det[x.key] = []; }); let cur = 'mob', priced = false;
+  (ai.rows || []).forEach(r => {
+    const t = String(r.text || '').trim(); if(!t) return;
+    const m = GEN_ITEMS.find(x => !seen[x.key] && x.pat.test(t));
+    if(m){ seen[m.key] = true; cur = m.key;
+      const q = /QTY\s*0*(\d+)/i.exec(t); if(q) qty[m.key] = q[1];
+      if(Number(r.amount) > 0){ amt[m.key] = Number(r.amount); priced = true; }
+      if(m.key !== 'mob'){ const rest = t.split(/\s[-–]\s/).slice(1).filter(x => !/^\s*QTY\s*\d+\s*$/i.test(x)).join(' - ').trim(); if(rest) det[m.key].push(rest); }   // wording after the heading ("Southeast Fuel Surcharge...")
+    }else if(!/^\s*mobile operations covers/i.test(t)) det[cur].push(t);   // that paragraph prints by itself under Mobilization
+  });
+  GEN_ITEMS.forEach(x => { if(!seen[x.key]) return; const it = genItem(g, x.key); if(!(it.ai || !genUsed(it))) return;   // never overwrite what the Estimator typed
+    if(qty[x.key] != null) it.qty = qty[x.key]; if(amt[x.key]) it.amount = amt[x.key]; it.text = det[x.key].join('\n'); it.ai = true; });
+  g.lump = !priced && !GEN_ITEMS.some(x => Number(genItem(g, x.key).amount) > 0) && Number(ai.amount) > 0 ? Number(ai.amount) : 0;   // a lump sum only when nothing is priced item by item
+  if(ai.title && /^\s*general\s*[-–]/i.test(ai.title) && !g.titleEdited) g.title = ai.title;
+  g.flags = ai.flags || []; g.aiNote = ai.aiNote || ''; g.aiFilled = true; g.source = 'ai'; g.reviewed = false;
+  genSync(g);
+}
+function genMerge(d, fresh){   // returns the AI lines that are not General
+  const isAiGen = l => /^\s*general\b/i.test(l.title || '');
+  const gl = fresh.filter(isAiGen); if(!gl.length) return fresh;
+  const g = genEnsure(d) || (d.lines.unshift(genNew(null)), d.lines[0]); if(!isGen(g)){ return fresh; }
+  if(!(g.source === 'ai' && g.reviewed)) genFill(g, gl[0]);   // a General the Estimator marked Reviewed is not redrawn
+  return fresh.filter(l => l !== gl[0]);   // the first General fills the pinned block; any per-scope General (Roofing, Alternate...) stays as an ordinary line so no money is lost
 }
 // Scopes: one master estimate can hold several scopes of work (Structural Steel, Roofing, Forklift, Material Supply Only). Each line belongs to one.
 // With more than one scope in use, tax is entered per scope (as on the project sheets); with one scope it is a single figure.
 const ES_SCOPES = ['Structural Steel', 'Roofing', 'Forklift', 'Material Supply Only', 'Alternative Work'], ES_DEF = 'Structural Steel';
 const lnScope = l => l.scope || ES_DEF;
-function esScopeList(d){ return [...new Set(d.lines.map(lnScope))].sort((a, b) => { const i = ES_SCOPES.indexOf(a), j = ES_SCOPES.indexOf(b); return ((i < 0 ? 99 : i) - (j < 0 ? 99 : j)) || a.localeCompare(b); }); }
+function esScopeList(d){ return [...new Set(d.lines.filter(l => !blockEmpty(l)).map(lnScope))].sort((a, b) => { const i = ES_SCOPES.indexOf(a), j = ES_SCOPES.indexOf(b); return ((i < 0 ? 99 : i) - (j < 0 ? 99 : j)) || a.localeCompare(b); }); }
 function esBreak(d){
   const sc = esScopeList(d), multi = sc.length > 1;
-  return sc.map(s => { const ls = d.lines.filter(l => lnScope(l) === s), sub = ls.reduce((a, l) => a + (Number(l.amount) || 0), 0), tax = multi ? (Number((d.scopeTax || {})[s]) || 0) : (Number(d.tax) || 0); return { scope: s, lines: ls, sub, tax, total: sub + tax }; });
+  return sc.map(s => { const ls = d.lines.filter(l => lnScope(l) === s && !blockEmpty(l)), sub = ls.reduce((a, l) => a + (Number(l.amount) || 0), 0), tax = multi ? (Number((d.scopeTax || {})[s]) || 0) : (Number(d.tax) || 0); return { scope: s, lines: ls, sub, tax, total: sub + tax }; });
 }
 function esTotals(){ const d = EST.doc, b = esBreak(d), sub = b.reduce((a, x) => a + x.sub, 0), tax = b.length ? b.reduce((a, x) => a + x.tax, 0) : (Number(d.tax) || 0); return { sub, tax, total: sub + tax }; }
 // Called after a line changes scope: keeps the tax figure sensible when the estimate goes from one scope to several, or back.
@@ -2055,6 +2139,21 @@ function esSyncTax(d, before){
   }else if(sc.length <= 1 && before > 1){ d.tax = Math.round(Object.values(d.scopeTax || {}).reduce((a, v) => a + (Number(v) || 0), 0) * 100) / 100; delete d.scopeTax; }
   else if(sc.length > 1){ d.scopeTax = d.scopeTax || {}; sc.forEach(s => { if(d.scopeTax[s] == null) d.scopeTax[s] = 0; }); }
 }
+const HIST_ACT = { create: 'Created the bid', update: 'Edited bid details', estimate: 'Edited the estimate', sow: 'Edited the Scope of Work', sow_complete: 'Marked the Scope of Work complete', sow_reopened: 'Reopened the Scope of Work', ai_draft: 'Estimator AI drafted the estimate', clone: 'Cloned from another bid', cloned: 'Cloned to a new revision', handoff: 'Handed off to the Project Manager', link_project: 'Linked to a project', deleted: 'Deleted the bid', undeleted: 'Restored the bid', auto_lost: 'Marked Lost automatically', archive: 'Archived the bid', unarchive: 'Un-archived the bid' };
+const HIST_FLD = { name: 'Project name', storeNumber: 'Store #', customer: 'Customer / GC', amount: 'Bid amount', status: 'Status', address: 'Site address', city: 'City', state: 'State', bidDue: 'Bid due', bidSubmitted: 'Submitted on', decidedOn: 'Decided on', startDate: 'Construction start', endDate: 'Construction end', notes: 'Project notes' };
+function histRow(x){
+  const c = x.changes || {}, dim = t => `<div style="color:var(--text-dim)">${t}</div>`, ul = a => '<ul style="margin:3px 0 0 16px;padding:0;color:var(--text-dim)">' + a.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>';
+  let body = '';
+  if(Array.isArray(c.what)) body = ul(c.what.concat(c.more ? ['…and ' + c.more + ' more'] : []));
+  else if(x.action === 'estimate') body = dim('Saved the estimate (' + (c.lines || 0) + ' lines, subtotal $' + Number(c.subtotal || 0).toLocaleString('en-US', { minimumFractionDigits: 2 }) + ')');
+  else if(x.action === 'sow') body = dim('Saved the Scope of Work (' + (c.tasks || 0) + ' tasks' + (c.changed ? ', tasks changed' : '') + ')');
+  else if(x.action === 'update'){ const rows = Object.entries(c).map(([k, v]) => { const f = HIST_FLD[k] || k, fv = t => (t == null || t === '' ? '(blank)' : String(t).length > 70 ? String(t).slice(0, 70) + '…' : String(t)); return v && typeof v === 'object' && !Array.isArray(v) && 'to' in v ? f + ': ' + fv(v.from) + ' to ' + fv(v.to) : f + ': ' + fv(Array.isArray(v) ? v.join(' to ') : v); }); if(rows.length) body = ul(rows); }
+  else if(x.action === 'ai_draft') body = dim((c.lines || 0) + ' lines from ' + (c.files || 0) + ' file' + (c.files === 1 ? '' : 's'));
+  else if(x.action === 'clone') body = dim('Revision ' + (c.rev || '') + (c.lines != null ? ', ' + c.lines + ' lines' : ''));
+  else if(x.action === 'handoff') body = dim((c.lines || 0) + ' lines, ' + (c.tasks || 0) + ' tasks, total $' + Number(c.total || 0).toLocaleString('en-US', { minimumFractionDigits: 2 }));
+  else if(x.action === 'auto_lost' && c.reason) body = dim(esc(c.reason));
+  return `<div class="hist-row"><b>${esc(x.name || 'System')}</b>${x.username ? ' (' + esc(x.username) + ')' : ''} · ${esc(HIST_ACT[x.action] || x.action)} · ${new Date(x.at).toLocaleString()}${body}</div>`;
+}
 function esDirty(el){ EST.dirty = true; const bar = $('#esBar'); if(bar) bar.style.display = 'flex'; const t = esTotals(); $('#esSub').textContent = esMoney(t.sub); $('#esTotal').textContent = esMoney(t.total); const n = $('#esNeeds'); if(n) n.textContent = EST.doc.lines.filter(l => l.source === 'ai' && !l.reviewed).length;
   esBreak(EST.doc).forEach(x => { document.querySelectorAll('[data-ssub="' + x.scope + '"]').forEach(e => { e.textContent = esMoney(x.sub); }); document.querySelectorAll('[data-stot="' + x.scope + '"]').forEach(e => { e.textContent = esMoney(x.total); }); }); }
 function totalsHtml(d, ro, t){
@@ -2065,7 +2164,7 @@ function totalsHtml(d, ro, t){
 }
 async function esSaveNow(el){
   const d = EST.doc;
-  try{ const out = JSON.parse(JSON.stringify(d)); out.lines.forEach(l => { l.amount = Number(l.amount) || 0; }); out.tax = esTotals().tax; if(out.scopeTax){ Object.keys(out.scopeTax).forEach(k => { out.scopeTax[k] = Number(out.scopeTax[k]) || 0; }); }
+  try{ const out = JSON.parse(JSON.stringify(d)); out.lines = out.lines.filter(l => !blockEmpty(l)); out.lines.forEach(l => { l.amount = Number(l.amount) || 0; }); out.tax = esTotals().tax; if(out.scopeTax){ Object.keys(out.scopeTax).forEach(k => { out.scopeTax[k] = Number(out.scopeTax[k]) || 0; }); }
     const r = await api('PUT', '/bids/' + EST.bid.id + '/estimate', { estimate: out, updatedAt: EST.updatedAt }); EST.updatedAt = r.updatedAt; EST.dirty = false; Object.keys(HO_CACHE).forEach(k => delete HO_CACHE[k]); const bar = $('#esBar'); if(bar) bar.style.display = 'none'; return true; }
   catch(e){ const er = $('#esErr'); if(er) er.textContent = e.error === 'lost_clone_instead' ? 'This bid is Lost, so it is kept as submitted. Clone it to make changes.' : e.error === 'changed_elsewhere' ? 'Someone else saved a newer version. Reload to see it.' : 'Could not save (' + e.message + ').'; return false; }
 }
@@ -2133,17 +2232,24 @@ async function esSetStatus(el, status){
   try{ const r = await api('PATCH', '/bids/' + EST.bid.id, { status }); const nb = r && r.bid ? r.bid : { status }; Object.assign(EST.bid, nb); const bb = BIDS.find(x => x.id === EST.bid.id); if(bb) Object.assign(bb, nb); Object.keys(HO_CACHE).forEach(k => delete HO_CACHE[k]); esDraw(el); }
   catch(e){ alert('Could not change the status (' + (e.message || 'error') + ').'); }
 }
+function genHtml(l, ro){
+  return '<div class="es-gen">' + GEN_ITEMS.map(g => { const it = genItem(l, g.key) || {}, used = genUsed(it); if(ro && !used) return '';
+    return `<div class="es-gi ${used ? '' : 'empty'}"><span class="es-gl">${g.letter}.</span><div class="es-gn"><b>${esc(g.name)}</b>${it.ai ? '<span class="es-chip es-itai">AI draft</span>' : ''}<textarea rows="1" data-gx="${l.id}|${g.key}|text" placeholder="${esc(g.hint)}" ${ro ? 'disabled' : ''}>${esc(it.text || '')}</textarea></div>
+      <label class="es-gq">${esc(g.qtyLabel)}<input data-gx="${l.id}|${g.key}|qty" type="number" min="0" step="1" value="${esc(it.qty == null ? '' : it.qty)}" ${ro ? 'disabled' : ''}></label>
+      <span class="es-price"><span>$</span><input data-gx="${l.id}|${g.key}|amount" type="number" step="0.01" min="0" value="${esc(it.amount == null ? '' : it.amount)}" placeholder="0.00" ${ro ? 'disabled' : ''}></span></div>`; }).join('') + '</div>';
+}
 function esDraw(el){
+  if(!EST.ro) genEnsure(EST.doc);
   const d = EST.doc, ro = EST.ro, t = esTotals(), pf = d.preparedFor || {}, needs = d.lines.filter(l => l.source === 'ai' && !l.reviewed).length, ai = d.lines.some(l => l.source === 'ai');
   const rowHtml = (l, r) => `<div class="es-row ${r.head ? 'head' : ''}" data-row="${r.id}" data-line="${l.id}">${ro ? '' : '<span class="es-grip es-rgrip" draggable="true" title="Drag this row (to another line too)">⠿</span>'}<textarea rows="1" data-rf="${r.id}" ${ro ? 'disabled' : ''}>${esc(r.text)}</textarea>${ro ? '' : `<button class="es-x" data-rdel="${r.id}" data-line="${l.id}" type="button" title="Remove this row">×</button>`}</div>`;
   const lineHtml = l => `<div class="es-line ${(l.source === 'ai' && !l.reviewed) || l.repriceCheck ? 'needs' : ''}" data-lid="${l.id}">
-    <div class="es-lh">${ro ? '' : '<span class="es-grip es-lgrip" draggable="true" title="Drag to reorder this line">⠿</span>'}<textarea rows="1" class="es-title" data-lt="${l.id}" ${ro ? 'disabled' : ''}>${esc(l.title)}</textarea>
-      <span class="es-price"><span>$</span><input data-la="${l.id}" type="number" step="0.01" min="0" value="${Number(l.amount) || 0}" ${ro ? 'disabled' : ''}></span></div>
-    <div class="es-meta">${ro ? (esScopeList(d).length > 1 ? `<span class="es-chip" style="background:#eef0f6;color:#013CAE">${esc(lnScope(l))}</span>` : '') : `<select class="es-sc" data-lsc="${l.id}" title="Which scope of work this line belongs to">${ES_SCOPES.concat(ES_SCOPES.includes(lnScope(l)) ? [] : [lnScope(l)]).map(o => `<option ${o === lnScope(l) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`}${l.repriceCheck ? '<span class="es-chip flag">Check price</span>' + (ro ? '' : `<label class="es-rev"><input type="checkbox" data-lprice="${l.id}"> Price checked</label>`) : ''}${l.alt ? `<span class="es-chip alt">${esc(l.alt)}</span>` : ''}${l.source === 'ai' ? `<span class="es-chip ai">Estimator AI draft</span>${(l.flags || []).map(f => `<span class="es-chip flag">${esc(f)}</span>`).join('')}` : ''}${ro ? '' : (l.source === 'ai' ? `<label class="es-rev"><input type="checkbox" data-lrev="${l.id}" ${l.reviewed ? 'checked' : ''}> Reviewed</label>` : '')}${ro ? '' : `<button class="es-x txt" data-ldel="${l.id}" type="button">Remove line</button>`}</div>
+    <div class="es-lh">${ro || isGen(l) ? '' : '<span class="es-grip es-lgrip" draggable="true" title="Drag to reorder this line">⠿</span>'}<textarea rows="1" class="es-title" data-lt="${l.id}" ${ro ? 'disabled' : ''}>${esc(l.title)}</textarea>
+      ${isGen(l) ? `<span class="es-price es-gtot"><span>$</span><b data-gtot="${l.id}">${(Number(l.amount) || 0).toFixed(2)}</b></span>` : `<span class="es-price"><span>$</span><input data-la="${l.id}" type="number" step="0.01" min="0" value="${Number(l.amount) || 0}" ${ro ? 'disabled' : ''}></span>`}</div>
+    <div class="es-meta">${ro ? (esScopeList(d).length > 1 ? `<span class="es-chip" style="background:#eef0f6;color:#013CAE">${esc(lnScope(l))}</span>` : '') : (isGen(l) ? '' : `<select class="es-sc" data-lsc="${l.id}" title="Which scope of work this line belongs to">${ES_SCOPES.concat(ES_SCOPES.includes(lnScope(l)) ? [] : [lnScope(l)]).map(o => `<option ${o === lnScope(l) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`)}${l.repriceCheck ? '<span class="es-chip flag">Check price</span>' + (ro ? '' : `<label class="es-rev"><input type="checkbox" data-lprice="${l.id}"> Price checked</label>`) : ''}${l.alt ? `<span class="es-chip alt">${esc(l.alt)}</span>` : ''}${l.source === 'ai' ? `<span class="es-chip ai">Estimator AI draft</span>${(l.flags || []).map(f => `<span class="es-chip flag">${esc(f)}</span>`).join('')}` : ''}${ro ? '' : (l.source === 'ai' ? `<label class="es-rev"><input type="checkbox" data-lrev="${l.id}" ${l.reviewed ? 'checked' : ''}> Reviewed</label>` : '')}${ro || isGen(l) ? '' : `<button class="es-x txt" data-ldel="${l.id}" type="button">Remove line</button>`}</div>
     ${l.source === 'ai' && l.aiNote ? `<div class="es-ainote">${esc(l.aiNote)}</div>` : ''}
     ${l.source === 'ai' && l.assumptions && l.assumptions.length ? `<div class="es-assume"><b>Assumed:</b> ${l.assumptions.map(x => esc(x)).join(' · ')}</div>` : ''}
-    <div class="es-rows" data-rows="${l.id}">${(l.rows || []).map(r => rowHtml(l, r)).join('')}</div>
-    ${ro ? '' : `<div class="es-add"><button type="button" data-radd="${l.id}">+ Row</button><button type="button" data-radd="${l.id}" data-head="1">+ Heading row</button></div>`}</div>`;
+    ${isGen(l) ? genHtml(l, ro) + (Number(l.lump) > 0 ? `<div class="es-gi" style="padding:4px 12px"><span class="mut" style="flex:1">Amount not yet split between the items above</span><span class="es-price"><span>$</span><input data-glump="${l.id}" type="number" step="0.01" min="0" value="${Number(l.lump)}" ${ro ? 'disabled' : ''}></span></div>` : '') : `<div class="es-rows" data-rows="${l.id}">${(l.rows || []).map(r => rowHtml(l, r)).join('')}</div>`}
+    ${ro || isGen(l) ? '' : `<div class="es-add"><button type="button" data-radd="${l.id}">+ Row</button><button type="button" data-radd="${l.id}" data-head="1">+ Heading row</button></div>`}</div>`;
   el.innerHTML = `<div class="es-wrap"><div class="es-main">
     <div id="aiBox" class="es-aibox"></div>
     <div class="es-sheet">
@@ -2153,10 +2259,10 @@ function esDraw(el){
       <div class="es-two" style="margin-top:6px"><span></span><div class="es-kv"><label>Estimate #</label><input data-ef="number" value="${esc(d.number || '')}" ${ro ? 'disabled' : ''}><label>Date</label><input data-ef="date" type="date" value="${esc(d.date || '')}" ${ro ? 'disabled' : ''}></div></div>
       <div class="es-desc">Description</div>
       ${d.clonedFrom ? `<div class="es-card" id="esCloneBanner" style="margin-bottom:12px;border-left:4px solid #B8860B"><b>Cloned from ${esc(d.clonedFrom.code || 'an earlier bid')}${d.clonedFrom.number ? ' (Estimate #' + esc(d.clonedFrom.number) + (d.clonedFrom.date ? ', ' + esc(d.clonedFrom.date) : '') + ')' : ''}.</b> The original is unchanged. Material costs move, so each line is marked <i>Check price</i>: update the amount if needed, then tick “Price checked”. <span id="esPriceLeft">${d.lines.filter(l => l.repriceCheck).length ? d.lines.filter(l => l.repriceCheck).length + ' left.' : 'All prices checked.'}</span>${ro || !d.lines.some(l => l.repriceCheck) ? '' : ' <a id="esPriceAll" style="cursor:pointer;text-decoration:underline">Mark all checked</a>'}</div>` : ''}
-      <div id="esLines">${d.lines.map(lineHtml).join('') || '<div class="empty" style="padding:30px">No lines yet. Add a line, or let the Estimator AI draft them from this bid\'s documents.</div>'}</div>
+      <div id="esLines">${d.lines.filter(l => !(ro && blockEmpty(l))).map(lineHtml).join('') || '<div class="empty" style="padding:30px">No lines yet. Add a line, or let the Estimator AI draft them from this bid\'s documents.</div>'}</div>
       ${ro ? '' : '<div class="es-addline"><button class="btn small" id="esAddLine" type="button">+ Add line</button> <button class="btn small ghost" id="esCat" type="button" title="Add a row from the product catalog">+ From catalog</button></div>'}
       ${totalsHtml(d, ro, t)}
-      <div class="es-notes"><b>Notes:</b><textarea rows="5" id="esNotes" placeholder="Destination, address, distance, construction start/end…" ${ro ? 'disabled' : ''}>${esc((d.notes || []).join('\n'))}</textarea>${ro ? '' : '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px"><button class="btn small ghost" id="esNotesRefresh" type="button">Refresh from bid</button><span id="esNotesHint" style="font-size:12px;color:var(--text-dim)"></span></div>'}</div>
+      <div class="es-notes"><b>Notes:</b><div id="esNotesAuto" class="es-auto">${noteSplit(d.notes).auto.map(l => '<div>' + esc(l) + '</div>').join('')}</div><textarea rows="2" id="esNotesX" placeholder="${ro ? '' : 'Anything else the customer should see…'}" ${ro ? 'disabled' : ''}>${esc(noteSplit(d.notes).extra.join('\n'))}</textarea>${ro ? '' : '<div style="margin-top:6px"><span id="esNotesHint" style="font-size:12px;color:var(--text-dim)"></span></div>'}</div>
       <div class="es-terms">Standard Terms &amp; Conditions are added automatically when the estimate is sent.</div>
     </div></div>
     <aside class="es-side">${esSubmitCard()}${esCloneCard()}
@@ -2211,7 +2317,9 @@ function aiLines(draft){
 async function aiApply(el, run){
   const d = EST.doc, b = EST.bid, dr = run.draft; if(!dr) return;
   const before = esScopeList(d).length;
-  d.lines = d.lines.filter(l => !(l.source === 'ai' && !l.reviewed)).concat(aiLines(dr));   // earlier AI lines the Estimator has not marked Reviewed are replaced; their own lines stay
+  const nonGen = genMerge(d, aiLines(dr));   // the AI's GENERAL line fills the General block; the rest become lines
+  d.lines = d.lines.filter(l => isGen(l) || !(l.source === 'ai' && !l.reviewed)).concat(nonGen);
+  genEnsure(d);   // earlier AI lines the Estimator has not marked Reviewed are replaced; their own lines stay
   esSyncTax(d, before);
   { const pf = d.preparedFor || (d.preparedFor = { name: '', lines: [] }), cur = String(pf.name || '').trim(), cust = String(dr.bid.customer || '').trim(), want = cust + (dr.bid.projectName ? ' (' + dr.bid.projectName + ')' : '');
     // fill Prepared For when empty, or when it is still just the customer's bare name (a redraft adds the job in parentheses); a name the Estimator typed is left alone
@@ -2227,7 +2335,7 @@ async function aiApply(el, run){
   const nrm = x => String(x || '').toLowerCase().replace(/\.[a-z0-9]{2,4}$/, '').replace(/[_\s]+/g, ' ').trim();
   if(F.projectName && (run.files || []).some(f => nrm(f.name) === nrm(b.name))) patch.name = F.projectName;
   if(Object.keys(patch).length){ try{ const r = await api('PATCH', '/bids/' + b.id, patch); const nb = r && r.bid ? r.bid : patch; Object.assign(b, nb); const bb = BIDS.find(x => x.id === b.id); if(bb) Object.assign(bb, nb); }catch(e){} }
-  if(patch.name || patch.address) await esAutoNotes(el, true);   // the Destination / Address / Distance notes follow the real name and address
+  if(patch.name || patch.address || patch.city || patch.state || patch.startDate || patch.endDate) await esAutoNotes(el);   // the Destination / Address / Distance notes follow the real name and address
   EST.dirty = true; esDraw(el); esDirty(el);
   await esSaveNow(el); const bar = $('#esBar'); if(bar && !EST.dirty) bar.style.display = 'none';
   aiPaint(el);
@@ -2258,13 +2366,14 @@ function aiQWire(el){
   const go = $('#aiQApply'); if(!go) return;
   go.onclick = async () => {
     const msg = $('#aiQMsg'), list = qs.map((q, i) => ({ q: q.q, topic: q.topic || '', a: String(ans[i] == null ? '' : ans[i]).trim(), skipped: !String(ans[i] == null ? '' : ans[i]).trim() }));
-    const target = d.lines.filter(l => l.source === 'ai' && !l.reviewed);
+    const gen = d.lines.find(isGen), genAi = gen && (gen.items || []).some(i => i.ai) ? gen : null;   // General rides along while the AI still owns any of its items
+    const target = d.lines.filter(l => !isGen(l) && l.source === 'ai' && !l.reviewed).concat(genAi ? [genAi] : []);
     go.disabled = true; if(msg) msg.textContent = 'Applying…';
     try{
       const r = await api('POST', '/bids/' + EST.bid.id + '/ai-adjust', { answers: list, lines: target.map(l => ({ id: l.id, title: l.title, scope: l.scope, alt: l.alt, amount: l.amount, priceBasis: l.priceBasis, flags: l.flags, note: l.aiNote, assumptions: l.assumptions, rows: (l.rows || []).map(x => ({ text: x.text, head: !!x.head })) })) });
       const nl = (r.lines || []), allSkip = list.every(x => x.skipped);
       if(nl.length && !allSkip){
-        const fresh = aiLines({ lines: nl }), keepIds = new Set(target.map(l => l.id));
+        const freshAll = aiLines({ lines: nl }), fresh = genAi ? genMerge(d, freshAll) : freshAll, keepIds = new Set(target.filter(l => !isGen(l)).map(l => l.id));
         const at = d.lines.findIndex(l => keepIds.has(l.id));
         d.lines = d.lines.filter(l => !keepIds.has(l.id)); d.lines.splice(at < 0 ? d.lines.length : at, 0, ...fresh);
         d.aiBase = fresh.map(l => ({ id: l.id, title: l.title, amount: Number(l.amount) || 0, priceBasis: l.priceBasis || 'none', rows: (l.rows || []).map(x => ({ text: x.text })) }));
@@ -2305,8 +2414,10 @@ function esWire(el){
   on('[data-pf="name"]', 'input', x => { (d.preparedFor = d.preparedFor || {}).name = x.value; d.preparedFor.edited = true; esDirty(el); });
   on('[data-pf="lines"]', 'input', x => { (d.preparedFor = d.preparedFor || {}).lines = x.value.split('\n'); grow(x); esDirty(el); });
   on('[data-ef]', 'input', x => { d[x.dataset.ef] = x.value; esDirty(el); });
-  on('[data-lt]', 'input', x => { L(x.dataset.lt).title = x.value; grow(x); esDirty(el); });
+  on('[data-lt]', 'input', x => { const l = L(x.dataset.lt); l.title = x.value; l.titleEdited = true; grow(x); esDirty(el); });
   on('[data-la]', 'input', x => { L(x.dataset.la).amount = x.value; esDirty(el); });
+  on('[data-gx]', 'input', x => { const [id, k, f] = x.dataset.gx.split('|'), l = L(id), it = genItem(l, k); it[f] = x.value; it.ai = false; genSync(l); const t = el.querySelector('[data-gtot="' + id + '"]'); if(t) t.textContent = (Number(l.amount) || 0).toFixed(2); const row = x.closest('.es-gi'); if(row) row.classList.toggle('empty', !genUsed(it)); if(f === 'text') grow(x); esDirty(el); });
+  on('[data-glump]', 'input', x => { const l = L(x.dataset.glump); l.lump = Number(x.value) || 0; genSync(l); const t = el.querySelector('[data-gtot="' + l.id + '"]'); if(t) t.textContent = (Number(l.amount) || 0).toFixed(2); esDirty(el); });
   const priceLeft = () => { const n = d.lines.filter(l => l.repriceCheck).length, e = $('#esPriceLeft'); if(e) e.textContent = n ? n + ' left.' : 'All prices checked.'; const a = $('#esPriceAll'); if(a && !n) a.remove(); };
   on('[data-lprice]', 'change', x => { const l = L(x.dataset.lprice); if(x.checked){ delete l.repriceCheck; esDirty(el); const ln = x.closest('.es-line'); ln.classList.toggle('needs', l.source === 'ai' && !l.reviewed); x.closest('label').remove(); const c = [...ln.querySelectorAll('.es-chip.flag')].find(c => c.textContent === 'Check price'); if(c) c.remove(); priceLeft(); } });
   on('#esPriceAll', 'click', () => { d.lines.forEach(l => { delete l.repriceCheck; }); esDirty(el); esDraw(el); });
@@ -2315,7 +2426,7 @@ function esWire(el){
   on('#esTax', 'input', x => { d.tax = x.value; esDirty(el); });
   on('[data-st]', 'input', x => { (d.scopeTax = d.scopeTax || {})[x.dataset.st] = x.value; esDirty(el); });
   on('[data-lsc]', 'change', x => { const before = esScopeList(d).length; L(x.dataset.lsc).scope = x.value; esSyncTax(d, before); EST.dirty = true; esDraw(el); esDirty(el); });
-  on('#esNotes', 'input', x => { d.notes = x.value.split('\n'); grow(x); esDirty(el); });
+  on('#esNotesX', 'input', x => { d.notes = noteSplit(d.notes).auto.concat(x.value.split('\n')); grow(x); esDirty(el); });
   on('[data-ldel]', 'click', x => { d.lines = d.lines.filter(l => l.id !== x.dataset.ldel); EST.dirty = true; esDraw(el); esDirty(el); });
   on('[data-rdel]', 'click', x => { const l = L(x.dataset.line); l.rows = l.rows.filter(r => r.id !== x.dataset.rdel); esDraw(el); esDirty(el); });
   on('[data-radd]', 'click', x => { const l = L(x.dataset.radd); (l.rows = l.rows || []).push({ id: uid_(), text: '', head: !!x.dataset.head }); esDraw(el); esDirty(el); const ta = el.querySelectorAll(`[data-rows="${l.id}"] textarea`); if(ta.length) ta[ta.length - 1].focus(); });
@@ -2326,7 +2437,6 @@ function esWire(el){
   on('#esSend', 'click', () => { if(!window.EstimatePrint.open(esPieces(d, 'single', [])[0])) esSendDialog(el, 'single'); });   // straight to the printable estimate; the longer dialog stays on Split Export
   on('#esSendSplit', 'click', () => esSendDialog(el, 'split'));
   on('[data-sent]', 'click', x => { const [i, j] = x.dataset.sent.split('.').map(Number); if(!window.EstimatePrint.open(d.submissions[i].pieces[j])) alert('Your browser blocked the new window. Allow pop-ups for this site and try again.'); });
-  on('#esNotesRefresh', 'click', () => esAutoNotes(el, true));
   on('#esAddLine', 'click', () => { d.lines.push({ id: uid_(), title: 'NEW LINE', amount: 0, source: 'manual', rows: [{ id: uid_(), text: 'Materials & Installation', head: true }] }); esDraw(el); esDirty(el); });
   on('#esDiscard', 'click', () => estimatePane(el, EST.bid, EST.ro));
   on('#esSave', 'click', () => esSaveNow(el));

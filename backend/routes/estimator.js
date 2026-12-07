@@ -235,6 +235,32 @@ router.get('/bids/:id/estimate', R, wrap(async (req, res) => {
   let doc = null; try{ doc = JSON.parse(e[0].doc); }catch(x){}
   res.json({ estimate: doc, updatedAt: Number(e[0].updated_at) });
 }));
+
+// Plain-English list of what really changed between two saved estimates (empty = nothing the customer or the numbers would notice).
+function estDiff(oldDoc, nu){
+  const out = [], money = n => '$' + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const live = l => !(l && l.kind === 'general' && !(Number(l.amount) > 0) && !(l.items || []).some(i => i && (i.qty || Number(i.amount) > 0 || String(i.text || '').trim())));
+  const od = oldDoc && Array.isArray(oldDoc.lines) ? oldDoc : { lines: [] };
+  const ol = new Map(od.lines.filter(live).map(l => [l.id, l])), nl = new Map(nu.lines.filter(live).map(l => [l.id, l]));
+  const nm = l => String(l.title || 'Untitled line').slice(0, 60), rowsOf = l => (l.rows || []).map(r => r.text).join('\n');
+  for(const [id, l] of nl){
+    if(!ol.has(id)){ out.push('Added line "' + nm(l) + '"' + (Number(l.amount) > 0 ? ' (' + money(l.amount) + ')' : '')); continue; }
+    const o = ol.get(id);
+    if(nm(o) !== nm(l)) out.push('Renamed line "' + nm(o) + '" to "' + nm(l) + '"');
+    if((Number(o.amount) || 0) !== (Number(l.amount) || 0)) out.push('"' + nm(l) + '" price ' + money(o.amount) + ' to ' + money(l.amount));
+    if(rowsOf(o) !== rowsOf(l)) out.push('Changed the wording under "' + nm(l) + '"');
+    if((o.scope || '') !== (l.scope || '')) out.push('Moved "' + nm(l) + '" to ' + (l.scope || 'Structural Steel'));
+    if(!!o.reviewed !== !!l.reviewed && l.reviewed) out.push('Marked "' + nm(l) + '" reviewed');
+  }
+  for(const [id, l] of ol) if(!nl.has(id)) out.push('Removed line "' + nm(l) + '"' + (Number(l.amount) > 0 ? ' (' + money(l.amount) + ')' : ''));
+  const ordO = od.lines.filter(live).map(l => l.id).filter(id => nl.has(id)).join(), ordN = nu.lines.filter(live).map(l => l.id).filter(id => ol.has(id)).join();
+  if(ordO !== ordN && !out.length) out.push('Reordered lines');
+  const nt = a => (Array.isArray(a) ? a : []).join('\n').trim();
+  if(nt(od.notes) !== nt(nu.notes)) out.push('Changed the Notes');
+  const rest = d => { const c = Object.assign({}, d); delete c.lines; delete c.notes; delete c.aiBase; delete c.aiRun; delete c.updatedAt; return JSON.stringify(c); };
+  if(oldDoc && rest(oldDoc) !== rest(nu)) out.push('Changed estimate details (customer, tax or terms)');
+  return out;
+}
 router.put('/bids/:id/estimate', W, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0, est = req.body && req.body.estimate;
   const [b] = await pool.query('SELECT id, archived, status FROM est_bids WHERE id = ?', [id]);
@@ -243,13 +269,15 @@ router.put('/bids/:id/estimate', W, wrap(async (req, res) => {
   if(b[0].status === 'Lost') return res.status(409).json({ error: 'lost_clone_instead' });   // a Lost bid is kept exactly as submitted; clone it to revise
   if(!est || !Array.isArray(est.lines) || est.lines.length > 400) return res.status(400).json({ error: 'bad_estimate' });
   const doc = JSON.stringify(est); if(doc.length > 2000000) return res.status(413).json({ error: 'too_large' });
-  const [cur] = await pool.query('SELECT updated_at FROM est_estimates WHERE bid_id = ?', [id]); const now = Date.now();
+  const [cur] = await pool.query('SELECT doc, updated_at FROM est_estimates WHERE bid_id = ?', [id]); const now = Date.now();
+  let prev = null; if(cur.length){ try{ prev = JSON.parse(cur[0].doc); }catch(x){} }
   if(cur.length){
     if(req.body.updatedAt != null && Number(req.body.updatedAt) !== Number(cur[0].updated_at)) return res.status(409).json({ error: 'changed_elsewhere' });
     await pool.query('UPDATE est_estimates SET doc = ?, updated_at = ?, updated_by = ? WHERE bid_id = ?', [doc, now, req.user.name, id]);
   }else await pool.query('INSERT INTO est_estimates (bid_id, doc, updated_at, updated_by) VALUES (?, ?, ?, ?)', [id, doc, now, req.user.name]);
   const sub = est.lines.reduce((a, l) => a + (Number(l.amount) || 0), 0);
-  await history(id, req.user, 'estimate', { lines: est.lines.length, subtotal: Math.round(sub * 100) / 100 });
+  const what = estDiff(prev, est);   // opening and closing a box, or adding then deleting a line, changes nothing: no history entry
+  if(what.length) await history(id, req.user, 'estimate', { what: what.slice(0, 25), more: what.length > 25 ? what.length - 25 : undefined, lines: est.lines.length, subtotal: Math.round(sub * 100) / 100 });
   await audit(req.user, 'estimator.estimate_save', 'bid', id, { lines: est.lines.length }, req.ip);
   res.json({ ok: true, updatedAt: now });
 }));
@@ -282,8 +310,12 @@ router.put('/bids/:id/sow', W, wrap(async (req, res) => {
   if(cur.updatedAt != null && body.updatedAt != null && Number(body.updatedAt) !== cur.updatedAt) return res.status(409).json({ error: 'changed_elsewhere' });
   const now = Date.now(), doc = JSON.stringify({ tasks });
   await pool.query('INSERT INTO est_sow (bid_id, doc, complete, updated_at, updated_by) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE doc = VALUES(doc), complete = VALUES(complete), updated_at = VALUES(updated_at), updated_by = VALUES(updated_by)', [id, doc, complete ? 1 : 0, now, req.user.name]);
-  const before = cur.tasks.map(t => t.title).join('\n'), after = tasks.map(t => t.title).join('\n');
-  await history(id, req.user, complete !== cur.complete ? (complete ? 'sow_complete' : 'sow_reopened') : 'sow', { tasks: tasks.length, ...(before !== after ? { changed: true } : {}) });
+  const ot = new Map(cur.tasks.map(t => [t.id, t])), nt = new Map(tasks.map(t => [t.id, t])), what = [], q = t => '"' + String(t.title).slice(0, 60) + '"';
+  for(const [k, t] of nt){ const o = ot.get(k); if(!o) what.push('Added task ' + q(t)); else{ if(o.title !== t.title) what.push('Renamed task ' + q(o) + ' to ' + q(t)); if(o.detail !== t.detail) what.push('Changed the detail of task ' + q(t)); } }
+  for(const [k, t] of ot) if(!nt.has(k)) what.push('Removed task ' + q(t));
+  if(!what.length && cur.tasks.map(t => t.id).join() !== tasks.map(t => t.id).join()) what.push('Reordered tasks');
+  const flip = complete !== cur.complete;
+  if(what.length || flip) await history(id, req.user, flip ? (complete ? 'sow_complete' : 'sow_reopened') : 'sow', { what: what.slice(0, 25), more: what.length > 25 ? what.length - 25 : undefined, tasks: tasks.length });
   await audit(req.user, 'estimator.sow_save', 'bid', id, { tasks: tasks.length, complete }, req.ip);
   res.json({ ok: true, updatedAt: now, tasks, complete });
 }));
