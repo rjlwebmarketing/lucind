@@ -1414,7 +1414,7 @@ module.exports = {
    "source": "DEMO · Estimate #2126"
   },
   {
-   "category": "Transport",
+   "category": "General",
    "stockNo": "",
    "name": "Mobilization Fee",
    "description": "Mobilization Fee (mobilizations QTY) - distance, repetitive visits, insurance, job training, preparation of materials, tools, consumables, fuel loading and wear/tear",
@@ -1426,7 +1426,7 @@ module.exports = {
    "source": "DEMO · Estimate #2118"
   },
   {
-   "category": "Transport",
+   "category": "General",
    "stockNo": "",
    "name": "Regional Fuel Cost Increase",
    "description": "Regional Fuel Cost Increase - Southeast Fuel Surcharge Increase @ Avg. 30% = $250.00 each truck per mobilization",
@@ -1438,7 +1438,7 @@ module.exports = {
    "source": "DEMO · Estimate #2118"
   },
   {
-   "category": "Other",
+   "category": "General",
    "stockNo": "",
    "name": "Administrative, Tax Application Fee & Project Insurance",
    "description": "Administrative, Tax Application Fee & Project Insurance",
@@ -1462,7 +1462,7 @@ module.exports = {
    "source": "DEMO · Estimate #2118"
   },
   {
-   "category": "Lodging & Per Diem",
+   "category": "General",
    "stockNo": "",
    "name": "Lodging & Per Diem",
    "description": "Lodging & Per Diem (estimated days)",

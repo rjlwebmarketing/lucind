@@ -397,6 +397,30 @@ async function setSetting(k, v){
   else await pool.query('INSERT INTO settings (k, v) VALUES (?, ?)', [k, String(v)]);
 }
 
+// v10.15: a "General" catalog bubble holds the five items every estimate starts with. Runs once; after that the Estimator's own edits to the catalog are left alone.
+async function upgradeCatalogGeneral(){
+  if(await getSetting('catalog_general_v1015', '')) return;
+  const now = Date.now(), find = async likes => { for(const like of [].concat(likes)){ const [r] = await pool.query('SELECT id, category FROM est_catalog WHERE name LIKE ? ORDER BY active DESC, id LIMIT 1', [like]); if(r[0]) return r[0]; } return null; };
+  const [cc] = await pool.query('SELECT COUNT(*) AS n FROM est_catalog_cats');
+  if(Number(cc[0].n) > 0) await pool.query('INSERT IGNORE INTO est_catalog_cats (name, sort_no, created_at, created_by) VALUES (?, ?, ?, ?)', ['General', -1, now, 'System']);
+  const want = [
+    { like: 'Mobilization%', name: 'Mobilization Fee', description: 'Mobilization Fee (mobilizations QTY) - distance, repetitive visits, insurance, job training, preparation of materials, tools, consumables, fuel loading and wear/tear', unit: 'ea' },
+    { like: ['Regional Fuel%', 'Fuel%', 'Diesel%'], name: 'Regional Fuel Cost Increase', description: 'Regional Fuel Cost Increase - Southeast Fuel Surcharge Increase @ Avg. 30% = $250.00 each truck per mobilization', unit: 'ea' },
+    { like: 'Lodging%', name: 'Lodging & Per Diem', description: 'Lodging & Per Diem (estimated days)', unit: 'day' },
+    { like: 'Equipment%', name: 'Equipment and Transport', description: 'Equipment + Transport', unit: 'ea' },
+    { like: 'Admin%', name: 'Administrative, Tax Application Fee & Project Insurance', description: 'Administrative, Tax Application Fee & Project Insurance', unit: 'ea' }
+  ];
+  for(const w of want){
+    const it = await find(w.like);
+    if(it){ if(it.category !== 'General') await pool.query('UPDATE est_catalog SET category = ?, updated_at = ?, updated_by = ? WHERE id = ?', ['General', now, 'System', it.id]); }
+    else await pool.query('INSERT INTO est_catalog (category, name, stock_no, description, unit, unit_price, taxable, notes, source, icon, active, created_at, updated_at, updated_by) VALUES (?, ?, NULL, ?, ?, NULL, 0, NULL, ?, NULL, 1, ?, ?, ?)', ['General', w.name, w.description, w.unit, 'General starting items', now, now, 'System']);
+  }
+  // the old "Lodging & Per Diem" bubble only ever held that one item; it goes once nothing is filed under it
+  const [n] = await pool.query("SELECT COUNT(*) AS n FROM est_catalog WHERE category = 'Lodging & Per Diem'");
+  if(Number(n[0].n) === 0) await pool.query("DELETE FROM est_catalog_cats WHERE name = 'Lodging & Per Diem'");
+  await setSetting('catalog_general_v1015', String(now));
+}
+
 async function seedRoles(){
   const [have] = await pool.query('SELECT role_key FROM roles');
   const haveSet = new Set(have.map(r => r.role_key));
@@ -524,6 +548,7 @@ async function ensureSchema(){
   try{ await pool.query('ALTER TABLE audit_log ADD COLUMN user_username VARCHAR(40) NULL'); }catch(e){ /* already there */ }
   try{ await require('./codes').backfillBidCodes(); }catch(e){ console.error('bid code backfill failed', e); }
   await migrateUsernames();
+  try{ await upgradeCatalogGeneral(); }catch(e){ console.error('catalog General upgrade failed', e); }
   await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeTemplatesV1012(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder();
 }
 module.exports = { ensureSchema, getSetting, setSetting, USERNAME_RE, usernameFromEmail, freeUsername };

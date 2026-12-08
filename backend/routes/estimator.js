@@ -245,7 +245,7 @@ router.get('/bids/:id/estimate', R, wrap(async (req, res) => {
 // Plain-English list of what really changed between two saved estimates (empty = nothing the customer or the numbers would notice).
 function estDiff(oldDoc, nu){
   const out = [], money = n => '$' + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const live = l => !(l && l.kind === 'general' && !(Number(l.amount) > 0) && !(l.items || []).some(i => i && (i.qty || Number(i.amount) > 0 || String(i.text || '').trim())));
+  const live = l => !(l && l.kind === 'general' && !(Number(l.amount) > 0) && !(l.rows || []).some(r => r && String(r.text || '').trim()));
   const od = oldDoc && Array.isArray(oldDoc.lines) ? oldDoc : { lines: [] };
   const ol = new Map(od.lines.filter(live).map(l => [l.id, l])), nl = new Map(nu.lines.filter(live).map(l => [l.id, l]));
   const nm = l => String(l.title || 'Untitled line').slice(0, 60), rowsOf = l => (l.rows || []).map(r => r.text).join('\n');
@@ -660,7 +660,7 @@ const PB_W = requirePerm('estimator.pricebook', 'write');
 const canCost = req => !!(req.perms && lvl(req.perms['estimator.pricebook']) >= 1);   // PMs can see the sales price (for change orders) but never the cost behind it
 const UNITS = ['ea', 'ft', 'lb', 'hr', 'day', 'ls', 'sf', 'ton', 'mi'];
 const ICONS = ['steel', 'bolt', 'tool', 'wrench', 'truck', 'bed', 'fuel', 'paint', 'forklift', 'crane', 'doc', 'box'];   // built-in pictograms (the screen draws them) for items with no photo
-const CATS = ['Materials', 'Consumables', 'Fabrication', 'Installation', 'Transport', 'Lodging & Per Diem', 'Coatings', 'Other'];
+const CATS = ['General', 'Materials', 'Consumables', 'Fabrication', 'Installation', 'Transport', 'Coatings', 'Other'];
 const catOne = async id => { const [x] = await pool.query('SELECT c.*, i.updated_at AS image_at FROM est_catalog c LEFT JOIN est_catalog_images i ON i.item_id = c.id WHERE c.id = ?', [id]); return x[0]; };
 const catShape = (r, canCost) => ({ costMode: !!Number(r.cost_mode), ...(canCost ? { materialCost: r.material_cost == null ? null : Number(r.material_cost), laborCost: r.labor_cost == null ? null : Number(r.labor_cost), markupPct: r.markup_pct == null ? null : Number(r.markup_pct) } : {}), id: Number(r.id), category: r.category, name: r.name, stockNo: r.stock_no || '', description: r.description || '', unit: r.unit, unitPrice: r.unit_price == null ? null : Number(r.unit_price),
   taxable: !!Number(r.taxable), notes: r.notes || '', source: r.source || '', icon: r.icon || '', imageAt: r.image_at ? Number(r.image_at) : null, active: !!Number(r.active), updatedAt: Number(r.updated_at), updatedBy: r.updated_by || '' });
