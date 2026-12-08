@@ -317,6 +317,35 @@ const DDL = [
     updated_at BIGINT NOT NULL,
     updated_by VARCHAR(120) NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS est_gcs (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(200) NOT NULL,
+    aka TEXT NULL,
+    contact VARCHAR(160) NULL,
+    phone VARCHAR(60) NULL,
+    email VARCHAR(160) NULL,
+    address VARCHAR(255) NULL,
+    city VARCHAR(100) NULL,
+    state VARCHAR(40) NULL,
+    zip VARCHAR(20) NULL,
+    notes TEXT NULL,
+    active INT NOT NULL DEFAULT 1,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    updated_by VARCHAR(120) NULL,
+    KEY ix_gc_name (name)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS est_gc_history (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    gc_id BIGINT UNSIGNED NOT NULL,
+    at BIGINT NOT NULL,
+    user_id BIGINT UNSIGNED NULL,
+    user_name VARCHAR(120) NULL,
+    user_username VARCHAR(80) NULL,
+    action VARCHAR(24) NOT NULL,
+    changes TEXT NULL,
+    KEY ix_gch (gc_id, at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS est_catalog_cats (
     name VARCHAR(40) NOT NULL PRIMARY KEY,
     sort_no INT NOT NULL DEFAULT 0,
@@ -394,6 +423,12 @@ async function upgradeStatesV108(){
   const [rows] = await pool.query("SELECT DISTINCT state FROM est_bids WHERE state IS NOT NULL AND state <> ''");
   for(const r of rows){ const c = normState(r.state); if(c && c !== r.state) await pool.query('UPDATE est_bids SET state = ? WHERE state = ?', [c, r.state]); }
   await setSetting('states_v108', '1');
+}
+async function upgradeTemplatesV1012(){
+  if(await getSetting('tpl_v1012_pricebook', '') === '1') return;
+  await pool.query("DELETE FROM role_permissions WHERE role_key = 'estimator' AND perm_key = 'estimator.pricebook'");
+  await pool.query('INSERT INTO role_permissions (role_key, perm_key, level) VALUES (?,?,?)', ['estimator', 'estimator.pricebook', 'write']);
+  await setSetting('tpl_v1012_pricebook', '1');
 }
 async function upgradeTemplatesV104(){
   if(await getSetting('tpl_v104_contacts', '') === '1') return;
@@ -475,11 +510,16 @@ async function ensureSchema(){
   try{ await pool.query('ALTER TABLE est_bids ADD COLUMN cloned_from BIGINT UNSIGNED NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE est_bids ADD COLUMN cloned_parent BIGINT UNSIGNED NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN icon VARCHAR(24) NULL'); }catch(e){ /* already there */ }
+  // cost pricing (v10.12): an item can be priced from material cost + labor cost + markup instead of one firm number
+  try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN cost_mode INT NOT NULL DEFAULT 0'); }catch(e){ /* already there */ }
+  try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN material_cost DECIMAL(14,2) NULL'); }catch(e){ /* already there */ }
+  try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN labor_cost DECIMAL(14,2) NULL'); }catch(e){ /* already there */ }
+  try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN markup_pct DECIMAL(7,2) NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE est_bids ADD COLUMN deleted_at BIGINT NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE media_files ADD COLUMN share_ok TINYINT NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE audit_log ADD COLUMN user_username VARCHAR(40) NULL'); }catch(e){ /* already there */ }
   try{ await require('./codes').backfillBidCodes(); }catch(e){ console.error('bid code backfill failed', e); }
   await migrateUsernames();
-  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder();
+  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeTemplatesV1012(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder();
 }
 module.exports = { ensureSchema, getSetting, setSetting, USERNAME_RE, usernameFromEmail, freeUsername };

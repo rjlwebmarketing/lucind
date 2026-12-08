@@ -10,6 +10,7 @@ const tasksLib = require('../lib/tasks');
 const { notify } = require('../lib/notify');
 const estAi = require('../lib/estimatorAi');
 const aiLearn = require('../lib/ailearn');
+const gcLib = require('../lib/gcs');
 
 const router = express.Router();
 router.use(requireAuth, blockUntilPasswordChanged);
@@ -248,6 +249,7 @@ function estDiff(oldDoc, nu){
     const o = ol.get(id);
     if(nm(o) !== nm(l)) out.push('Renamed line "' + nm(o) + '" to "' + nm(l) + '"');
     if((Number(o.amount) || 0) !== (Number(l.amount) || 0)) out.push('"' + nm(l) + '" price ' + money(o.amount) + ' to ' + money(l.amount));
+    if((Number(o.mod) || 0) !== (Number(l.mod) || 0)) out.push('"' + nm(l) + '" modifier ' + money(o.mod) + ' to ' + money(l.mod));
     if(rowsOf(o) !== rowsOf(l)) out.push('Changed the wording under "' + nm(l) + '"');
     if((o.scope || '') !== (l.scope || '')) out.push('Moved "' + nm(l) + '" to ' + (l.scope || 'Structural Steel'));
     if(!!o.reviewed !== !!l.reviewed && l.reviewed) out.push('Marked "' + nm(l) + '" reviewed');
@@ -650,11 +652,12 @@ const { lvl } = require('../lib/catalog');
 // Reading the catalog: Price Book access (Owner/Estimator) or the PM's view-only catalog pane. Editing stays with the Price Book.
 const PB_R = (req, res, next) => (req.perms && (lvl(req.perms['estimator.pricebook']) >= 1 || lvl(req.perms['pm.catalog']) >= 1)) ? next() : res.status(403).json({ error: 'forbidden', need: 'pm.catalog:read' });
 const PB_W = requirePerm('estimator.pricebook', 'write');
+const canCost = req => !!(req.perms && lvl(req.perms['estimator.pricebook']) >= 1);   // PMs can see the sales price (for change orders) but never the cost behind it
 const UNITS = ['ea', 'ft', 'lb', 'hr', 'day', 'ls', 'sf', 'ton', 'mi'];
 const ICONS = ['steel', 'bolt', 'tool', 'wrench', 'truck', 'bed', 'fuel', 'paint', 'forklift', 'crane', 'doc', 'box'];   // built-in pictograms (the screen draws them) for items with no photo
 const CATS = ['Materials', 'Consumables', 'Fabrication', 'Installation', 'Transport', 'Lodging & Per Diem', 'Coatings', 'Other'];
 const catOne = async id => { const [x] = await pool.query('SELECT c.*, i.updated_at AS image_at FROM est_catalog c LEFT JOIN est_catalog_images i ON i.item_id = c.id WHERE c.id = ?', [id]); return x[0]; };
-const catShape = r => ({ id: Number(r.id), category: r.category, name: r.name, stockNo: r.stock_no || '', description: r.description || '', unit: r.unit, unitPrice: r.unit_price == null ? null : Number(r.unit_price),
+const catShape = (r, canCost) => ({ costMode: !!Number(r.cost_mode), ...(canCost ? { materialCost: r.material_cost == null ? null : Number(r.material_cost), laborCost: r.labor_cost == null ? null : Number(r.labor_cost), markupPct: r.markup_pct == null ? null : Number(r.markup_pct) } : {}), id: Number(r.id), category: r.category, name: r.name, stockNo: r.stock_no || '', description: r.description || '', unit: r.unit, unitPrice: r.unit_price == null ? null : Number(r.unit_price),
   taxable: !!Number(r.taxable), notes: r.notes || '', source: r.source || '', icon: r.icon || '', imageAt: r.image_at ? Number(r.image_at) : null, active: !!Number(r.active), updatedAt: Number(r.updated_at), updatedBy: r.updated_by || '' });
 // Categories (the filter bubbles on the Catalog pane) live in est_catalog_cats; the first read seeds the standard set plus any category an item already uses.
 async function catList(){
@@ -666,6 +669,14 @@ async function catList(){
     rows = names.map(name => ({ name }));
   }
   return rows.map(r => r.name);
+}
+// An item priced from cost: sales price = (material + labor) x (1 + markup %). Computed here so every screen shows the same number.
+function costFix(o, cur){
+  const g = (k, d) => (k in o ? o[k] : (cur ? cur[k] : d));
+  if(!Number(g('cost_mode', 0))) return o;
+  const m = Number(g('material_cost', 0)) || 0, l = Number(g('labor_cost', 0)) || 0, mk = Number(g('markup_pct', 0)) || 0;
+  o.unit_price = (g('material_cost', null) == null && g('labor_cost', null) == null) ? null : Math.round((m + l) * (1 + mk / 100) * 100) / 100;
+  return o;
 }
 function catClean(b, partial, cats){
   const o = {};
@@ -680,20 +691,25 @@ function catClean(b, partial, cats){
   set('notes', 'notes', str(b.notes, 2000) || null);
   set('source', 'source', str(b.source, 120) || null);
   set('icon', 'icon', ICONS.includes(b.icon) ? b.icon : null);
+  set('costMode', 'cost_mode', b.costMode ? 1 : 0);
+  const money0 = v => v === '' || v == null ? null : Math.max(0, Math.round((num(v) || 0) * 100) / 100);
+  set('materialCost', 'material_cost', money0(b.materialCost));
+  set('laborCost', 'labor_cost', money0(b.laborCost));
+  set('markupPct', 'markup_pct', b.markupPct === '' || b.markupPct == null ? null : Math.min(1000, Math.max(0, num(b.markupPct) || 0)));
   return o;
 }
 router.get('/catalog', PB_R, wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT c.*, i.updated_at AS image_at FROM est_catalog c LEFT JOIN est_catalog_images i ON i.item_id = c.id ORDER BY c.active DESC, c.category, c.name');
-  res.json({ items: rows.map(catShape), categories: await catList(), units: UNITS });
+  res.json({ items: rows.map(r => catShape(r, canCost(req))), categories: await catList(), units: UNITS });
 }));
 router.post('/catalog', PB_W, wrap(async (req, res) => {
-  const o = catClean(req.body || {}, false, await catList());
+  const o = costFix(catClean(req.body || {}, false, await catList()), null);
   if(!o.name) return res.status(400).json({ error: 'name_required' });
   const now = Date.now();
-  const [r] = await pool.query('INSERT INTO est_catalog (category, name, stock_no, description, unit, unit_price, taxable, notes, source, icon, active, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)',
-    [o.category, o.name, o.stock_no, o.description, o.unit, o.unit_price, o.taxable, o.notes, o.source, o.icon || null, now, now, req.user.name]);
+  const [r] = await pool.query('INSERT INTO est_catalog (category, name, stock_no, description, unit, unit_price, taxable, notes, source, icon, cost_mode, material_cost, labor_cost, markup_pct, active, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)',
+    [o.category, o.name, o.stock_no, o.description, o.unit, o.unit_price, o.taxable, o.notes, o.source, o.icon || null, o.cost_mode || 0, o.material_cost == null ? null : o.material_cost, o.labor_cost == null ? null : o.labor_cost, o.markup_pct == null ? null : o.markup_pct, now, now, req.user.name]);
   await audit(req.user, 'catalog.add', 'catalog', r.insertId, { name: o.name, unitPrice: o.unit_price }, req.ip);
-  res.json(catShape(await catOne(r.insertId)));
+  res.json(catShape(await catOne(r.insertId), true));
 }));
 router.patch('/catalog/:id', PB_W, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0;
@@ -701,14 +717,14 @@ router.patch('/catalog/:id', PB_W, wrap(async (req, res) => {
   if(!cur.length) return res.status(404).json({ error: 'not_found' });
   const cats = await catList();
   if(req.body && req.body.category !== undefined && !cats.includes(req.body.category)) return res.status(400).json({ error: 'bad_category' });
-  const o = catClean(req.body || {}, true, cats);
+  const o = costFix(catClean(req.body || {}, true, cats), cur[0]);
   if('name' in o && !o.name) return res.status(400).json({ error: 'name_required' });
   const keys = Object.keys(o); const ch = {};
   keys.forEach(k => { if(String(cur[0][k] == null ? '' : cur[0][k]) !== String(o[k] == null ? '' : o[k])) ch[k] = { from: cur[0][k], to: o[k] }; });
-  if(!Object.keys(ch).length) return res.json(catShape(await catOne(id)));
+  if(!Object.keys(ch).length) return res.json(catShape(await catOne(id), true));
   await pool.query('UPDATE est_catalog SET ' + keys.map(k => k + ' = ?').join(', ') + ', updated_at = ?, updated_by = ? WHERE id = ?', keys.map(k => o[k]).concat([Date.now(), req.user.name, id]));
   await audit(req.user, 'catalog.edit', 'catalog', id, ch, req.ip);
-  res.json(catShape(await catOne(id)));
+  res.json(catShape(await catOne(id), true));
 }));
 // Item picture: the screen shrinks the photo (max 1600 px, JPEG) before sending; the server still checks type, size and the file's own signature.
 const IMG_OK = { 'image/jpeg': b => b[0] === 0xFF && b[1] === 0xD8, 'image/png': b => b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])), 'image/webp': b => b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP' };
@@ -721,7 +737,7 @@ router.put('/catalog/:id/image', PB_W, express.raw({ type: () => true, limit: '4
   const now = Date.now();
   await pool.query('INSERT INTO est_catalog_images (item_id, mime, size, data, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE mime = VALUES(mime), size = VALUES(size), data = VALUES(data), updated_at = VALUES(updated_at), updated_by = VALUES(updated_by)', [id, mime, body.length, body, now, req.user.name]);
   await audit(req.user, 'catalog.image_set', 'catalog', id, { name: it[0].name, bytes: body.length }, req.ip);
-  res.json(catShape(await catOne(id)));
+  res.json(catShape(await catOne(id), true));
 }));
 router.post('/catalog/:id/image/remove', PB_W, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0;
@@ -773,5 +789,64 @@ router.post('/catalog-categories/delete', PB_W, wrap(async (req, res) => {
     res.json({ ok: true });
   }));
 });
+
+
+// ---------- CRM: general contractors (GCs) ----------
+// Anyone who can open estimates can read the list (it fills the customer box); changing it needs the Customers & Contacts pane.
+const GC_W = requirePerm('estimator.customers', 'write');
+const gcClean = b => ({ name: (str(b.name, 200) || '').trim(), aka: str(b.aka, 1000), contact: str(b.contact, 160), phone: str(b.phone, 60), email: str(b.email, 160), address: str(b.address, 255), city: str(b.city, 100), state: str(b.state, 40), zip: str(b.zip, 20), notes: str(b.notes, 4000) });
+const BID_ROW = r => ({ id: Number(r.id), name: r.name, status: r.status, amount: Number(r.amount) || 0, city: r.city || '', state: r.state || '', bidDue: r.bid_due || '', startDate: r.start_date || '', decidedOn: r.decided_on || '', customer: r.customer || '', owner: r.owner_name || '' });
+async function gcBids(){
+  const [rows] = await pool.query('SELECT id, name, customer, status, amount, city, state, bid_due, start_date, decided_on, owner_name FROM est_bids WHERE deleted_at IS NULL AND archived = 0');
+  return rows.map(BID_ROW);
+}
+async function gcHistory(gcId, user, action, changes){
+  await pool.query('INSERT INTO est_gc_history (gc_id, at, user_id, user_name, user_username, action, changes) VALUES (?, ?, ?, ?, ?, ?, ?)', [gcId, Date.now(), user.id, user.name, user.username || null, action, changes ? JSON.stringify(changes) : null]);
+}
+router.get('/gcs/:id/history', R, wrap(async (req, res) => {
+  const [rows] = await pool.query('SELECT at, user_name, user_username, action, changes FROM est_gc_history WHERE gc_id = ? ORDER BY at DESC, id DESC LIMIT 500', [Number(req.params.id) || 0]);
+  res.json({ history: rows.map(r => { let c = null; try{ c = r.changes ? JSON.parse(r.changes) : null; }catch(e){} return { at: Number(r.at), name: r.user_name, username: r.user_username, action: r.action, changes: c }; }) });
+}));
+router.get('/gcs', R, wrap(async (req, res) => {
+  const gcs = await gcLib.list(false), bids = await gcBids(), owned = new Set(), out = [];
+  const act = gcs.filter(g => g.active);
+  const byGc = new Map(gcs.map(g => [g.id, []])), loose = new Map();
+  for(const b of bids){
+    const g = gcLib.match(act, b.customer);
+    if(g){ byGc.get(g.id).push(b); owned.add(b.id); }
+    else if(String(b.customer || '').trim()){ const k = gcLib.norm(b.customer) || b.customer; const e = loose.get(k) || { name: b.customer.trim(), count: 0 }; e.count++; loose.set(k, e); }
+  }
+  for(const g of gcs){
+    const bs = byGc.get(g.id).sort((a, b) => String(b.bidDue || b.startDate || '').localeCompare(String(a.bidDue || a.startDate || '')) || b.id - a.id), won = bs.filter(b => b.status === 'Won');
+    out.push(Object.assign({}, g, { printLines: gcLib.printLines(g), stats: { bids: bs.length, won: won.length, bidTotal: Math.round(bs.reduce((a, b) => a + b.amount, 0) * 100) / 100, wonTotal: Math.round(won.reduce((a, b) => a + b.amount, 0) * 100) / 100, lastBid: (bs[0] && (bs[0].bidDue || bs[0].startDate)) || '' }, bids: bs }));
+  }
+  res.json({ gcs: out, unlisted: Array.from(loose.values()).sort((a, b) => b.count - a.count).slice(0, 60), canEdit: !!(req.perms && lvl(req.perms['estimator.customers']) >= 2) });
+}));
+router.post('/gcs', GC_W, wrap(async (req, res) => {
+  const o = gcClean(req.body || {});
+  if(!o.name) return res.status(400).json({ error: 'name_required' });
+  const dup = gcLib.match((await gcLib.list(true)), o.name);
+  if(dup && gcLib.norm(dup.name) === gcLib.norm(o.name)) return res.status(409).json({ error: 'duplicate', message: dup.name + ' is already in the CRM.', id: dup.id });
+  const now = Date.now();
+  const [r] = await pool.query('INSERT INTO est_gcs (name, aka, contact, phone, email, address, city, state, zip, notes, active, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)', [o.name, o.aka, o.contact, o.phone, o.email, o.address, o.city, o.state, o.zip, o.notes, now, now, req.user.name]);
+  await gcHistory(r.insertId, req.user, 'create', { name: o.name });
+  await audit(req.user, 'crm.add', 'gc', r.insertId, { name: o.name }, req.ip);
+  res.json({ ok: true, id: Number(r.insertId) });
+}));
+router.patch('/gcs/:id', GC_W, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0, [cur] = await pool.query('SELECT * FROM est_gcs WHERE id = ?', [id]);
+  if(!cur.length) return res.status(404).json({ error: 'not_found' });
+  const b = req.body || {}, o = gcClean(Object.assign({}, cur[0], b)), ch = {};
+  if(!o.name) return res.status(400).json({ error: 'name_required' });
+  for(const k of ['name', 'aka', 'contact', 'phone', 'email', 'address', 'city', 'state', 'zip', 'notes']) if(b[k] !== undefined && String(o[k] == null ? '' : o[k]) !== String(cur[0][k] == null ? '' : cur[0][k])) ch[k] = { from: cur[0][k] || null, to: o[k] };
+  const set = Object.keys(ch).map(k => k + ' = ?'), vals = Object.keys(ch).map(k => o[k]);
+  if(b.active !== undefined && (b.active ? 1 : 0) !== Number(cur[0].active)){ set.push('active = ?'); vals.push(b.active ? 1 : 0); ch.active = { from: !!Number(cur[0].active), to: !!b.active }; }
+  if(!set.length) return res.json({ ok: true, unchanged: true });
+  set.push('updated_at = ?', 'updated_by = ?'); vals.push(Date.now(), req.user.name, id);
+  await pool.query('UPDATE est_gcs SET ' + set.join(', ') + ' WHERE id = ?', vals);
+  await gcHistory(id, req.user, ch.active && Object.keys(ch).length === 1 ? (ch.active.to ? 'on' : 'off') : 'update', ch);
+  await audit(req.user, 'crm.edit', 'gc', id, ch, req.ip);
+  res.json({ ok: true });
+}));
 
 module.exports = router;

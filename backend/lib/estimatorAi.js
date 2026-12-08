@@ -3,6 +3,7 @@
 // Prices are only filled when there is a real source (the catalog, an earlier submitted estimate in the bid's files, or a number in the email).
 const fs = require('fs');
 const path = require('path');
+const gcLib = require('./gcs');
 const pool = require('../config/db');
 
 const DIR = process.env.FILES_DIR || path.join(__dirname, '..', 'data', 'files');
@@ -313,14 +314,18 @@ async function draftForBid(bidId, onStage){
   const [cat] = await pool.query('SELECT name, category, unit, unit_price, stock_no FROM est_catalog WHERE active = 1 ORDER BY category, name LIMIT 250');
   const catText = cat.length ? cat.map(c => '- ' + c.name + ' [' + c.category + (c.stock_no ? ', stock ' + c.stock_no : '') + '] ' + (c.unit_price == null ? 'no price yet' : '$' + Number(c.unit_price).toFixed(2) + ' per ' + c.unit)).join('\n') : '(the catalog is empty)';
   const b = bid[0];
-  const rules = await companyRules(b.customer), topics = await knownTopics();
-  const head = 'Bid on file: "' + b.name + '"' + (b.customer ? ', customer ' + b.customer : '') + (b.store_number ? ', store ' + b.store_number : '') + (b.city ? ', ' + b.city + (b.state ? ', ' + b.state : '') : '') + '. Today is ' + new Date().toISOString().slice(0, 10) + '.' + rules.text + topics.text + '\n\nLUCAS PRODUCT CATALOG (the only price source besides earlier submitted estimates and the email):\n' + catText +
+  const rules = await companyRules(b.customer), topics = await knownTopics(), gcs = await gcLib.list(true).catch(() => []);
+  const head = 'Bid on file: "' + b.name + '"' + (b.customer ? ', customer ' + b.customer : '') + (b.store_number ? ', store ' + b.store_number : '') + (b.city ? ', ' + b.city + (b.state ? ', ' + b.state : '') : '') + '. Today is ' + new Date().toISOString().slice(0, 10) + '.' + rules.text + topics.text + gcLib.promptBlock(gcs) + '\n\nLUCAS PRODUCT CATALOG (the only price source besides earlier submitted estimates and the email):\n' + catText +
     '\n\nThe GC\'s email and the documents follow. Draft the estimate now.';
   const blocks = [{ type: 'text', text: head }].concat(g.blocks);
   onStage && onStage('Drafting the estimate');
   const model = modelName();
   const out = await callApi(key, model, blocks, SYSTEM);
-  return { draft: clean(out), files: g.files, skipped: g.skipped, model };
+  const draft = clean(out);
+  // connect the dots: a customer the CRM knows gets its exact name, address and phone (the CRM wins over what the email signature said)
+  const hit = gcLib.match(gcs, (draft.bid && draft.bid.customer) || b.customer);
+  if(hit && draft.bid){ draft.bid.customer = hit.name; draft.bid.customerLines = gcLib.printLines(hit).slice(0, 6); draft.bid.gcId = hit.id; }
+  return { draft, files: g.files, skipped: g.skipped, model };
 }
 
 module.exports = { draftForBid, adjustWithAnswers, gather, clean, cleanQuestions, callApi, pdfPages, priority, modelName, companyRules, TOOL, SYSTEM, MAX_Q };

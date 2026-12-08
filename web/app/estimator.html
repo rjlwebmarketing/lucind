@@ -862,6 +862,7 @@
   .bp-top{display:flex;align-items:center;gap:14px;margin-bottom:14px;flex-wrap:wrap}
   .bp-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.bp-title h2{margin:0;font-size:22px}
   .bp-amt{font-weight:800;font-size:18px;color:var(--brand-blue,#013CAE)}.bp-sub{font-size:12px;color:var(--text-dim,#777);font-weight:500}
+  #esBar{position:sticky;top:auto;bottom:12px;z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.28)}
   .bp-bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;background:var(--brand-light-black,#2D2D2D);color:#fff;padding:9px 14px;border-radius:10px;margin-bottom:14px;font-size:13px}
   .bp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
   .bp-card{background:var(--panel,#fff);border:1px solid var(--line,#dde);border-radius:12px;min-width:0}
@@ -986,6 +987,12 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
   .legend label{display:flex;align-items:center;gap:6px;cursor:pointer}.dot{width:12px;height:12px;border-radius:50%;display:inline-block;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
   #estMap{width:100%;height:calc(100vh - 150px);min-height:380px;border-radius:var(--radius);border:1px solid var(--line)}
   .ro-note{font-size:12px;color:var(--text-dim);background:var(--panel-2);border-radius:8px;padding:8px 12px;margin-bottom:14px}
+  .es-catchg{background:#FFF6DB;border:1px solid #E8C860;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .es-rp{display:flex;align-items:center;gap:4px;flex:none;margin-top:2px}.es-rt{color:var(--text-dim);font-size:12.5px}.es-rq{width:54px}.es-rpi{width:92px}.es-rq,.es-rpi{border:1px solid var(--line);border-radius:8px;padding:3px 6px;font:inherit;font-size:12.5px;background:#fff}.es-rx{min-width:78px;text-align:right;font-size:13px}
+  .es-bk-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:3px}.es-mod{width:110px;border:1px solid var(--line);border-radius:8px;padding:3px 6px;font:inherit;font-size:12.5px;background:#fff;margin-left:4px}.es-eff{font-size:11.5px;color:var(--text-dim);white-space:nowrap;margin-left:4px}
+  .es-brk{margin:4px 12px 2px;padding:6px 10px;background:#F4F7FD;border:1px dashed #BFD0EE;border-radius:8px;font-size:12px;color:var(--text-dim)}.es-brk b{color:var(--text)}
+  .gc-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px;align-items:start}.gc-g4 .gc-s2{grid-column:span 2}@media(max-width:900px){.gc-g4{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.gc-g4{grid-template-columns:1fr}.gc-g4 .gc-s2{grid-column:auto}}
+  .gc-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:start}.gc-g .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .hist-acc>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--brand-blue,#013CAE);padding:4px 0}.hist-acc[open]>summary{margin-bottom:6px}
   .hist-row{font-size:12px;padding:6px 0;border-bottom:1px solid var(--line-soft)}
 </style>
@@ -1014,7 +1021,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const V = (new URLSearchParams(location.search)).get('v') || '0';   // build number passed by the main page, so updated files are never served from cache
 const MAPS_KEY = 'AIzaSyDPrYv0sBUSzIj7QEehLw5rG2un1vJPUks';
 let TOKEN = null; try{ TOKEN = sessionStorage.getItem('go_token') || localStorage.getItem('go_token'); }catch(e){}
-let ME = null, PERMS = {}, BIDS = [], STATUSES = [], QUOTA = null, JOBS = null, CREW = null, VIEW = 'dashboard', FILTER = 'open', SEARCH = '', CAL = new Date(), MAPSHOW = { bids: true, won: true, lost: false, jobs: true };
+let ME = null, PERMS = {}, BIDS = [], STATUSES = [], QUOTA = null, JOBS = null, CREW = null, VIEW = 'dashboard', FILTER = 'drafts', SEARCH = '', CAL = new Date(), MAPSHOW = { bids: true, won: true, lost: false, jobs: true };
 const canWrite = () => PERMS['estimator.estimates'] === 'write';
 const has = k => PERMS[k] && PERMS[k] !== 'none';
 async function api(method, path, body){
@@ -1026,8 +1033,9 @@ const moneyShort = n => { n = Number(n) || 0; return n >= 1e6 ? '$' + (n / 1e6).
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const STATUS_COL = { Draft: '#789696', Bidding: '#B8860B', Won: '#1E8449', Lost: '#D32F2F', 'No Bid': '#8B9D9D' };
 const delTag = '<span style="display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:9px;background:#8B5E5E22;color:#8B3A3A;border:1px solid #8B5E5E55">Manually Deleted</span>';
+const STATUS_LABEL = { Bidding: 'Submitted' }, stLabel = s => STATUS_LABEL[s] || s;   // the stored value stays 'Bidding'; people see 'Submitted'
 const statusTag = b => b.deleted ? delTag : tag(b.status);
-const tag = s => `<span style="display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:9px;background:${STATUS_COL[s]}22;color:${STATUS_COL[s]};border:1px solid ${STATUS_COL[s]}55">${esc(s)}</span>`;
+const tag = s => `<span style="display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:9px;background:${STATUS_COL[s]}22;color:${STATUS_COL[s]};border:1px solid ${STATUS_COL[s]}55">${esc(stLabel(s))}</span>`;
 const fmtDate = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 
 // ---------- start ----------
@@ -1055,8 +1063,8 @@ async function refresh(first){
   if(first) setTimeout(dueReminders, 700);
 }
 setInterval(() => { if(!document.hidden) dueReminders(); }, 30 * 60 * 1000);
-const NAV = () => [['dashboard', 'Dashboard'], ['bids', 'Bids'], ['analytics', 'Analytics'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['map', 'Map'], ['calendar', 'Calendar'], has('estimator.pricebook') ? ['catalog', 'Catalog'] : null].filter(Boolean);
-const ICON = { analytics: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', catalog: '<path d="M4 4h16v4H4z"/><path d="M4 12h16v4H4z"/><path d="M4 20h16"/>', dashboard: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>', bids: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h6"/>', crew: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', map: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>', calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' };
+const NAV = () => [['dashboard', 'Dashboard'], ['bids', 'Bids'], has('estimator.customers') ? ['crm', 'CRM'] : null, ['analytics', 'Analytics'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['map', 'Map'], ['calendar', 'Calendar'], has('estimator.pricebook') ? ['catalog', 'Catalog'] : null].filter(Boolean);
+const ICON = { crm: '<path d="M4 4h13a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4z"/><path d="M4 4v16"/><circle cx="11.5" cy="10" r="2.5"/><path d="M7 16.5c.8-2 2.4-3 4.5-3s3.7 1 4.5 3"/>', analytics: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', catalog: '<path d="M4 4h16v4H4z"/><path d="M4 12h16v4H4z"/><path d="M4 20h16"/>', dashboard: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>', bids: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h6"/>', crew: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', map: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>', calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' };
 function quotaWidget(){
   // Same box as Logistics Health in the PM: big figure, label under it, small grey line under that. Not clickable.
   const q = QUOTA, w = $('#quotaWidget'), mine = !!(ME && (ME.role === 'builder' || has('admin.users') || (ME.roles || [ME.role]).includes('estimator')));   // estimators see their own month; the Owner and Builder see the company's
@@ -1075,7 +1083,7 @@ function render(){
   try{ const nm = (NAV().find(n => n[0] === VIEW) || [0, 'Estimator'])[1]; document.title = nm + ' | Lucas Industrial'; if(window.parent !== window) window.parent.postMessage({ type: 'title', page: 'Estimator · ' + nm }, location.origin); }catch(e){}
   const m = $('#main'); m.classList.toggle('flush', VIEW === 'map'); m.style.padding = '';
   if(OPEN_BID && VIEW === 'bids') return bidPage(m);
-  ({ dashboard, bids, analytics: analyticsView, crew, map, calendar, catalog })[VIEW](m);
+  ({ dashboard, bids, analytics: analyticsView, crew, crm, map, calendar, catalog })[VIEW](m);
 }
 
 // ---------- toasts: a reminder when a bid is due soon ----------
@@ -1269,15 +1277,15 @@ const dispName = b => { let n = b.name || ''; if(b.city){ const t = n.replace(ne
 const isShelved = b => !!b.archived || b.status === 'Lost';
 function bids(el){
   const nAw = BIDS.filter(b => b.awaitingContract && !b.archived).length;
-  const filters = [['all', 'All'], ['open', 'Open'], ['Won', 'Won'], ['awaiting', 'Awaiting Contract' + (nAw ? ' (' + nAw + ')' : '')]];
+  const filters = [['all', 'All'], ['drafts', 'Drafts'], ['submitted', 'Submitted'], ['Won', 'Won' + (nAw ? ' (' + nAw + ' need contract)' : '')]];
   const q = SEARCH.trim().toLowerCase();
   // typing in the search box looks through every bid, including archived and lost ones
   if(q && !ARCH_LOADED && FILTER !== 'archived'){ loadArch().then(() => { if(!SEARCH.trim()) return; const pos = (document.activeElement && document.activeElement.id === 'bidSearch') ? document.activeElement.selectionStart : null; bids(el); if(pos !== null){ const n = $('#bidSearch'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} } }); }
   const pool = q ? BIDS.concat(BIDS_ARCH.filter(a => !BIDS.some(b => b.id === a.id))) : BIDS.filter(b => !isShelved(b));
-  const list = pool.filter(b => q ? bidMatch(b, q) : (FILTER === 'all' || (FILTER === 'open' ? (b.status === 'Draft' || b.status === 'Bidding') : FILTER === 'awaiting' ? !!b.awaitingContract : b.status === FILTER))).sort((a, b) => (a.bidDue || '9999').localeCompare(b.bidDue || '9999'));
+  const list = pool.filter(b => q ? bidMatch(b, q) : (FILTER === 'all' || (FILTER === 'drafts' ? b.status === 'Draft' : FILTER === 'submitted' ? b.status === 'Bidding' : FILTER === 'open' ? (b.status === 'Draft' || b.status === 'Bidding') : FILTER === 'awaiting' ? !!b.awaitingContract : b.status === FILTER))).sort((a, b) => (a.bidDue || '9999').localeCompare(b.bidDue || '9999'));
   el.innerHTML = `<div class="page-head"><div><h2>Bids</h2></div>${canWrite() ? '<button class="btn primary" id="newBid">+ New bid</button>' : ''}</div>
   ${canWrite() ? '' : '<div class="ro-note">You can look at bids but not change them.</div>'}
-  <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">${filters.map(([k, l]) => `<button class="btn small ${FILTER === k ? 'primary' : ''}" data-f="${k}">${l}</button>`).join('')}<button class="btn small ${FILTER === 'archived' ? 'primary' : ''}" data-f="archived">Archived</button>
+  <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">${filters.map(([k, l]) => `<button class="btn small ${FILTER === k ? 'primary' : ''}" data-f="${k}">${l}</button>`).join('')}<button class="btn small ${FILTER === 'archived' ? 'primary' : ''}" data-f="archived">Archive</button>
     <input id="bidSearch" type="search" placeholder="Search bids (name, store #, project #, customer, city…)" value="${esc(SEARCH)}" aria-label="Search bids" style="flex:1;min-width:220px;max-width:420px;margin-left:auto;padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px"></div>
   ${q && FILTER !== 'archived' ? `<div class="hint" style="margin:-8px 0 12px;font-size:12px;color:var(--text-dim)">Searching every bid, including lost and archived · ${list.length} found · <a href="#" id="bidSearchClr">clear search</a></div>` : ''}
   <div class="panel"><div class="panel-body" style="padding:0"><div id="bidTable"></div></div></div>`;
@@ -1302,7 +1310,7 @@ function tableHtml(list){
   ${list.map(b => { const live = rw && !b.archived && b.status !== 'Lost';
   return `<tr>${sel ? `<td data-label="" style="width:32px"><input type="checkbox" data-sel="${b.id}" aria-label="Select ${esc(dispName(b))}" ${SEL.has(b.id) ? 'checked' : ''} ${b.deleted ? 'disabled title="Already deleted"' : delOk(b) ? '' : 'disabled title="Handed off to the Project Manager, so it cannot be deleted"'}></td>` : ''}<td><button class="project-title-link" data-edit="${b.id}" type="button">${esc(dispName(b))}</button><br><span style="color:var(--text-faint);font-size:11.5px">${b.code ? '<span class="mono bp-code" style="margin-left:0">' + esc(b.code) + '</span>' : ''}${b.code && b.customer ? ' · ' : ''}${esc(b.customer || '')}</span></td>
     <td data-label="Location">${esc([b.city, b.state].filter(Boolean).join(', ')) || '—'}</td>
-    <td data-label="Status">${rw && !isShelved(b) ? `<select class="status-select" data-status="${b.id}" style="background:${STATUS_COL[b.status]}22;color:${STATUS_COL[b.status]};border:1px solid ${STATUS_COL[b.status]}55;border-radius:8px;padding:4px 8px;font-weight:700">${STATUSES.map(s => `<option ${s === b.status ? 'selected' : ''}>${s}</option>`).join('')}</select>` : statusTag(b)}</td>
+    <td data-label="Status">${rw && !isShelved(b) ? `<select class="status-select" data-status="${b.id}" style="background:${STATUS_COL[b.status]}22;color:${STATUS_COL[b.status]};border:1px solid ${STATUS_COL[b.status]}55;border-radius:8px;padding:4px 8px;font-weight:700">${STATUSES.map(s => `<option value="${s}" ${s === b.status ? 'selected' : ''}>${stLabel(s)}</option>`).join('')}</select>` : statusTag(b)}</td>
     <td data-label="Due">${live ? `<input type="date" value="${esc(b.bidDue || '')}" data-date="bidDue" data-id="${b.id}" style="${dateIn}">` : fmtDate(b.bidDue)}</td>
     <td data-label="Job Start">${live ? `<input type="date" value="${esc(b.startDate || '')}" data-date="startDate" data-id="${b.id}" style="${dateIn}">` : (b.startDate ? fmtDate(b.startDate) : '—')}</td>
     <td data-label="Estimator">${esc(b.ownerName)}</td>
@@ -1313,7 +1321,7 @@ async function cloneBid(id){
   const b = BIDS.find(x => x.id === id) || (EST && EST.bid && EST.bid.id === id ? EST.bid : null);
   if(!confirm('Clone "' + (b ? b.name : 'this bid') + '"?\n\nA new draft bid is made from it with its own project number, so the original stays exactly as it was submitted. Every line is marked "Check price" so you can update for today\'s material costs.')) return;
   let r; try{ r = await api('POST', '/bids/' + id + '/clone'); }catch(e){ alert('Could not clone the bid (' + e.message + ').'); return; }
-  FILTER = 'open'; SEARCH = ''; await refresh(); openBid(r.bid.id);
+  FILTER = 'drafts'; SEARCH = ''; await refresh(); openBid(r.bid.id);
 }
 function bulkPaint(el){
   const bar = $('#bulkBar'); if(!bar) return; const n = SEL.size;
@@ -1363,12 +1371,12 @@ function wireTable(el){
   el.querySelectorAll('[data-status]').forEach(s => s.onchange = async () => { try{ await api('PATCH', '/bids/' + s.dataset.status, { status: s.value }); ARCH_LOADED = false; await refresh(); }catch(e){ alert('Could not change status (' + e.message + ').'); } });
   el.querySelectorAll('[data-arch]').forEach(b => b.onclick = async () => { if(!confirm('Archive this bid? It leaves the lists and your numbers but is kept on record.')) return; await api('POST', '/bids/' + b.dataset.arch + '/archive'); ARCH_LOADED = false; await refresh(); });
   el.querySelectorAll('[data-undel]').forEach(b => b.onclick = async () => { try{ await api('POST', '/bids/undelete', { ids: [Number(b.dataset.undel)] }); ARCH_LOADED = false; SEL = new Set(); await refresh(); showToast({ text: 'Bid restored.', ms: 4000 }); }catch(e){ alert('Could not restore (' + (e.message || 'error') + ').'); } });
-  el.querySelectorAll('[data-unarch]').forEach(b => b.onclick = async () => { await api('POST', '/bids/' + b.dataset.unarch + '/unarchive'); ARCH_LOADED = false; FILTER = 'open'; await refresh(); });
+  el.querySelectorAll('[data-unarch]').forEach(b => b.onclick = async () => { await api('POST', '/bids/' + b.dataset.unarch + '/unarchive'); ARCH_LOADED = false; FILTER = 'all'; await refresh(); });
 }
 async function loadArch(){ const r = await api('GET', '/bids?archived=1'); BIDS_ARCH = r.bids.filter(isShelved); ARCH_LOADED = true; return BIDS_ARCH; }
 async function showArchived(el){
   await loadArch();
-  const q = SEARCH.trim().toLowerCase(), shown = (q ? BIDS_ARCH.filter(b => bidMatch(b, q)) : BIDS_ARCH).slice().sort((a, b) => (b.decidedOn || b.bidDue || '').localeCompare(a.decidedOn || a.bidDue || ''));
+  const q = SEARCH.trim().toLowerCase(), vis = BIDS_ARCH.filter(b => !b.deleted || canDelete()), shown = (q ? vis.filter(b => bidMatch(b, q)) : vis).slice().sort((a, b) => (b.decidedOn || b.bidDue || '').localeCompare(a.decidedOn || a.bidDue || ''));
   $('#bidTable').innerHTML = shown.length ? tableHtml(shown) : '<div class="empty" style="padding:30px">' + (BIDS_ARCH.length ? 'No archived bids match that search.' : 'Nothing here yet. Lost and timed-out bids land here automatically, and you can archive any bid from its row. Nothing is ever deleted.') + '</div>'; wireTable(el);
   wireTable(el);   // Clone / Restore buttons on the archived rows
   el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openBid(Number(b.dataset.edit), BIDS_ARCH));
@@ -1389,6 +1397,7 @@ let _layout = null;
 const getOrder = () => { if(_layout) return _layout.slice(); try{ const o = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); if(Array.isArray(o) && DEFAULT_ORDER.every(k => o.includes(k))) return o.filter(k => DEFAULT_ORDER.includes(k)); }catch(e){} return DEFAULT_ORDER.slice(); };
 const setOrder = o => { _layout = o.slice(); try{ localStorage.setItem(LAYOUT_KEY, JSON.stringify(o)); }catch(e){} };
 function bidPage(el){
+  if(!GCS && has('estimator.estimates')){ loadGcs().then(() => { const dl = $('#gcList'); if(dl) dl.innerHTML = GCS.gcs.filter(g => g.active).map(g => `<option value="${esc(g.name)}">`).join(''); }); }
   const id = OPEN_BID.id, b = id ? (OPEN_BID.pool || BIDS).find(x => x.id === id) : null;
   if(id && !b){ OPEN_BID = null; return bids(el); }
   const ro = !canWrite() || (b && b.archived);
@@ -1398,8 +1407,8 @@ function bidPage(el){
   const sec = t => `<div class="bp-sec">${t}</div>`;
   const cards = {
     details: card('details', 'Project Details', `${sec('Project')}<div class="row2">${f('Project name', 'f_name', d.name, 'placeholder="e.g. Costco #418: Freezer Deck Steel"')}${f('Store #', 'f_store', d.storeNumber)}</div>
-      <div class="row2">${f('Customer / GC', 'f_customer', d.customer)}${f('Bid amount ($)', 'f_amount', d.amount, 'type="number" min="0" step="100"')}</div>
-      <div class="row2"><div class="field"><label>Status</label><select id="f_status" ${ro ? 'disabled' : ''}>${STATUSES.map(s => `<option ${s === d.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div><div class="field"><label>Estimator</label><div class="static">${b ? esc(b.ownerName) + (b.ownerUsername ? ' (' + esc(b.ownerUsername) + ')' : '') : esc(ME.name)}</div></div></div>
+      <div class="row2">${f('Customer / GC', 'f_customer', d.customer, 'list="gcList" autocomplete="off" placeholder="Pick from the CRM or type a name"')}<datalist id="gcList">${(GCS ? GCS.gcs.filter(g => g.active) : []).map(g => `<option value="${esc(g.name)}">`).join('')}</datalist>${f('Bid amount ($)', 'f_amount', d.amount, 'type="number" min="0" step="100"')}</div>
+      <div class="row2"><div class="field"><label>Status</label><select id="f_status" ${ro ? 'disabled' : ''}>${STATUSES.map(s => `<option value="${s}" ${s === d.status ? 'selected' : ''}>${stLabel(s)}</option>`).join('')}</select></div><div class="field"><label>Estimator</label><div class="static">${b ? esc(b.ownerName) + (b.ownerUsername ? ' (' + esc(b.ownerUsername) + ')' : '') : esc(ME.name)}</div></div></div>
       ${sec('Location')}<div class="field"><label>Site address</label><input id="f_address" value="${esc(d.address)}" ${ro ? 'disabled' : ''} placeholder="Start typing a street address…" autocomplete="off"><div class="hint" id="f_geo" style="font-size:11.5px;color:var(--text-faint)">${d.lat != null ? 'Pinned on the map.' : 'Pick a suggestion to pin it on the map.'}</div></div>
       <div class="row2">${f('City', 'f_city', d.city)}${f('State', 'f_state', d.state)}</div>
       ${sec('Schedule')}<div class="row2">${f('Bid due', 'f_due', d.bidDue, 'type="date"')}${f('Submitted on', 'f_sub', d.bidSubmitted, 'type="date"')}</div><div class="row2">${f('Decided on', 'f_dec', d.decidedOn, 'type="date"')}<span></span></div><div class="row2">${f('Planned start', 'f_start', d.startDate, 'type="date"')}${f('Planned end', 'f_end', d.endDate, 'type="date"')}</div>
@@ -1517,7 +1526,7 @@ function twCardHtml(b, d){
   if(!nm) return acc(st, 'Tax Watch does not recognise this state.', 'warn', `<div class="es-hint">“${esc(b.state)}” is not a state Tax Watch recognises. Use the two-letter code (for example TN) on Overview &amp; Files.</div>`);
   if(!bb) return `${head(st)}<div class="es-hint">Loading…</div>`;
   const S = (d.states || []).find(x => x.state === st), th = (S && S.threshold) || d.threshold, P = S ? S.pipeline : null;
-  const all = P ? `<div class="tw-all"><span>All estimates in ${esc(nm)} (every status)</span><b>${money(P.total)}</b><small>${['Won', 'Bidding', 'Draft', 'Lost', 'No Bid'].filter(k => P[k]).map(k => k + ' ' + money(P[k])).join(' · ') || 'None yet'}</small></div>` : '';
+  const all = P ? `<div class="tw-all"><span>All estimates in ${esc(nm)} (every status)</span><b>${money(P.total)}</b><small>${['Won', 'Bidding', 'Draft', 'Lost', 'No Bid'].filter(k => P[k]).map(k => stLabel(k) + ' ' + money(P[k])).join(' · ') || 'None yet'}</small></div>` : '';
   if(bb.undated) return acc(st, 'Tax info will display after you enter a project start date.', 'none', `<div class="tw-sub">This bid is in <b>${esc(nm)}</b>, but it has no start date.</div><div class="tw-verdict none">Add a start date on Overview &amp; Files. Bids are counted by start date, and a bid with no start date is left out of the total.</div>${all}`);
   const w = bb.withThis, bar = Math.min(100, th ? w / th * 100 : 0), mine = Math.max(0, w - bb.before), won = b.status === 'Won';
   const tax = (EST.bid && EST.bid.id === b.id && EST.doc) ? esTotals().tax : null;
@@ -1923,6 +1932,81 @@ async function shrinkImage(file){
 }
 let CATALOG = null;
 async function loadCatalog(force){ if(!CATALOG || force){ const r = await api('GET', '/catalog'); CATALOG = r; } return CATALOG; }
+// ---------- CRM: the general contractors Lucas bids to ----------
+let GCS = null;
+async function loadGcs(force){ if(!GCS || force){ try{ GCS = await api('GET', '/gcs'); }catch(e){ GCS = GCS || { gcs: [], unlisted: [], canEdit: false }; } } return GCS; }
+const gcFind = name => { const c = String(name || '').trim().toLowerCase(); return c && GCS ? (GCS.gcs.find(g => g.active && (g.name.toLowerCase() === c || String(g.aka || '').toLowerCase().split(/[\n;,]+/).some(a => a.trim() === c))) || null) : null; };
+async function crm(el){
+  el.innerHTML = '<div class="empty">Loading…</div>';
+  await loadGcs(true);
+  const ro = !GCS.canEdit; let q = '', showOff = false, DETAIL = null;
+  const sorted = list => list.slice().sort((a, b) => b.stats.won - a.stats.won || b.stats.bids - a.stats.bids || a.name.localeCompare(b.name));
+  const bidTable = (bs, none) => bs.length ? `<table class="responsive-table"><thead><tr><th>Bid</th><th>Status</th><th>Estimator</th><th>Bid due</th><th style="text-align:right">Amount</th></tr></thead><tbody>${bs.map(b => `<tr><td data-label="Bid"><button class="project-title-link" data-openbid="${b.id}" type="button">${esc(b.name)}</button><div class="hint" style="margin:0">${esc([b.city, b.state].filter(Boolean).join(', '))}</div></td><td data-label="Status">${esc(b.status)}</td><td data-label="Estimator">${esc(b.owner) || '—'}</td><td data-label="Bid due">${esc(fmtDate(b.bidDue)) || '—'}</td><td data-label="Amount" style="text-align:right">${money(b.amount)}</td></tr>`).join('')}</tbody></table>` : '<div class="hint" style="margin:0">' + none + '</div>';
+  const yrOf = b => String(b.bidDue || b.startDate || b.decidedOn || '').slice(0, 4) || 'No date';
+  const kindOk = (b, kd) => kd === 'won' ? b.status === 'Won' : kd === 'lost' ? b.status === 'Lost' : kd === 'open' ? (b.status !== 'Won' && b.status !== 'Lost') : true;
+  const openList = (g, f) => {
+    const bs = g.bids.filter(b => (f.year === 'all' || yrOf(b) === f.year) && kindOk(b, f.kind)), lbl = { all: 'All bids', won: 'Won', lost: 'Lost', open: 'Open' }[f.kind];
+    el.innerHTML = `<div style="margin-bottom:10px"><button class="btn small ghost" id="gcBack" type="button">← ${esc(g.name)}</button></div><div class="page-head"><div><h2>${esc(g.name)}</h2><div class="desc">${lbl}${f.year === 'all' ? ', all years' : ', ' + esc(f.year)} · ${bs.length} bid${bs.length === 1 ? '' : 's'}${bs.length ? ', ' + money(bs.reduce((a, b) => a + b.amount, 0)) + ' total' : ''}</div></div></div><div class="panel"><div class="panel-body" style="padding:${bs.length ? '0' : '14px 16px'}">${bidTable(bs, 'No bids fit this filter.')}</div></div>`;
+    $('#gcBack').onclick = () => { DETAIL = { id: g.id }; draw(); };
+    el.querySelectorAll('[data-openbid]').forEach(b => b.onclick = () => { VIEW = 'bids'; OPEN_BID = { id: Number(b.dataset.openbid) }; render(); });
+    window.scrollTo(0, 0); try{ el.scrollTop = 0; }catch(e){}
+  };
+  const openForm = (id, pre) => {
+    const g = id === 'new' ? Object.assign({ name: '', aka: '', contact: '', phone: '', email: '', address: '', city: '', state: '', zip: '', notes: '', active: true, bids: [], stats: { bids: 0 } }, pre || {}) : GCS.gcs.find(x => x.id === id);
+    if(!g) return;
+    const f = (k, lbl, extra) => `<div class="field"><label>${lbl}</label><input data-k="${k}" value="${esc(g[k] || '')}" ${ro ? 'disabled' : ''} ${extra || ''}></div>`;
+    const bl = bidTable(g.bids, 'No bids for this GC yet. A bid belongs here when its Customer / GC matches the name (or an "also called" name) above.');
+    const yr = yrOf, years = {}, LK = (n, y, kd) => n ? `<button class="project-title-link" data-gcf="${esc(y)}|${kd}" type="button" title="Show these bids">${n}</button>` : n;
+    g.bids.forEach(b => { const y = years[yr(b)] = years[yr(b)] || { bids: 0, won: 0, lost: 0, open: 0, bidTotal: 0, wonTotal: 0 }; y.bids++; y.bidTotal += b.amount; if(b.status === 'Won'){ y.won++; y.wonTotal += b.amount; } else if(b.status === 'Lost') y.lost++; else y.open++; });
+    const yk = Object.keys(years).sort((a, b) => b.localeCompare(a)), rate = y => (y.won + y.lost) ? Math.round(100 * y.won / (y.won + y.lost)) + '%' : '—';
+    const tot = yk.reduce((a, k) => { const y = years[k]; ['bids', 'won', 'lost', 'open', 'bidTotal', 'wonTotal'].forEach(f => a[f] += y[f]); return a; }, { bids: 0, won: 0, lost: 0, open: 0, bidTotal: 0, wonTotal: 0 });
+    const ana = id === 'new' ? '' : `<div class="panel"><div class="panel-head"><h3>Won and lost by year</h3></div><div class="panel-body" style="padding:${yk.length ? '0' : '14px 16px'}">${yk.length ? `<table class="responsive-table"><thead><tr><th>Year</th><th>Bids</th><th>Won</th><th>Lost</th><th>Open</th><th>Win rate</th><th style="text-align:right">Bid total</th><th style="text-align:right">Awarded</th></tr></thead><tbody>${yk.map(k => { const y = years[k]; return `<tr><td data-label="Year"><b>${esc(k)}</b></td><td data-label="Bids">${LK(y.bids, k, 'all')}</td><td data-label="Won">${LK(y.won, k, 'won')}</td><td data-label="Lost">${LK(y.lost, k, 'lost')}</td><td data-label="Open">${LK(y.open, k, 'open')}</td><td data-label="Win rate">${rate(y)}</td><td data-label="Bid total" style="text-align:right">${money(y.bidTotal)}</td><td data-label="Awarded" style="text-align:right">${y.wonTotal ? money(y.wonTotal) : '—'}</td></tr>`; }).join('')}${yk.length > 1 ? `<tr style="font-weight:700"><td data-label="Year">All years</td><td data-label="Bids">${LK(tot.bids, 'all', 'all')}</td><td data-label="Won">${LK(tot.won, 'all', 'won')}</td><td data-label="Lost">${LK(tot.lost, 'all', 'lost')}</td><td data-label="Open">${LK(tot.open, 'all', 'open')}</td><td data-label="Win rate">${rate(tot)}</td><td data-label="Bid total" style="text-align:right">${money(tot.bidTotal)}</td><td data-label="Awarded" style="text-align:right">${tot.wonTotal ? money(tot.wonTotal) : '—'}</td></tr>` : ''}</tbody></table>` : '<div class="hint" style="margin:0">Numbers appear once this GC has bids. Win rate = won / (won + lost).</div>'}</div></div>`;
+    const hist = id === 'new' ? '' : ana + `<div class="panel"><div class="panel-body" style="padding:12px 16px"><details class="hist-acc" id="gcBidsAcc"><summary>Bid history (${g.stats.bids} bid${g.stats.bids === 1 ? '' : 's'}${g.stats.bids ? ', ' + g.stats.won + ' won, ' + money(g.stats.wonTotal) + ' awarded' : ''})</summary>${bl}</details></div></div>
+      <div class="panel"><div class="panel-body" style="padding:12px 16px"><details class="hist-acc" id="gcChgAcc"><summary id="gcChgSum">Account changes</summary><div id="gcChg" style="font-size:12.5px">Loading…</div></details></div></div>`;
+    el.innerHTML = `<div style="margin-bottom:10px"><button class="btn small ghost" id="gcBack" type="button">← All GCs</button></div>
+      <div class="page-head"><div><h2>${id === 'new' ? 'Add a GC' : esc(g.name)}${g.active ? '' : ' <span class="hint" style="display:inline;font-size:14px">(turned off)</span>'}</h2></div></div>
+      <div class="panel"><div class="panel-head"><h3>Contact details</h3></div><div class="panel-body" style="padding:14px 16px">
+        <div class="gc-g4">${f('name', 'Company name')}${f('phone', 'Phone', 'type="tel"')}${f('email', 'E-mail', 'type="email"')}${f('contact', 'Main contact (optional)')}
+          ${f('address', 'Street address')}${f('city', 'City')}${f('state', 'State')}${f('zip', 'ZIP')}
+          <div class="field gc-s2"><label>Also called (optional)</label><input data-k="aka" value="${esc(g.aka || '')}" ${ro ? 'disabled' : ''} placeholder="Other spellings, separated by commas"></div><div class="field gc-s2"><label>Notes</label><textarea data-k="notes" rows="1" style="min-height:0;resize:vertical" ${ro ? 'disabled' : ''}>${esc(g.notes || '')}</textarea></div></div>
+        <div id="gcErr" class="hint" style="color:var(--bad,#C0392B)"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${ro ? '' : `<button class="btn primary" id="gcSave" type="button">${id === 'new' ? 'Add GC' : 'Save changes'}</button>`}${id !== 'new' && !ro ? `<button class="btn ghost" id="gcOff" type="button">${g.active ? 'Turn off' : 'Turn back on'}</button>` : ''}</div>
+      </div></div>${hist}`;
+    const val = () => { const o = {}; el.querySelectorAll('[data-k]').forEach(i => o[i.dataset.k] = i.value.trim()); return o; };
+    $('#gcBack').onclick = () => { DETAIL = null; draw(); };
+    el.querySelectorAll('[data-openbid]').forEach(b => b.onclick = () => { VIEW = 'bids'; OPEN_BID = { id: Number(b.dataset.openbid) }; render(); });
+    el.querySelectorAll('[data-gcf]').forEach(b => b.onclick = () => { const [year, kind] = b.dataset.gcf.split('|'); DETAIL = { id, f: { year, kind } }; draw(); });
+    const save = $('#gcSave'); if(save) save.onclick = async () => { const o = val(); if(!o.name){ $('#gcErr').textContent = 'Type the company name.'; return; } save.disabled = true; try{ const r = await api(id === 'new' ? 'POST' : 'PATCH', id === 'new' ? '/gcs' : '/gcs/' + id, o); await loadGcs(true); DETAIL = id === 'new' && r.id ? { id: r.id } : (id === 'new' ? null : { id }); draw(); const ok = $('#gcErr'); if(ok){ ok.style.color = 'var(--ok)'; ok.textContent = id === 'new' ? 'Added.' : 'Saved.'; } }catch(e){ save.disabled = false; $('#gcErr').textContent = e.message || 'Could not save.'; } };
+    const off = $('#gcOff'); if(off) off.onclick = async () => { try{ await api('PATCH', '/gcs/' + id, { active: !g.active }); await loadGcs(true); draw(); }catch(e){ $('#gcErr').textContent = e.message || 'Could not save.'; } };
+    if(id !== 'new') api('GET', '/gcs/' + id + '/history').then(r => {
+      const box = $('#gcChg'); if(!box) return;
+      const FL = { name: 'Company name', aka: 'Also called', contact: 'Main contact', phone: 'Phone', email: 'E-mail', address: 'Street address', city: 'City', state: 'State', zip: 'ZIP', notes: 'Notes', active: 'Active' }, fv = t => t == null || t === '' ? '(blank)' : t === true ? 'on' : t === false ? 'off' : (String(t).length > 70 ? String(t).slice(0, 70) + '…' : String(t));
+      const act = { create: 'Added to the CRM', update: 'Edited details', on: 'Turned back on', off: 'Turned off' };
+      box.innerHTML = r.history.length ? r.history.map(x => { const c = x.changes || {}, rows = x.action === 'create' ? [] : Object.entries(c).map(([k, v]) => (FL[k] || k) + ': ' + fv(v && v.from) + ' to ' + fv(v && v.to)); return `<div class="hist-row"><b>${esc(x.name || 'System')}</b>${x.username ? ' (' + esc(x.username) + ')' : ''} · ${esc(act[x.action] || x.action)} · ${new Date(x.at).toLocaleString()}${rows.length ? '<ul style="margin:3px 0 0 16px;padding:0;color:var(--text-dim)">' + rows.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : ''}</div>`; }).join('') : 'No changes recorded yet. Changes from now on show who made them.';
+      const sm = $('#gcChgSum'); if(sm) sm.textContent = 'Account changes (' + r.history.length + ')';
+    }).catch(() => { const b = $('#gcChg'); if(b) b.textContent = 'Could not load the changes.'; });
+    window.scrollTo(0, 0); try{ el.scrollTop = 0; }catch(e){}
+  };
+  const draw = () => {
+    if(DETAIL){ const d = DETAIL; if(d.f){ const g = GCS.gcs.find(x => x.id === d.id); if(g) return openList(g, d.f); DETAIL = null; } return openForm(d.id, d.pre); }
+    const all = GCS.gcs, on = all.filter(g => g.active), t = on.reduce((a, g) => ({ bids: a.bids + g.stats.bids, won: a.won + g.stats.won, wonTotal: a.wonTotal + g.stats.wonTotal }), { bids: 0, won: 0, wonTotal: 0 });
+    const hay = g => [g.name, g.aka, g.city, g.state, g.phone, g.contact].join(' ').toLowerCase();
+    const rows = sorted(all.filter(g => (showOff || g.active) && (!q || hay(g).includes(q.toLowerCase()))));
+    const off = all.filter(g => !g.active).length;
+    el.innerHTML = `<div class="page-head"><div><h2>CRM</h2><div class="desc">The general contractors Lucas bids to. Pick one on a bid and its name, address and phone fill in by themselves; the Estimator AI uses this list too.</div></div>${ro ? '' : '<div><button class="btn primary" id="gcAdd" type="button">+ Add GC</button></div>'}</div>
+      <div class="stat-row"><div class="stat"><div class="num">${on.length}</div><div class="lbl">GCs</div></div><div class="stat"><div class="num">${t.bids}</div><div class="lbl">Bids on record</div></div><div class="stat"><div class="num">${t.won}</div><div class="lbl">Awards</div></div><div class="stat"><div class="num">${moneyShort ? moneyShort(t.wonTotal) : money(t.wonTotal)}</div><div class="lbl">Awarded</div></div></div>
+      <div class="panel"><div class="panel-head" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin-right:auto">General Contractors</h3><input id="gcQ" type="search" placeholder="Search name, city, phone…" value="${esc(q)}" style="max-width:260px">${off ? `<label style="font-size:12.5px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="gcOffBox" ${showOff ? 'checked' : ''}> Show ${off} turned off</label>` : ''}</div>
+      <div class="panel-body" style="padding:0">${rows.length ? `<table class="responsive-table"><thead><tr><th>Name</th><th>Phone</th><th>Address</th><th>Bids</th><th>Awards</th><th style="text-align:right">Awarded</th><th>Last bid</th></tr></thead><tbody>${rows.map(g => `<tr class="${g.active ? '' : 'off'}"><td data-label="Name"><button class="project-title-link" data-gc="${g.id}" type="button">${esc(g.name)}</button>${g.active ? '' : ' <span class="hint" style="display:inline">(off)</span>'}</td><td data-label="Phone">${esc(g.phone) || '<span style="color:var(--text-faint)">—</span>'}</td><td data-label="Address">${esc([g.address, [g.city, g.state].filter(Boolean).join(', ')].filter(Boolean).join(', ')) || '<span style="color:var(--text-faint)">—</span>'}</td><td data-label="Bids">${g.stats.bids}</td><td data-label="Awards">${g.stats.won}</td><td data-label="Awarded" style="text-align:right">${g.stats.wonTotal ? money(g.stats.wonTotal) : '—'}</td><td data-label="Last bid">${g.stats.lastBid ? esc(fmtDate(g.stats.lastBid)) : '—'}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">${all.length ? 'No GC matches that search.' : 'No GCs yet. ' + (ro ? '' : 'Add one, or add the names below that already appear on your bids.')}</div>`}</div></div>
+      ${GCS.unlisted.length && !ro ? `<div class="panel"><div class="panel-head"><h3>On your bids, not in the CRM yet</h3></div><div class="panel-body" style="padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px">${GCS.unlisted.map((u, i) => `<button class="btn small" data-unl="${i}" type="button" title="Add ${esc(u.name)} to the CRM">+ ${esc(u.name)} <span style="color:var(--text-dim)">(${u.count})</span></button>`).join('')}</div></div>` : ''}`;
+    el.querySelectorAll('[data-gc]').forEach(b => b.onclick = () => { DETAIL = { id: Number(b.dataset.gc) }; draw(); });
+    el.querySelectorAll('[data-unl]').forEach(b => b.onclick = () => { DETAIL = { id: 'new', pre: { name: GCS.unlisted[Number(b.dataset.unl)].name } }; draw(); });
+    const add = $('#gcAdd'); if(add) add.onclick = () => { DETAIL = { id: 'new' }; draw(); };
+    const qi = $('#gcQ'); if(qi) qi.oninput = () => { q = qi.value; const pos = qi.selectionStart; draw(); const n = $('#gcQ'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} };
+    const ob = $('#gcOffBox'); if(ob) ob.onchange = () => { showOff = ob.checked; draw(); };
+  };
+  draw();
+}
+
 async function catalog(el){
   const ro = PERMS['estimator.pricebook'] !== 'write';
   el.innerHTML = '<div class="empty">Loading…</div>';
@@ -1940,8 +2024,9 @@ async function catalog(el){
         <div class="bar"><button class="btn small" id="cPicUp" type="button">${i.imageAt ? 'Change Picture' : 'Upload Picture'}</button><button class="btn small ghost" id="cPicRm" type="button" style="display:${i.imageAt ? '' : 'none'}">Remove Picture</button><span id="cPicMsg">or drop a photo here</span>
           <div class="cat-icons" id="cIcons" title="Icon shown when there is no picture">${Object.keys(CAT_ICON_PATHS).map(k => `<button type="button" data-ic="${k}" title="${CAT_ICON_NAMES[k]}" class="${(pend.icon || catIconKey(i)) === k ? 'on' : ''}">${catIconSvg(k)}</button>`).join('')}</div></div><input type="file" id="cPicF" accept="image/*" hidden></div>
       <div class="grid3">${f('name', 'Name')}${f('stockNo', 'Stock # / part #')}<div class="field"><label>Category</label><select data-k="category">${C.categories.map(c => `<option ${c === i.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
-      <div class="field"><label>Unit</label><select data-k="unit">${C.units.map(c => `<option ${c === i.unit ? 'selected' : ''}>${c}</option>`).join('')}</select></div>${f('unitPrice', 'Unit price ($)', 'number', 'min="0" step="0.01" placeholder="Not set yet"')}
+      <div class="field"><label>Unit</label><select data-k="unit">${C.units.map(c => `<option ${c === i.unit ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
       <div class="field"><label>Taxable</label><select data-k="taxable"><option value="1" ${i.taxable ? 'selected' : ''}>Yes</option><option value="0" ${i.taxable ? '' : 'selected'}>No</option></select></div></div>
+      <div id="cPriceBlock" style="margin-top:10px"></div>
       <div class="field" style="margin-top:10px"><label>Description (as it should read on the estimate)</label><textarea data-k="description" rows="3">${esc(i.description)}</textarea></div>
       <div class="grid3" style="margin-top:10px">${f('source', 'Where it came from', 'text', 'placeholder="e.g. Estimate #1961"')}<div class="field" style="grid-column:span 2"><label>Notes</label><input data-k="notes" value="${esc(i.notes)}"></div></div>
       <div style="display:flex;gap:8px;margin-top:14px;justify-content:flex-end;align-items:center"><span id="cErr" style="color:#B3261E;font-size:12.5px;margin-right:auto"></span><button class="btn small ghost" id="cCancel" type="button">Cancel</button><button class="btn primary small" id="cSave" type="button">Save item</button></div></div>`);
@@ -1959,8 +2044,29 @@ async function catalog(el){
     document.querySelectorAll('#cIcons [data-ic]').forEach(b => b.onclick = () => { pend.icon = b.dataset.ic; document.querySelectorAll('#cIcons [data-ic]').forEach(x => x.classList.toggle('on', x === b)); if(!hasPic()) showIcon(); });
     const dz = $('#cPic'); ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { if(e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')){ e.preventDefault(); dz.classList.add('over'); } }));
     dz.addEventListener('dragleave', e => { if(!dz.contains(e.relatedTarget)) dz.classList.remove('over'); }); dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); take(e.dataTransfer.files[0]); });
+    // ---- price: one firm number, or material + labor + markup ----
+    const cost = { on: !!i.costMode, price: i.unitPrice == null ? '' : i.unitPrice, mat: i.materialCost == null ? '' : i.materialCost, lab: i.laborCost == null ? '' : i.laborCost, mk: i.markupPct == null ? '' : i.markupPct };
+    const calc = () => { const m = Number(cost.mat) || 0, l = Number(cost.lab) || 0, mk = Number(cost.mk) || 0; return (cost.mat === '' && cost.lab === '') ? null : Math.round((m + l) * (1 + mk / 100) * 100) / 100; };
+    const drawPrice = () => {
+      const box = $('#cPriceBlock'); if(!box) return;
+      if(!cost.on){
+        box.innerHTML = `<div class="gc-g4"><div class="field"><label>Unit price ($)</label><input data-k="unitPrice" type="number" min="0" step="0.01" placeholder="Not set yet" value="${esc(cost.price)}"></div><div class="field" style="align-self:end"><button class="btn small" id="cCostOn" type="button">I want cost pricing</button></div><span></span><span></span></div>`;
+        box.querySelector('[data-k=unitPrice]').oninput = e => { cost.price = e.target.value; };
+        $('#cCostOn').onclick = () => { cost.on = true; drawPrice(); };
+      }else{
+        const c = calc(), m = Number(cost.mat) || 0, l = Number(cost.lab) || 0, tc = m + l;
+        box.innerHTML = `<div class="gc-g4"><div class="field"><label>Material cost ($ per ${esc(i.unit)})</label><input data-k="materialCost" type="number" min="0" step="0.01" value="${esc(cost.mat)}"></div><div class="field"><label>Labor cost ($ per ${esc(i.unit)})</label><input data-k="laborCost" type="number" min="0" step="0.01" value="${esc(cost.lab)}"></div><div class="field"><label>Markup (% on cost)</label><input data-k="markupPct" type="number" min="0" step="0.5" value="${esc(cost.mk)}"></div><div class="field"><label>Sales price ($, calculated)</label><input id="cCalc" disabled value="${c == null ? '' : c.toFixed(2)}"></div></div>
+          <div class="hint" id="cCalcNote" style="margin:4px 0 0">${c == null ? 'Enter a material and/or labor cost.' : '(Material ' + m.toFixed(2) + ' + Labor ' + l.toFixed(2) + ') x ' + (1 + (Number(cost.mk) || 0) / 100).toFixed(3) + ' = ' + c.toFixed(2) + (c > 0 ? ' · gross margin ' + Math.round(100 * (c - tc) / c) + '% of the sales price' : '')}</div>
+          <button class="btn small ghost" id="cCostOff" type="button" style="margin-top:6px">Back to one firm price</button>`;
+        const upd = () => { const cc = calc(), mm = Number(cost.mat) || 0, ll = Number(cost.lab) || 0; $('#cCalc').value = cc == null ? '' : cc.toFixed(2); $('#cCalcNote').textContent = cc == null ? 'Enter a material and/or labor cost.' : '(Material ' + mm.toFixed(2) + ' + Labor ' + ll.toFixed(2) + ') x ' + (1 + (Number(cost.mk) || 0) / 100).toFixed(3) + ' = ' + cc.toFixed(2) + (cc > 0 ? ' · gross margin ' + Math.round(100 * (cc - mm - ll) / cc) + '% of the sales price' : ''); };
+        [['materialCost', 'mat'], ['laborCost', 'lab'], ['markupPct', 'mk']].forEach(([k, f2]) => box.querySelector(`[data-k=${k}]`).oninput = e => { cost[f2] = e.target.value; upd(); });
+        $('#cCostOff').onclick = () => { const c2 = calc(); cost.on = false; if(c2 != null) cost.price = c2; drawPrice(); };
+      }
+    };
+    drawPrice();
     $('#cSave').onclick = async () => {
       const body = {}; document.querySelectorAll('#modalBody .cat-form [data-k]').forEach(x => { body[x.dataset.k] = x.dataset.k === 'taxable' ? x.value === '1' : x.value; });
+      body.costMode = cost.on; if(!cost.on){ delete body.materialCost; delete body.laborCost; delete body.markupPct; }
       body.icon = pend.icon || '';
       if(!String(body.name || '').trim()){ $('#cErr').textContent = 'Give the item a name.'; return; }
       try{
@@ -2001,7 +2107,7 @@ async function catalog(el){
       ${items.length ? `<div class="cat-grid">${items.map(i => `<div class="cat-card ${i.active ? '' : 'off'} ${ro ? '' : 'click'}" ${ro ? '' : `data-ed="${i.id}" tabindex="0" role="button" aria-label="Edit ${esc(i.name)}"`}><div class="cc-img" data-img="${i.id}" data-v="${i.imageAt || ''}">${catIconSvg(catIconKey(i))}</div><div class="cc-top" style="margin-top:10px"><span class="cc-cat">${esc(i.category)}</span>${i.active ? '' : '<span class="cc-cat">Retired</span>'}</div>
         <b>${esc(i.name)}</b>${i.stockNo ? `<span class="cc-no">Stock# ${esc(i.stockNo)}</span>` : ''}<div class="cc-d">${esc(i.description || '')}</div>
         <div class="cc-p">${i.unitPrice == null ? '<small>price not set</small>' : '$' + Number(i.unitPrice).toLocaleString('en-US', { minimumFractionDigits: 2 }) + ' <small>per ' + esc(i.unit) + '</small>'}</div>
-        <div class="cc-m"><span>${i.taxable ? 'Taxable' : 'No tax'}</span>${i.unitPrice == null ? `<span>· per ${esc(i.unit)}</span>` : ''}${i.source ? `<span>· ${esc(i.source)}</span>` : ''}</div>
+        <div class="cc-m"><span>${i.taxable ? 'Taxable' : 'No tax'}</span>${i.costMode ? `<span>· Cost-priced${i.materialCost != null || i.laborCost != null ? ' (material $' + Number(i.materialCost || 0).toFixed(2) + ' + labor $' + Number(i.laborCost || 0).toFixed(2) + ', +' + Number(i.markupPct || 0) + '%)' : ''}</span>` : ''}${i.unitPrice == null ? `<span>· per ${esc(i.unit)}</span>` : ''}${i.source ? `<span>· ${esc(i.source)}</span>` : ''}</div>
         ${ro ? '' : `<div class="act"><button class="btn small ghost" data-${i.active ? 'ret' : 'res'}="${i.id}" type="button">${i.active ? 'Retire' : 'Restore'}</button></div>`}</div>`).join('')}</div>` : '<div class="empty" style="padding:30px">No catalog items match.</div>'}`;
     const fq = $('#cQ'); fq.oninput = () => { q = fq.value.toLowerCase(); const pos = fq.selectionStart; draw(); const n = $('#cQ'); n.focus(); n.setSelectionRange(pos, pos); };
     el.querySelectorAll('[data-cf]').forEach(x => x.onclick = () => { catF = x.dataset.cf; draw(); });
@@ -2017,26 +2123,50 @@ async function catalog(el){
   };
   draw();
 }
+// ---------- catalog prices that moved while a bid is still a Draft ----------
+// Rows added from the catalog remember the unit price and quantity they used. While the bid is a Draft, a changed catalog price is offered as an update;
+// once the bid is Bidding (submitted), Won or Lost the numbers are never touched: an estimate is stored whole and only its own screen can change it.
+const r2c = n => Math.round((Number(n) || 0) * 100) / 100;
+async function catCheck(d, b){
+  EST.catChg = [];
+  if(!b || b.status !== 'Draft' || EST.ro || !has('estimator.pricebook')) return;
+  const rows = []; d.lines.forEach(l => (l.rows || []).forEach(r => { if(r.catalogId && r.price !== '' && r.price != null && r.qty) rows.push([l, r]); }));
+  if(!rows.length) return;
+  let C; try{ C = await loadCatalog(true); }catch(e){ return; }
+  rows.forEach(([l, r]) => { const it = C.items.find(x => x.id === r.catalogId); if(it && it.unitPrice != null && r2c(it.unitPrice) !== r2c(r.price)) EST.catChg.push({ l, r, name: it.name, from: r.price, to: it.unitPrice }); });
+  if(EST.catChg.length && !EST.catToasted){ EST.catToasted = true; showToast({ text: 'Numbers on this bid from the catalog have changed. Do you want to update them?', goLabel: 'Update', sticky: true, onGo: () => catApply() }); }
+}
+function catApply(){
+  const ch = EST.catChg || []; if(!ch.length) return;
+  ch.forEach(c => { c.r.price = c.to; rowSetExtQuiet(c.l, c.r); });
+  const n = ch.length; EST.catChg = []; EST.dirty = true;
+  const el = EST.el; if(el){ esDraw(el); esDirty(el); }
+  showToast({ text: 'Updated ' + n + ' catalog price' + (n === 1 ? '' : 's') + ' on this bid. Save the estimate to keep them.' });
+}
+function rowSetExtQuiet(l, r){ const ext = rowExt(r); l.amount = Math.max(0, r2c((Number(l.amount) || 0) + ext - (Number(r.ext) || 0))); r.ext = ext; }
+const catBanner = () => (EST.catChg && EST.catChg.length) ? `<div class="es-catchg" role="status"><b>Numbers on this bid from the catalog have changed.</b> ${EST.catChg.slice(0, 4).map(c => esc(c.name) + ' $' + Number(c.from).toFixed(2) + ' to $' + Number(c.to).toFixed(2)).join('; ')}${EST.catChg.length > 4 ? '; and ' + (EST.catChg.length - 4) + ' more' : ''}. <button class="btn small primary" id="catUpd" type="button">Update them</button> <button class="btn small ghost" id="catKeep" type="button">Keep these prices</button></div>` : '';
 // Pick catalog items while building an estimate: each pick becomes a row on the chosen line; if the item has a price, qty x price is added to that line.
-async function openCatalogPicker(d, el){
+async function openCatalogPicker(d, el, want){
   let C; try{ C = await loadCatalog(); }catch(e){ showToast({ text: 'The catalog is not available to you (' + e.message + ').' }); return; }
   if(!d.lines.length){ d.lines.push({ id: uid_(), title: 'NEW LINE', amount: 0, source: 'manual', rows: [{ id: uid_(), text: 'Materials & Installation', head: true }] }); EST.dirty = true; esDraw(el); esDirty(el); }
-  const back = document.createElement('div'); back.className = 'pk-back'; let q = '', target = d.lines[0].id;
+  const sections = () => d.lines.filter(l => !isGen(l));
+  if(!sections().length){ d.lines.push({ id: uid_(), title: 'NEW LINE', amount: 0, source: 'manual', rows: [] }); EST.dirty = true; esDraw(el); esDirty(el); }
+  const back = document.createElement('div'); back.className = 'pk-back'; let q = '', target = (sections().find(l => l.id === want) || sections().find(l => l.id === EST.lastLine) || sections()[0]).id;
   const close = () => back.remove();
   const draw = () => {
     const items = C.items.filter(i => i.active && (!q || (i.name + ' ' + i.stockNo + ' ' + i.description).toLowerCase().includes(q)));
     back.innerHTML = `<div class="pk" role="dialog" aria-label="Add from catalog"><div class="pk-h"><b>Add from catalog</b><input type="search" id="pkQ" placeholder="Search…" value="${esc(q)}"><button class="btn small ghost" id="pkX" type="button">Close</button></div>
       <div class="pk-list">${items.map(i => `<div class="pk-it"><div class="nm"><b>${esc(i.name)}</b><small>${i.stockNo ? 'Stock# ' + esc(i.stockNo) + ' · ' : ''}${i.unitPrice == null ? 'price not set' : '$' + Number(i.unitPrice).toFixed(2) + ' per ' + esc(i.unit)}</small></div><input type="number" min="1" step="1" value="1" data-q="${i.id}" aria-label="Quantity"><button class="btn small" data-add="${i.id}" type="button">Add</button></div>`).join('') || '<div class="empty" style="padding:24px">Nothing matches.</div>'}</div>
-      <div class="pk-f"><span>Add to line:</span><select id="pkLine" style="flex:1;min-width:0">${d.lines.map((l, n) => `<option value="${l.id}" ${l.id === target ? 'selected' : ''}>${n + 1}. ${esc((l.title || '').slice(0, 70))}</option>`).join('')}</select></div></div>`;
+      <div class="pk-f"><span>Add to line:</span><select id="pkLine" style="flex:1;min-width:0">${sections().map((l, n) => `<option value="${l.id}" ${l.id === target ? 'selected' : ''}>${n + 1}. ${esc((l.title || '').slice(0, 70))}</option>`).join('')}</select></div></div>`;
     back.querySelector('#pkX').onclick = close;
     back.onclick = e => { if(e.target === back) close(); };
     const fq = back.querySelector('#pkQ'); fq.oninput = () => { q = fq.value.toLowerCase(); target = back.querySelector('#pkLine').value; const pos = fq.selectionStart; draw(); const n = back.querySelector('#pkQ'); n.focus(); n.setSelectionRange(pos, pos); };
     back.querySelector('#pkLine').onchange = e => { target = e.target.value; };
     back.querySelectorAll('[data-add]').forEach(btn => btn.onclick = () => {
       const i = C.items.find(x => x.id === Number(btn.dataset.add)), qty = Math.max(1, Math.round(Number(back.querySelector(`[data-q="${i.id}"]`).value) || 1)), l = d.lines.find(x => x.id === back.querySelector('#pkLine').value);
-      (l.rows = l.rows || []).push({ id: uid_(), text: (i.stockNo ? 'Stock#: ' + i.stockNo + ' - ' : '') + (i.description || i.name) + ' - QTY ' + qty, head: false, catalogId: i.id });
-      if(i.unitPrice != null) l.amount = Math.round(((Number(l.amount) || 0) + qty * i.unitPrice) * 100) / 100;
-      EST.dirty = true; esDraw(el); esDirty(el); btn.textContent = 'Added'; setTimeout(close, 350);
+      const row = { id: uid_(), text: (i.stockNo ? 'Stock#: ' + i.stockNo + ' - ' : '') + (i.description || i.name) + ' - QTY ' + qty, head: false, catalogId: i.id, priced: true, qty, price: i.unitPrice == null ? '' : i.unitPrice, ext: 0 };
+      (l.rows = l.rows || []).push(row); row.ext = rowExt(row); l.amount = r2c((Number(l.amount) || 0) + row.ext);   // the section's price now includes this item
+      EST.lastLine = l.id; EST.dirty = true; esDraw(el); esDirty(el); btn.textContent = 'Added ✓'; setTimeout(() => { btn.textContent = 'Add'; }, 900);
     });
   };
   document.body.appendChild(back); draw();
@@ -2058,7 +2188,11 @@ async function estimatePane(el, b, ro){
   if(!el.isConnected) return;   // the person already moved on while the estimate was loading
   EST = { bid: b, doc: r.estimate || { number: '', date: iso(new Date()), preparedFor: { name: b.customer || '', lines: [] }, tax: 0, notes: [], lines: [] }, updatedAt: r.updatedAt || null, dirty: false, ro };
   if(!ro) genEnsure(EST.doc);
+  if(!ro){ await loadGcs(); const pf = EST.doc.preparedFor || (EST.doc.preparedFor = { name: '', lines: [] }), g = gcFind(pf.name || b.customer);
+    // a GC the CRM knows fills in the address and phone by itself, only while the box is still empty
+    if(g && !(pf.lines || []).some(x => String(x).trim())){ pf.lines = g.printLines.slice(); if(!String(pf.name || '').trim()) pf.name = g.name; if(r.estimate) EST.dirty = true; } }
   esDraw(el); esNotesHint(); esAutoNotes(el); aiResume(el);
+  catCheck(EST.doc, b).then(() => { if(EST.catChg && EST.catChg.length && el.isConnected) esDraw(el); });
 }
 // ---------- General: the universal first section of every estimate ----------
 // Five fixed items (A to E). Each has its own quantity and amount; the General line's total is their sum and its printed rows are made from them.
@@ -2222,7 +2356,7 @@ function esCloneCard(){
 function esSubmitCard(){
   const b = EST.bid; if(!b) return '';
   const fd = v => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
-  if(b.status === 'Draft') return EST.ro || !canWrite() ? '' : `<div class="es-card es-submit"><button class="es-bigbtn es-bluebtn" id="esMark" type="button" title="Moves this bid from Draft to Bidding">Mark As Submitted</button></div>`;
+  if(b.status === 'Draft') return EST.ro || !canWrite() ? '' : `<div class="es-card es-submit"><button class="es-bigbtn es-bluebtn" id="esMark" type="button" title="Moves this bid from Draft to Submitted">Mark As Submitted</button></div>`;
   return `<div class="es-card es-submit done"><div class="es-sub-state">${b.status === 'Bidding' ? 'Submitted' : esc(b.status)}${b.bidSubmitted ? ' · ' + esc(fd(b.bidSubmitted)) : ''}</div>${b.status === 'Bidding' && !EST.ro && canWrite() ? '<a id="esUnmark" class="es-sub-note" style="cursor:pointer;text-decoration:underline">Move back to Draft</a>' : ''}</div>`;
 }
 async function esSetStatus(el, status){
@@ -2238,10 +2372,52 @@ function genHtml(l, ro){
       <label class="es-gq">${esc(g.qtyLabel)}<input data-gx="${l.id}|${g.key}|qty" type="number" min="0" step="1" value="${esc(it.qty == null ? '' : it.qty)}" ${ro ? 'disabled' : ''}></label>
       <span class="es-price"><span>$</span><input data-gx="${l.id}|${g.key}|amount" type="number" step="0.01" min="0" value="${esc(it.amount == null ? '' : it.amount)}" placeholder="0.00" ${ro ? 'disabled' : ''}></span></div>`; }).join('') + '</div>';
 }
+// A row can carry a price that is part of its section's total. This is for the Estimator only: the printed estimate, the e-mail and the hand-off use the row's words, never these numbers.
+const rowExt = r => r2c((r.catalogId ? (Number(r.qty) || 0) : 1) * (Number(r.price) || 0));
+function rowPriceHtml(l, r, ro){
+  const cat = !!r.catalogId, tip = cat ? 'Quantity x catalog unit price' : 'Price of this entry';
+  return `<span class="es-rp" title="${tip}">${cat ? `<input class="es-rq" data-rq="${r.id}" type="number" min="0" step="1" value="${esc(r.qty == null ? 1 : r.qty)}" ${ro ? 'disabled' : ''} aria-label="Quantity"><span class="es-rt">×</span>` : ''}<span class="es-rt">$</span><input class="es-rpi" data-rp="${r.id}" type="number" min="0" step="0.01" value="${r.price === '' || r.price == null ? '' : esc(r.price)}" placeholder="0.00" ${ro ? 'disabled' : ''} aria-label="${cat ? 'Unit price' : 'Price'}">${cat ? `<span class="es-rt">=</span><b class="es-rx" data-rx="${r.id}">$${rowExt(r).toFixed(2)}</b>` : ''}<span class="es-eff" data-eff="${r.id}"></span></span>`;
+}
+// what makes up a section's price (shown to the Estimator only)
+function lineBuild(l){
+  const pr = (l.rows || []).filter(r => r.priced), mod = Number(l.mod) || 0; if((!pr.length && !mod) || isGen(l)) return '';
+  const it = r2c(pr.reduce((a, r) => a + (Number(r.ext) || 0), 0)), tot = r2c(l.amount), oth = r2c(tot - it - mod), pct = it > 0 ? mod / it * 100 : null;
+  return `<div class="es-brk" data-brk="${l.id}"><b>How this price adds up</b> <span>(for you only; not on the estimate)</span>
+    <div class="es-bk-row"><span data-bk="it">${pr.length} priced row${pr.length === 1 ? '' : 's'}: $${it.toFixed(2)}</span><span data-bk="oth">${Math.abs(oth) >= 0.005 ? ' · other / typed: $' + oth.toFixed(2) : ''}</span></div>
+    <div class="es-bk-row"><label title="Add or take away money for this whole section. The catalog numbers stay firm; the difference is spread across the priced rows above (shown beside each one).">Section modifier $ <input class="es-mod" data-mod="${l.id}" type="number" step="0.01" value="${mod ? esc(mod) : ''}" placeholder="0.00" ${EST.ro ? 'disabled' : ''} aria-label="Section price modifier in dollars, plus or minus"></label><span data-bk="pct">${pct != null && mod ? (pct >= 0 ? '+' : '') + pct.toFixed(1) + '% of the priced rows' : ''}</span></div>
+    <div class="es-bk-row"><b data-bk="tot">Section total $${tot.toFixed(2)}</b></div></div>`;
+}
+// each priced row's share of the section modifier, in whole cents (the last row takes the rounding), for display only
+function lineSpread(l){
+  const pr = (l.rows || []).filter(r => r.priced && Number(r.ext) > 0), mod = Number(l.mod) || 0, out = {}, it = pr.reduce((a, r) => a + Number(r.ext), 0);
+  if(!pr.length || !mod || it <= 0) return out;
+  let given = 0; pr.forEach((r, n) => { const share = n === pr.length - 1 ? r2c(mod - given) : r2c(mod * Number(r.ext) / it); given = r2c(given + share); out[r.id] = r2c(Number(r.ext) + share); });
+  return out;
+}
+function paintSpread(l, el){
+  const sp = lineSpread(l); (l.rows || []).forEach(r => { const n = el.querySelector(`[data-eff="${r.id}"]`); if(n) n.textContent = sp[r.id] != null ? '→ $' + sp[r.id].toFixed(2) + ' in the bid' : ''; });
+}
+// change the section modifier: the section price moves by the difference
+function lineSetMod(l, v, el){
+  const m = v === '' ? 0 : (Number(v) || 0), delta = m - (Number(l.mod) || 0); l.mod = m;
+  l.amount = Math.max(0, r2c((Number(l.amount) || 0) + delta));
+  const ai = el.querySelector(`[data-la="${l.id}"]`); if(ai) ai.value = Number(l.amount).toFixed(2);
+  const bk = el.querySelector(`[data-brk="${l.id}"]`); if(bk){ const t = document.createElement('div'); t.innerHTML = lineBuild(l); const nb = t.firstChild; if(nb){ ['it', 'oth', 'pct', 'tot'].forEach(k => { const a = bk.querySelector(`[data-bk="${k}"]`), b2 = nb.querySelector(`[data-bk="${k}"]`); if(a && b2) a.textContent = b2.textContent; }); } }
+  paintSpread(l, el); esDirty(el);
+}
+// change a priced row (or add / remove one) and carry the difference into its section's price
+function rowSetExt(l, r, el){
+  const ext = rowExt(r), delta = ext - (Number(r.ext) || 0); r.ext = ext;
+  l.amount = Math.max(0, r2c((Number(l.amount) || 0) + delta));
+  const ai = el.querySelector(`[data-la="${l.id}"]`); if(ai){ ai.value = Number(l.amount).toFixed(2); }
+  const rx = el.querySelector(`[data-rx="${r.id}"]`); if(rx) rx.textContent = '$' + ext.toFixed(2);
+  const bk = el.querySelector(`[data-brk="${l.id}"]`); if(bk){ const t = document.createElement('div'); t.innerHTML = lineBuild(l); if(t.firstChild) bk.replaceWith(t.firstChild); }
+  paintSpread(l, el); esDirty(el);
+}
 function esDraw(el){
   if(!EST.ro) genEnsure(EST.doc);
   const d = EST.doc, ro = EST.ro, t = esTotals(), pf = d.preparedFor || {}, needs = d.lines.filter(l => l.source === 'ai' && !l.reviewed).length, ai = d.lines.some(l => l.source === 'ai');
-  const rowHtml = (l, r) => `<div class="es-row ${r.head ? 'head' : ''}" data-row="${r.id}" data-line="${l.id}">${ro ? '' : '<span class="es-grip es-rgrip" draggable="true" title="Drag this row (to another line too)">⠿</span>'}<textarea rows="1" data-rf="${r.id}" ${ro ? 'disabled' : ''}>${esc(r.text)}</textarea>${ro ? '' : `<button class="es-x" data-rdel="${r.id}" data-line="${l.id}" type="button" title="Remove this row">×</button>`}</div>`;
+  const rowHtml = (l, r) => `<div class="es-row ${r.head ? 'head' : ''}" data-row="${r.id}" data-line="${l.id}">${ro ? '' : '<span class="es-grip es-rgrip" draggable="true" title="Drag this row (to another line too)">⠿</span>'}<textarea rows="1" data-rf="${r.id}" ${ro ? 'disabled' : ''}>${esc(r.text)}</textarea>${r.priced ? rowPriceHtml(l, r, ro) : ''}${ro ? '' : `<button class="es-x" data-rdel="${r.id}" data-line="${l.id}" type="button" title="Remove this row">×</button>`}</div>`;
   const lineHtml = l => `<div class="es-line ${(l.source === 'ai' && !l.reviewed) || l.repriceCheck ? 'needs' : ''}" data-lid="${l.id}">
     <div class="es-lh">${ro || isGen(l) ? '' : '<span class="es-grip es-lgrip" draggable="true" title="Drag to reorder this line">⠿</span>'}<textarea rows="1" class="es-title" data-lt="${l.id}" ${ro ? 'disabled' : ''}>${esc(l.title)}</textarea>
       ${isGen(l) ? `<span class="es-price es-gtot"><span>$</span><b data-gtot="${l.id}">${(Number(l.amount) || 0).toFixed(2)}</b></span>` : `<span class="es-price"><span>$</span><input data-la="${l.id}" type="number" step="0.01" min="0" value="${Number(l.amount) || 0}" ${ro ? 'disabled' : ''}></span>`}</div>
@@ -2249,18 +2425,19 @@ function esDraw(el){
     ${l.source === 'ai' && l.aiNote ? `<div class="es-ainote">${esc(l.aiNote)}</div>` : ''}
     ${l.source === 'ai' && l.assumptions && l.assumptions.length ? `<div class="es-assume"><b>Assumed:</b> ${l.assumptions.map(x => esc(x)).join(' · ')}</div>` : ''}
     ${isGen(l) ? genHtml(l, ro) + (Number(l.lump) > 0 ? `<div class="es-gi" style="padding:4px 12px"><span class="mut" style="flex:1">Amount not yet split between the items above</span><span class="es-price"><span>$</span><input data-glump="${l.id}" type="number" step="0.01" min="0" value="${Number(l.lump)}" ${ro ? 'disabled' : ''}></span></div>` : '') : `<div class="es-rows" data-rows="${l.id}">${(l.rows || []).map(r => rowHtml(l, r)).join('')}</div>`}
-    ${ro || isGen(l) ? '' : `<div class="es-add"><button type="button" data-radd="${l.id}">+ Row</button><button type="button" data-radd="${l.id}" data-head="1">+ Heading row</button></div>`}</div>`;
-  el.innerHTML = `<div class="es-wrap"><div class="es-main">
+    ${ro || isGen(l) ? '' : `${lineBuild(l)}<div class="es-add"><button type="button" data-rcat="${l.id}">+ From Catalog</button><button type="button" data-radd="${l.id}">+ Manual Entry</button></div>`}</div>`;
+  EST.el = el;
+  el.innerHTML = `${catBanner()}<div class="es-wrap"><div class="es-main">
     <div id="aiBox" class="es-aibox"></div>
     <div class="es-sheet">
       <div class="es-doc-h"><div class="es-brand"><img src="/logo.png" alt="" onerror="this.style.display='none'"><b>LUCAS<br>INDUSTRIAL</b></div><div class="es-word">ESTIMATE</div></div>
       <div class="es-two"><div><b>Lucas Industrial, LLC</b><br>1303 West College Street, Building D<br>Murfreesboro, TN 37129<br>Phone: (615) 209-0188<br>Email: Service@LucasIndustrial.us</div>
-        <div style="text-align:right"><b>Prepared For</b><br><input class="es-in" data-pf="name" value="${esc(pf.name || '')}" placeholder="Customer / GC" ${ro ? 'disabled' : ''}><textarea class="es-in" rows="3" data-pf="lines" placeholder="Address and phone" ${ro ? 'disabled' : ''}>${esc((pf.lines || []).join('\n'))}</textarea></div></div>
+        <div style="text-align:right"><b>Prepared For</b><br>${!ro && GCS && GCS.gcs.some(g => g.active) ? `<select class="es-in" data-pfgc title="Fill the name, address and phone from the CRM" style="margin-bottom:4px"><option value="">Choose from the CRM…</option>${GCS.gcs.filter(g => g.active).map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select><br>` : ''}<input class="es-in" data-pf="name" value="${esc(pf.name || '')}" placeholder="Customer / GC" ${ro ? 'disabled' : ''}><textarea class="es-in" rows="3" data-pf="lines" placeholder="Address and phone" ${ro ? 'disabled' : ''}>${esc((pf.lines || []).join('\n'))}</textarea></div></div>
       <div class="es-two" style="margin-top:6px"><span></span><div class="es-kv"><label>Estimate #</label><input data-ef="number" value="${esc(d.number || '')}" ${ro ? 'disabled' : ''}><label>Date</label><input data-ef="date" type="date" value="${esc(d.date || '')}" ${ro ? 'disabled' : ''}></div></div>
       <div class="es-desc">Description</div>
       ${d.clonedFrom ? `<div class="es-card" id="esCloneBanner" style="margin-bottom:12px;border-left:4px solid #B8860B"><b>Cloned from ${esc(d.clonedFrom.code || 'an earlier bid')}${d.clonedFrom.number ? ' (Estimate #' + esc(d.clonedFrom.number) + (d.clonedFrom.date ? ', ' + esc(d.clonedFrom.date) : '') + ')' : ''}.</b> The original is unchanged. Material costs move, so each line is marked <i>Check price</i>: update the amount if needed, then tick “Price checked”. <span id="esPriceLeft">${d.lines.filter(l => l.repriceCheck).length ? d.lines.filter(l => l.repriceCheck).length + ' left.' : 'All prices checked.'}</span>${ro || !d.lines.some(l => l.repriceCheck) ? '' : ' <a id="esPriceAll" style="cursor:pointer;text-decoration:underline">Mark all checked</a>'}</div>` : ''}
       <div id="esLines">${d.lines.filter(l => !(ro && blockEmpty(l))).map(lineHtml).join('') || '<div class="empty" style="padding:30px">No lines yet. Add a line, or let the Estimator AI draft them from this bid\'s documents.</div>'}</div>
-      ${ro ? '' : '<div class="es-addline"><button class="btn small" id="esAddLine" type="button">+ Add line</button> <button class="btn small ghost" id="esCat" type="button" title="Add a row from the product catalog">+ From catalog</button></div>'}
+      ${ro ? '' : '<div class="es-addline"><button class="btn small" id="esAddLine" type="button" title="Add a new section (its own price); add items to it with From Catalog or Manual Entry">+ Section</button></div>'}
       ${totalsHtml(d, ro, t)}
       <div class="es-notes"><b>Notes:</b><div id="esNotesAuto" class="es-auto">${noteSplit(d.notes).auto.map(l => '<div>' + esc(l) + '</div>').join('')}</div><textarea rows="2" id="esNotesX" placeholder="${ro ? '' : 'Anything else the customer should see…'}" ${ro ? 'disabled' : ''}>${esc(noteSplit(d.notes).extra.join('\n'))}</textarea>${ro ? '' : '<div style="margin-top:6px"><span id="esNotesHint" style="font-size:12px;color:var(--text-dim)"></span></div>'}</div>
       <div class="es-terms">Standard Terms &amp; Conditions are added automatically when the estimate is sent.</div>
@@ -2411,6 +2588,9 @@ function esWire(el){
   el.querySelectorAll('textarea').forEach(grow);
   const on = (sel, ev, fn) => el.querySelectorAll(sel).forEach(x => x.addEventListener(ev, e => fn(x, e)));
   on('#esAiGo', 'click', () => { const n = d.lines.filter(l => l.source === 'ai' && !l.reviewed).length; if(n && !confirm('Draw up a fresh draft? The ' + n + ' AI line' + (n === 1 ? '' : 's') + ' you have not marked Reviewed will be replaced. Your own lines and Reviewed lines stay.')) return; aiStart(el); });
+  on('#catUpd', 'click', () => catApply());
+  on('#catKeep', 'click', () => { (EST.catChg || []).forEach(c => { c.r.price = c.to; c.r.ext = rowExt(c.r); }); EST.catChg = []; EST.dirty = true; esDraw(el); esDirty(el); });
+  on('[data-pfgc]', 'change', x => { const g = GCS && GCS.gcs.find(y => String(y.id) === x.value); if(!g) return; const pf = d.preparedFor = d.preparedFor || {}; pf.name = g.name; pf.lines = g.printLines.slice(); pf.edited = true; esDirty(el); const ni = el.querySelector('[data-pf="name"]'), li = el.querySelector('[data-pf="lines"]'); if(ni) ni.value = pf.name; if(li){ li.value = pf.lines.join('\n'); grow(li); } x.value = ''; });
   on('[data-pf="name"]', 'input', x => { (d.preparedFor = d.preparedFor || {}).name = x.value; d.preparedFor.edited = true; esDirty(el); });
   on('[data-pf="lines"]', 'input', x => { (d.preparedFor = d.preparedFor || {}).lines = x.value.split('\n'); grow(x); esDirty(el); });
   on('[data-ef]', 'input', x => { d[x.dataset.ef] = x.value; esDirty(el); });
@@ -2428,16 +2608,22 @@ function esWire(el){
   on('[data-lsc]', 'change', x => { const before = esScopeList(d).length; L(x.dataset.lsc).scope = x.value; esSyncTax(d, before); EST.dirty = true; esDraw(el); esDirty(el); });
   on('#esNotesX', 'input', x => { d.notes = noteSplit(d.notes).auto.concat(x.value.split('\n')); grow(x); esDirty(el); });
   on('[data-ldel]', 'click', x => { d.lines = d.lines.filter(l => l.id !== x.dataset.ldel); EST.dirty = true; esDraw(el); esDirty(el); });
-  on('[data-rdel]', 'click', x => { const l = L(x.dataset.line); l.rows = l.rows.filter(r => r.id !== x.dataset.rdel); esDraw(el); esDirty(el); });
-  on('[data-radd]', 'click', x => { const l = L(x.dataset.radd); (l.rows = l.rows || []).push({ id: uid_(), text: '', head: !!x.dataset.head }); esDraw(el); esDirty(el); const ta = el.querySelectorAll(`[data-rows="${l.id}"] textarea`); if(ta.length) ta[ta.length - 1].focus(); });
-  on('#esCat', 'click', () => openCatalogPicker(d, el));
+  on('[data-rdel]', 'click', x => { const l = L(x.dataset.line), gone = l.rows.find(r => r.id === x.dataset.rdel); if(gone && gone.priced && Number(gone.ext)) l.amount = Math.max(0, r2c((Number(l.amount) || 0) - Number(gone.ext))); l.rows = l.rows.filter(r => r.id !== x.dataset.rdel); esDraw(el); esDirty(el); });
+  on('[data-mod]', 'input', x => lineSetMod(L(x.dataset.mod), x.value, el));
+  d.lines.forEach(l => { if(Number(l.mod)) paintSpread(l, el); });
+  on('[data-rcat]', 'click', x => openCatalogPicker(d, el, x.dataset.rcat));
+  on('[data-rq],[data-rp]', 'input', x => { const rid = x.dataset.rq || x.dataset.rp, l = d.lines.find(l => (l.rows || []).some(r => r.id === rid)), r = l && l.rows.find(r => r.id === rid); if(!r) return;
+    if(x.dataset.rq){ r.qty = Math.max(0, Math.round(Number(x.value) || 0)); if(r.catalogId) r.text = String(r.text || '').replace(/QTY\s+\d+/, 'QTY ' + r.qty); const ta = el.querySelector(`[data-rf="${r.id}"]`); if(ta) ta.value = r.text; } else r.price = x.value === '' ? '' : Math.max(0, Number(x.value) || 0);
+    rowSetExt(l, r, el); });
+  on('[data-radd]', 'click', x => { const l = L(x.dataset.radd); (l.rows = l.rows || []).push({ id: uid_(), text: '', head: false, priced: true, qty: 1, price: '', ext: 0 }); esDraw(el); esDirty(el); const ta = el.querySelectorAll(`[data-rows="${l.id}"] textarea`); if(ta.length) ta[ta.length - 1].focus(); });
+  el.addEventListener('focusin', e => { const ln = e.target.closest && e.target.closest('.es-line'); if(ln && ln.dataset.lid) EST.lastLine = ln.dataset.lid; });
   on('#esMark', 'click', () => esSetStatus(el, 'Bidding'));
   on('#esUnmark', 'click', () => esSetStatus(el, 'Draft'));
   on('#esClone', 'click', () => cloneBid(EST.bid.id));
   on('#esSend', 'click', () => { if(!window.EstimatePrint.open(esPieces(d, 'single', [])[0])) esSendDialog(el, 'single'); });   // straight to the printable estimate; the longer dialog stays on Split Export
   on('#esSendSplit', 'click', () => esSendDialog(el, 'split'));
   on('[data-sent]', 'click', x => { const [i, j] = x.dataset.sent.split('.').map(Number); if(!window.EstimatePrint.open(d.submissions[i].pieces[j])) alert('Your browser blocked the new window. Allow pop-ups for this site and try again.'); });
-  on('#esAddLine', 'click', () => { d.lines.push({ id: uid_(), title: 'NEW LINE', amount: 0, source: 'manual', rows: [{ id: uid_(), text: 'Materials & Installation', head: true }] }); esDraw(el); esDirty(el); });
+  on('#esAddLine', 'click', () => { const nl = { id: uid_(), title: 'NEW SECTION', amount: 0, source: 'manual', rows: [{ id: uid_(), text: 'Materials & Installation', head: true }] }; d.lines.push(nl); EST.lastLine = nl.id; esDraw(el); esDirty(el); const t = el.querySelector(`[data-lt="${nl.id}"]`); if(t){ t.focus(); t.select(); t.scrollIntoView({ block: 'center' }); } });
   on('#esDiscard', 'click', () => estimatePane(el, EST.bid, EST.ro));
   on('#esSave', 'click', () => esSaveNow(el));
   if(EST.ro) return;
@@ -2450,7 +2636,7 @@ function esWire(el){
     c.ondragleave = e => { if(!c.contains(e.relatedTarget)) c.classList.remove('over', 'over-row'); };
     c.ondrop = e => { e.preventDefault(); e.stopPropagation();
       if(dl){ const from = d.lines.findIndex(l => l.id === dl), to = d.lines.findIndex(l => l.id === c.dataset.lid); if(from > -1 && to > -1 && from !== to){ const [m] = d.lines.splice(from, 1); const r = c.getBoundingClientRect(), after = (e.clientY - r.top) > r.height / 2; d.lines.splice(d.lines.findIndex(l => l.id === c.dataset.lid) + (after ? 1 : 0), 0, m); esDraw(el); esDirty(el); } }
-      else if(dr){ const src = L(dr.line), dst = L(c.dataset.lid), i = src.rows.findIndex(r => r.id === dr.id); if(i > -1){ const [row] = src.rows.splice(i, 1); const tgt = e.target.closest('.es-row'); let at = dst.rows.length; if(tgt && tgt.dataset.line === dst.id){ const k = dst.rows.findIndex(r => r.id === tgt.dataset.row), rr = tgt.getBoundingClientRect(); at = k + ((e.clientY - rr.top) > rr.height / 2 ? 1 : 0); } dst.rows.splice(at, 0, row); esDraw(el); esDirty(el); } }
+      else if(dr){ const src = L(dr.line), dst = L(c.dataset.lid), i = src.rows.findIndex(r => r.id === dr.id); if(i > -1){ const [row] = src.rows.splice(i, 1); const tgt = e.target.closest('.es-row'); let at = dst.rows.length; if(tgt && tgt.dataset.line === dst.id){ const k = dst.rows.findIndex(r => r.id === tgt.dataset.row), rr = tgt.getBoundingClientRect(); at = k + ((e.clientY - rr.top) > rr.height / 2 ? 1 : 0); } dst.rows.splice(at, 0, row); if(src !== dst && row.priced && Number(row.ext)){ src.amount = Math.max(0, r2c((Number(src.amount) || 0) - row.ext)); dst.amount = r2c((Number(dst.amount) || 0) + row.ext); } esDraw(el); esDirty(el); } }
       dl = null; dr = null; };
   });
 }
