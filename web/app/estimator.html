@@ -868,7 +868,8 @@
   .bp-card{background:var(--panel,#fff);border:1px solid var(--line,#dde);border-radius:12px;min-width:0}
   .bp-card.bp-media{border:2px solid var(--brand-blue,#013CAE)}
   .bp-card.bp-history{grid-column:1 / -1}
-  .bp-sec{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint,#888);font-weight:700;margin:16px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line,#eee)}.bp-sec:first-child{margin-top:0}
+  .bp-pname{font-size:14px;font-weight:700;color:var(--brand-blue,#013CAE);margin-left:6px}.gc-pick{cursor:pointer;padding-right:28px}.gc-chev{position:absolute;right:12px;bottom:10px;color:var(--text-dim);pointer-events:none}.gc-qs{width:calc(100% - 16px);margin:8px;box-sizing:border-box}.gc-list2{max-height:240px;overflow:auto}.gc-opt.on{background:#eef2fb}.gc-use{border-top:1px solid var(--line)}
+  .bp-sec{font-size:15px;letter-spacing:.01em;color:var(--text,#222);font-weight:800;margin:20px 0 10px}.bp-sec:first-child{margin-top:0}
   .bp-head{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line,#eee)}.bp-head h3{margin:0;font-size:15px}
   .bp-media .bp-head h3{font-size:17px}.bp-body{padding:14px}.bp-media .bp-body{padding:4px 10px 10px}.bp-media .mp{border:0;margin:0}
   .bp-grip{cursor:grab;color:var(--text-faint,#999);font-size:18px;line-height:1;user-select:none;padding:0 2px}.bp-grip:active{cursor:grabbing}
@@ -991,7 +992,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
   .es-catchg{background:#FFF6DB;border:1px solid #E8C860;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .es-rp{display:flex;align-items:center;gap:4px;flex:none;margin-top:2px}.es-rt{color:var(--text-dim);font-size:12.5px}.es-rq{width:54px}.es-rpi{width:92px}.es-rq,.es-rpi{border:1px solid var(--line);border-radius:8px;padding:3px 6px;font:inherit;font-size:12.5px;background:#fff}.es-rx{min-width:78px;text-align:right;font-size:13px}
   .gc-drop{position:absolute;left:0;right:0;top:100%;z-index:30;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:260px;overflow:auto;margin-top:2px}.gc-opt{padding:8px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:13.5px}.gc-opt:hover{background:#eef2fb}.gc-opt small{color:var(--text-dim);font-size:12px}.gc-none{padding:10px 12px;color:var(--text-dim);font-size:12.5px}
-  .es-modline{display:flex;gap:8px;align-items:center;margin:6px 0 2px;padding:6px 10px;background:#f6f8fc;border:1px dashed #c9d3ea;border-radius:8px;font-size:12.5px}.es-ml-t{flex:1;color:#334}.es-fc{font-size:11px;color:var(--text-dim);margin-right:6px;white-space:nowrap}
+  .es-rpv{display:inline-block;min-width:44px;padding:0 4px;font-size:13px;color:var(--text)}.es-modline{display:flex;gap:8px;align-items:center;margin:6px 0 14px;padding:6px 10px;background:#f6f8fc;border:1px dashed #c9d3ea;border-radius:8px;font-size:12.5px}.es-ml-t{flex:1;color:#334}.es-fc{font-size:11px;color:var(--text-dim);margin-right:6px;white-space:nowrap}
   .es-bk-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:3px}.es-mod{width:110px;border:1px solid var(--line);border-radius:8px;padding:3px 6px;font:inherit;font-size:12.5px;background:#fff;margin-left:4px}.es-eff{font-size:11.5px;color:var(--text-dim);white-space:nowrap;margin-left:4px}
   .es-brk{margin:4px 12px 2px;padding:6px 10px;background:#F4F7FD;border:1px dashed #BFD0EE;border-radius:8px;font-size:12px;color:var(--text-dim)}.es-brk b{color:var(--text)}
   .gc-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px;align-items:start}.gc-g4 .gc-s2{grid-column:span 2}@media(max-width:900px){.gc-g4{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.gc-g4{grid-template-columns:1fr}.gc-g4 .gc-s2{grid-column:auto}}
@@ -1411,20 +1412,17 @@ function bidPage(el){
   const sec = t => `<div class="bp-sec">${t}</div>`;
   const cards = {
     details: card('details', 'Project Details', `${sec('Project')}<div class="row2">${f('Location name', 'f_loc', d.locationName, 'placeholder="e.g. Walmart, Costco, John\'s Hardware" autocomplete="off"')}${f('Store # (if it has one)', 'f_store', d.storeNumber)}</div>
-      <div class="field"><label>Project name <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-faint)">(made from the two boxes above)</span></label><div class="static" id="f_namePrev">${esc(d.name || '—')}</div></div>
-      <div class="hint" style="font-size:11.5px;color:var(--text-faint);margin:-4px 0 10px">Estimate #: <span style="font-family:ui-monospace,Menlo,monospace">${b && b.code ? esc(b.code) : 'assigned when you save'}</span> (this number follows the job all the way through)</div>
-      <div class="row2"><div class="field gc-combo" style="position:relative"><label>Customer / GC</label><input id="f_customer" value="${esc(d.customer)}" ${ro ? 'disabled' : ''} autocomplete="off" placeholder="Pick from the CRM or type a name"><div id="gcDrop" class="gc-drop" style="display:none"></div></div>${b ? f('Bid amount ($)', 'f_amount', d.amount, 'type="number" min="0" step="100"') : '<span></span>'}</div>
-      ${b ? `<div class="row2"><div class="field"><label>Status</label><select id="f_status" ${ro ? 'disabled' : ''}>${STATUSES.map(s => `<option value="${s}" ${s === d.status ? 'selected' : ''}>${stLabel(s)}</option>`).join('')}</select></div><div class="field"><label>Estimator</label><div class="static">${esc(b.ownerName) + (b.ownerUsername ? ' (' + esc(b.ownerUsername) + ')' : '')}</div></div></div>` : ''}
+      <div class="row2"><div class="field gc-combo" style="position:relative"><label>Customer / GC</label><input id="f_customer" class="gc-pick" value="${esc(d.customer)}" ${ro ? 'disabled' : ''} readonly autocomplete="off" placeholder="Choose from the CRM…"><span class="gc-chev">▾</span><div id="gcDrop" class="gc-drop" style="display:none"></div></div><span></span></div>
       ${sec('Location')}<div class="field"><label>Site address</label><input id="f_address" value="${esc(d.address)}" ${ro ? 'disabled' : ''} placeholder="Start typing a street address…" autocomplete="off"><div class="hint" id="f_geo" style="font-size:11.5px;color:var(--text-faint)">${d.lat != null ? 'Pinned on the map.' : 'Pick a suggestion to pin it on the map.'}</div></div>
       <div class="row2">${f('City', 'f_city', d.city)}${f('State', 'f_state', d.state)}</div>
       ${sec('Schedule')}<div class="row2">${f('Bid due', 'f_due', d.bidDue, 'type="date"')}<span></span></div><div class="row2">${f('Planned start', 'f_start', d.startDate, 'type="date"')}${f('Planned end', 'f_end', d.endDate, 'type="date"')}</div>
-      ${sec('Notes')}<div class="field"><textarea id="f_notes" style="min-height:110px" ${ro ? 'disabled' : ''}>${esc(d.notes)}</textarea></div>`),
+      ${sec('Notes')}<div class="field"><textarea id="f_notes" style="min-height:110px" ${ro ? 'disabled' : ''}>${esc(d.notes)}</textarea></div>`, `<span class="bp-pname" id="f_namePrev">${esc(d.name || '')}</span>`),
     media: card('media', 'Media &amp; Documents', b ? '<div id="bidMedia"></div>' : `<div class="nb-drop" id="stDrop" tabindex="0" role="button" aria-label="Drop files here, or press Enter to choose files" style="margin:12px 0"><div style="font-size:15px;color:var(--text);margin-bottom:6px">Drop files here</div>Drag drawings, specs and emails (or whole folders) onto this box. They are filed on the bid when you save it, ready for the Estimator AI.<div class="nb-sub">or <a href="#" id="stPick">choose files</a> · <a href="#" id="stPickDir">choose a folder</a></div></div><div id="stList"></div><input type="file" id="stF" multiple hidden><input type="file" id="stD" webkitdirectory hidden>`),
     history: card('history', 'Change History', b ? '<details id="histBox" class="hist-acc"><summary id="histSum">Show change history</summary><div id="hist" style="font-size:12.5px">Loading…</div></details>' : '<div class="hint" style="font-size:13px;color:var(--text-dim)">History starts when the bid is saved.</div>')
   };
   const order = getOrder();
   el.innerHTML = `<div class="bp-top"><button class="btn small ghost" id="bpBack" type="button">← All bids</button>
-    <div class="bp-title"><h2 id="bpTitle">${esc(d.name || 'New bid')}</h2>${b ? tag(b.status) + `<span class="bp-amt">${money(b.amount)}</span>` + (b.code ? '<span class="bp-code" id="bpCode">' + esc(b.code) + '</span>' : '') : ''}${b && b.archived ? '<span class="bp-sub">Archived</span>' : ''}</div>
+    <div class="bp-title"><h2 id="bpTitle">${esc(d.name || 'New bid')}</h2>${b ? tag(b.status) + `<span class="bp-amt">${money(b.amount)}</span>` + (b.code ? '<span class="bp-code" id="bpCode">' + esc(b.code) + '</span>' : '') + (b.ownerName ? '<span class="bp-sub" id="bpOwner">Estimator: ' + esc(b.ownerName) + '</span>' : '') : ''}${b && b.archived ? '<span class="bp-sub">Archived</span>' : ''}</div>
     <span class="sp" style="flex:1"></span><button class="btn small ghost" id="bpReset" type="button" title="Put the sections back in the default order">Reset layout</button></div>
     ${b ? `<div class="bp-tabs"><button type="button" data-tab="estimate" class="${BID_TAB === 'estimate' ? 'on' : ''}">Estimate</button><button type="button" data-tab="overview" class="${BID_TAB === 'overview' ? 'on' : ''}">Overview &amp; Files</button><button type="button" data-tab="sow" class="${BID_TAB === 'sow' ? 'on' : ''}">Scope of Work<span class="sw-dot" id="swDot"></span></button></div>` : ''}
     <div class="bp-bar" id="bpBar" style="display:none"><span>You have unsaved changes</span><span id="fe" style="color:#FFB4A9"></span><span style="flex:1"></span><button class="btn small" id="bpDiscard" type="button">Discard</button><button class="btn small primary" id="bpSave" type="button">Save changes</button></div>
@@ -1461,23 +1459,29 @@ function bidPage(el){
   });
   { const fs_ = $('#f_state'); if(fs_) fs_.addEventListener('blur', () => { const v = normStateC(fs_.value); if(v !== fs_.value){ fs_.value = v; dirty(); } }); }   // "Nebraska" becomes NE as soon as the box is left
   // the project name is made from Location name + Store #; show it as they type
-  { const upd = () => { const n = composeNameC($('#f_loc').value, $('#f_store').value), pv = $('#f_namePrev'); if(pv) pv.textContent = n || (d.name || '—'); const t = $('#bpTitle'); if(t) t.textContent = n || d.name || 'New bid'; };
+  { const upd = () => { const n = composeNameC($('#f_loc').value, $('#f_store').value), pv = $('#f_namePrev'); if(pv) pv.textContent = n || (d.name || ''); const t = $('#bpTitle'); if(t) t.textContent = n || d.name || 'New bid'; };
     ['f_loc', 'f_store'].forEach(i => { const n = $('#' + i); if(n) n.addEventListener('input', upd); }); }
-  // Customer / GC: a drop-down from the CRM that opens when the box is clicked and narrows as you type (the browser's own datalist hid itself)
+  // Customer / GC: click the box to open a drop-down with its own search field, so it stays usable with a long CRM list.
+  // A name that is not in the CRM can still be used ("Use ... as typed").
   { const inp = $('#f_customer'), dd = $('#gcDrop'); if(inp && dd && !ro){
-      const show = typed => { const q = typed === true ? inp.value.trim().toLowerCase() : '', list = (GCS ? GCS.gcs : []).filter(g => g.active && (!q || (g.name + ' ' + (g.aka || '')).toLowerCase().includes(q))).slice(0, 12);
-        dd.innerHTML = list.length ? list.map(g => `<div class="gc-opt" data-gname="${esc(g.name)}"><b>${esc(g.name)}</b><small>${esc([g.city, g.state].filter(Boolean).join(', ') || g.phone || '')}</small></div>`).join('') : `<div class="gc-none">${GCS ? (q ? 'Not in the CRM yet. Keep typing the name and add it from the CRM page.' : 'No contacts in the CRM yet.') : 'Loading…'}</div>`;
-        dd.style.display = 'block'; };
-      inp.addEventListener('focus', () => { if(!GCS) loadGcs().then(() => show()); show(); }); inp.addEventListener('click', () => show()); inp.addEventListener('input', () => show(true));
-      dd.addEventListener('mousedown', e => { const o = e.target.closest('[data-gname]'); if(!o) return; e.preventDefault(); inp.value = o.dataset.gname; dd.style.display = 'none'; inp.dispatchEvent(new Event('input', { bubbles: true })); dd.style.display = 'none'; });
-      inp.addEventListener('blur', () => setTimeout(() => { dd.style.display = 'none'; }, 120));
-      inp.addEventListener('keydown', e => { if(e.key === 'Escape') dd.style.display = 'none'; }); } }
+      let sel = -1;
+      const pick = v => { inp.value = v; dd.style.display = 'none'; inp.dispatchEvent(new Event('input', { bubbles: true })); };
+      const items = () => { const q = ($('#gcQs') ? $('#gcQs').value : '').trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean); return (GCS ? GCS.gcs : []).filter(g => g.active && words.every(w => (g.name + ' ' + (g.aka || '') + ' ' + (g.city || '') + ' ' + (g.state || '') + ' ' + (g.contact || '')).toLowerCase().includes(w))); };
+      const paint = () => { const qv = ($('#gcQs') ? $('#gcQs').value : '').trim(), list = items(), exact = list.some(g => g.name.toLowerCase() === qv.toLowerCase()); sel = Math.min(sel, list.length - 1);
+        $('#gcList2').innerHTML = (list.length ? list.slice(0, 50).map((g, i) => `<div class="gc-opt ${i === sel ? 'on' : ''}" data-gname="${esc(g.name)}"><b>${esc(g.name)}</b><small>${esc([g.city, g.state].filter(Boolean).join(', ') || g.phone || '')}</small></div>`).join('') : `<div class="gc-none">${GCS ? (qv ? 'No match in the CRM.' : 'No contacts in the CRM yet.') : 'Loading…'}</div>`)
+          + (qv && !exact ? `<div class="gc-opt gc-use" data-gname="${esc(qv)}"><b>Use “${esc(qv)}” as typed</b><small>not in the CRM yet</small></div>` : '') + (inp.value ? '<div class="gc-opt gc-use" data-gname=""><b>Clear</b></div>' : ''); };
+      const open = () => { dd.innerHTML = '<input type="search" id="gcQs" class="gc-qs" placeholder="Search the CRM…" autocomplete="off"><div id="gcList2" class="gc-list2"></div>'; dd.style.display = 'block'; sel = -1; if(!GCS) loadGcs().then(paint); paint();
+        const q = $('#gcQs'); q.focus(); q.addEventListener('input', () => { sel = -1; paint(); });
+        q.addEventListener('keydown', e => { const n = items().length; if(e.key === 'ArrowDown'){ e.preventDefault(); sel = Math.min(n - 1, sel + 1); paint(); } else if(e.key === 'ArrowUp'){ e.preventDefault(); sel = Math.max(0, sel - 1); paint(); } else if(e.key === 'Enter'){ e.preventDefault(); const l = items(); if(sel >= 0 && l[sel]) pick(l[sel].name); else if(l.length === 1) pick(l[0].name); else if(q.value.trim() && !l.length) pick(q.value.trim()); } else if(e.key === 'Escape'){ dd.style.display = 'none'; inp.focus(); } }); };
+      inp.addEventListener('click', () => { if(dd.style.display === 'block') dd.style.display = 'none'; else open(); });
+      inp.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown'){ e.preventDefault(); open(); } });
+      dd.addEventListener('mousedown', e => { const o = e.target.closest('[data-gname]'); if(!o) return; e.preventDefault(); pick(o.dataset.gname); });
+      document.addEventListener('mousedown', e => { if(dd.style.display === 'block' && !e.target.closest('.gc-combo')) dd.style.display = 'none'; }); } }
   $('#bpDiscard').onclick = () => { if(!b) return closeBid(); bidPage(el); };
   $('#bpSave').onclick = async () => {
     const loc = $('#f_loc').value.trim(); if(!b && !loc){ $('#fe').textContent = 'Type the location name (Walmart, Costco, John\'s Hardware…).'; $('#bpBar').style.display = 'flex'; return; }
     const body = { name: loc ? composeNameC(loc, $('#f_store').value) : (d.name || ''), locationName: loc, storeNumber: $('#f_store').value, address: $('#f_address').value, city: $('#f_city').value, state: normStateC($('#f_state').value), customer: $('#f_customer').value,
       bidDue: $('#f_due').value, startDate: $('#f_start').value, endDate: $('#f_end').value, notes: $('#f_notes').value };
-    if(b){ body.amount = $('#f_amount').value || 0; body.status = $('#f_status').value; }
     if(geo.lat != null){ body.lat = geo.lat; body.lon = geo.lon; }
     try{ if(b){ await api('PATCH', '/bids/' + b.id, body); } else { const r = await api('POST', '/bids', body); PENDING_FILES = STAGED.length ? STAGED : null; STAGED = []; OPEN_BID = { id: r.bid.id, pool: null }; } await refresh(); }
     catch(e){ $('#fe').textContent = e.error === 'name_required' ? 'Give the bid a name.' : e.error === 'bad_date' ? 'One of the dates is not valid.' : 'Could not save (' + e.message + ').'; }
@@ -2220,6 +2224,18 @@ async function aiAfterUpload(){
   BID_TAB = 'estimate'; render();
 }
 const esMoney = n => '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// "Prepared For" on the estimate is not typed: it follows the bid's Customer / GC (Overview & Files). A contact in the CRM gives the address and phone;
+// otherwise the lines the Estimator AI found stay. Returns true when it changed.
+function gcForBid(b){
+  const nm = String(b.customer || '').trim(); if(!nm || !GCS) return null;
+  return gcFind(nm) || (GCS.gcs.find(g => g.active && (g.bids || []).some(x => x.id === b.id && String(x.customer || '').trim() === nm)) || null);
+}
+function pfSync(d, b, altName, altLines){
+  const pf = d.preparedFor || (d.preparedFor = { name: '', lines: [] }), g = gcForBid(b), name = String(b.customer || altName || '').trim() || pf.name || '';
+  const same = String(pf.name || '').trim() === name, lines = g ? g.printLines.slice() : (same && (pf.lines || []).some(x => String(x).trim()) ? pf.lines : (Array.isArray(altLines) ? altLines.slice(0, 6) : []));   // a different, unknown customer must not keep the old customer's address
+  const was = JSON.stringify([pf.name || '', pf.lines || []]); pf.name = name; pf.lines = lines; delete pf.auto; delete pf.edited;
+  return was !== JSON.stringify([pf.name || '', pf.lines || []]);
+}
 let EST = null;
 async function estimatePane(el, b, ro){
   el.innerHTML = '<div class="empty">Loading estimate…</div>';
@@ -2227,9 +2243,7 @@ async function estimatePane(el, b, ro){
   if(!el.isConnected) return;   // the person already moved on while the estimate was loading
   EST = { bid: b, doc: r.estimate || { number: '', date: iso(new Date()), preparedFor: { name: b.customer || '', lines: [] }, tax: 0, notes: [], lines: [] }, updatedAt: r.updatedAt || null, dirty: false, ro };
   if(!ro) genEnsure(EST.doc);
-  if(!ro){ await loadGcs(); const pf = EST.doc.preparedFor || (EST.doc.preparedFor = { name: '', lines: [] }), g = gcFind(pf.name || b.customer);
-    // a GC the CRM knows fills in the address and phone by itself, only while the box is still empty
-    if(g && !(pf.lines || []).some(x => String(x).trim())){ pf.lines = g.printLines.slice(); if(!String(pf.name || '').trim()) pf.name = g.name; if(r.estimate) EST.dirty = true; } }
+  if(!ro){ await loadGcs(); if(pfSync(EST.doc, b) && r.estimate) EST.dirty = true; }
   esDraw(el); esNotesHint(); esAutoNotes(el); aiResume(el);
   catCheck(EST.doc, b).then(() => { if(EST.catChg && EST.catChg.length && el.isConnected) esDraw(el); });
 }
@@ -2415,12 +2429,12 @@ function genHtml(l, ro){
 const rowExt = r => r2c((r.catalogId ? (Number(r.qty) || 0) : 1) * (Number(r.price) || 0));
 function rowPriceHtml(l, r, ro){
   const cat = !!r.catalogId, tip = cat ? 'Quantity x catalog unit price' : 'Price of this entry';
-  return `<span class="es-rp" title="${tip}">${cat ? '<span class="es-fc">From catalog</span>' : ''}${cat ? `<input class="es-rq" data-rq="${r.id}" type="number" min="0" step="1" value="${esc(r.qty == null ? 1 : r.qty)}" ${ro ? 'disabled' : ''} aria-label="Quantity"><span class="es-rt">×</span>` : ''}<span class="es-rt">$</span><input class="es-rpi" data-rp="${r.id}" type="number" min="0" step="0.01" value="${r.price === '' || r.price == null ? '' : esc(r.price)}" placeholder="0.00" ${ro ? 'disabled' : ''} aria-label="${cat ? 'Unit price' : 'Price'}">${cat ? `<span class="es-rt">=</span><b class="es-rx" data-rx="${r.id}">$${rowExt(r).toFixed(2)}</b>` : ''}<span class="es-eff" data-eff="${r.id}"></span></span>`;
+  return `<span class="es-rp" title="${tip}">${cat ? '<span class="es-fc">From catalog</span>' : ''}${cat ? `<input class="es-rq" data-rq="${r.id}" type="number" min="0" step="1" value="${esc(r.qty == null ? 1 : r.qty)}" ${ro ? 'disabled' : ''} aria-label="Quantity"><span class="es-rt">×</span>` : ''}${cat ? `<span class="es-rt">$</span><span class="es-rpv" title="Set in the Catalog">${r.price === '' || r.price == null ? 'no catalog price' : Number(r.price).toFixed(2).replace(/\.00$/, '')}</span>` : `<span class="es-rt">$</span><input class="es-rpi" data-rp="${r.id}" type="number" min="0" step="0.01" value="${r.price === '' || r.price == null ? '' : esc(r.price)}" placeholder="0.00" ${ro ? 'disabled' : ''} aria-label="Price">`}${cat ? `<span class="es-rt">=</span><b class="es-rx" data-rx="${r.id}">$${rowExt(r).toFixed(2)}</b>` : ''}<span class="es-eff" data-eff="${r.id}"></span></span>`;
 }
 // the section price adjustment: one line under the rows, only when the Estimator adds one (+ Section Price) or one exists
 function lineBuild(l){
   const mod = Number(l.mod) || 0; if(isGen(l) || (!mod && !(EST.modOpen && EST.modOpen.has(l.id)))) return '';
-  return `<div class="es-modline" data-brk="${l.id}"><span class="es-ml-t" title="Add or take away money for this whole section. The catalog numbers stay firm; the difference is spread across the priced rows (shown beside each one). Not printed.">Section price adjustment (up or down)</span><span class="es-rt">$</span><input class="es-mod" data-mod="${l.id}" type="number" step="0.01" value="${mod ? esc(mod) : ''}" placeholder="0.00" ${EST.ro ? 'disabled' : ''} aria-label="Section price adjustment in dollars, plus or minus">${EST.ro ? '' : `<button class="es-x" data-modx="${l.id}" type="button" title="Remove this adjustment">✕</button>`}</div>`;
+  return `<div class="es-modline" data-brk="${l.id}"><span class="es-ml-t" title="Add or take away money for this whole section. The catalog numbers stay firm; the difference is spread across the priced rows (shown beside each one). Not printed.">Section price adjustment</span><span class="es-rt">$</span><input class="es-mod" data-mod="${l.id}" type="number" step="0.01" value="${mod ? esc(mod) : ''}" placeholder="0.00" ${EST.ro ? 'disabled' : ''} aria-label="Section price adjustment in dollars, plus or minus">${EST.ro ? '' : `<button class="es-x" data-modx="${l.id}" type="button" title="Remove this adjustment">✕</button>`}</div>`;
 }
 // each priced row's share of the section modifier, in whole cents (the last row takes the rounding), for display only
 function lineSpread(l){
@@ -2465,7 +2479,7 @@ function esDraw(el){
     <div class="es-sheet">
       <div class="es-doc-h"><div class="es-brand"><img src="/logo.png" alt="" onerror="this.style.display='none'"><b>LUCAS<br>INDUSTRIAL</b></div><div class="es-word">ESTIMATE</div></div>
       <div class="es-two"><div><b>Lucas Industrial, LLC</b><br>1303 West College Street, Building D<br>Murfreesboro, TN 37129<br>Phone: (615) 209-0188<br>Email: Service@LucasIndustrial.us</div>
-        <div style="text-align:right"><b>Prepared For</b><br>${!ro && GCS && GCS.gcs.some(g => g.active) ? `<select class="es-in" data-pfgc title="Fill the name, address and phone from the CRM" style="margin-bottom:4px"><option value="">Choose from the CRM…</option>${GCS.gcs.filter(g => g.active).map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select><br>` : ''}<input class="es-in" data-pf="name" value="${esc(pf.name || '')}" placeholder="Customer / GC" ${ro ? 'disabled' : ''}><textarea class="es-in" rows="3" data-pf="lines" placeholder="Address and phone" ${ro ? 'disabled' : ''}>${esc((pf.lines || []).join('\n'))}</textarea></div></div>
+        <div style="text-align:right"><b>Prepared For</b><div class="es-pfro" title="Comes from the Customer / GC on the Overview &amp; Files tab">${pf.name ? `<div>${esc(pf.name)}</div>${(pf.lines || []).filter(x => String(x).trim()).map(x => `<div>${esc(x)}</div>`).join('')}` : '<div class="mut">Pick the Customer / GC on the Overview &amp; Files tab</div>'}</div></div></div>
       <div class="es-two" style="margin-top:6px"><span></span><div class="es-kv"><label>Estimate #</label><input data-ef="number" value="${esc(d.number || '')}" ${ro ? 'disabled' : ''}><label>Date</label><input data-ef="date" type="date" value="${esc(d.date || '')}" ${ro ? 'disabled' : ''}></div></div>
       <div class="es-desc">Description</div>
       ${d.clonedFrom ? `<div class="es-card" id="esCloneBanner" style="margin-bottom:12px;border-left:4px solid #B8860B"><b>Cloned from ${esc(d.clonedFrom.code || 'an earlier bid')}${d.clonedFrom.number ? ' (Estimate #' + esc(d.clonedFrom.number) + (d.clonedFrom.date ? ', ' + esc(d.clonedFrom.date) : '') + ')' : ''}.</b> The original is unchanged. Material costs move, so each line is marked <i>Check price</i>: update the amount if needed, then tick “Price checked”. <span id="esPriceLeft">${d.lines.filter(l => l.repriceCheck).length ? d.lines.filter(l => l.repriceCheck).length + ' left.' : 'All prices checked.'}</span>${ro || !d.lines.some(l => l.repriceCheck) ? '' : ' <a id="esPriceAll" style="cursor:pointer;text-decoration:underline">Mark all checked</a>'}</div>` : ''}
@@ -2531,10 +2545,7 @@ async function aiApply(el, run){
   d.lines = d.lines.filter(l => isGen(l) || !(l.source === 'ai' && !l.reviewed)).concat(nonGen);
   genEnsure(d);   // earlier AI lines the Estimator has not marked Reviewed are replaced; their own lines stay
   esSyncTax(d, before);
-  { const pf = d.preparedFor || (d.preparedFor = { name: '', lines: [] }), cur = String(pf.name || '').trim(), cust = String(dr.bid.customer || '').trim(), want = cust + (dr.bid.projectName ? ' (' + dr.bid.projectName + ')' : '');
-    // fill Prepared For when empty, or when it is still just the customer's bare name (a redraft adds the job in parentheses); a name the Estimator typed is left alone
-    if(cust && (!cur || cur === cust || cur === String(b.customer || '').trim() || (pf.auto && !pf.edited))){ pf.name = want; pf.auto = true; }
-    if((!pf.lines || !pf.lines.some(x => String(x).trim())) && Array.isArray(dr.bid.customerLines) && dr.bid.customerLines.length) pf.lines = dr.bid.customerLines.slice(0, 6); }
+  pfSync(d, b, dr.bid.customer, dr.bid.customerLines);   // Prepared For follows the bid's Customer / GC (the CRM first, then what the AI read)
   d.aiBase = d.lines.filter(l => l.source === 'ai' && !l.reviewed).map(l => ({ id: l.id, title: l.title, amount: Number(l.amount) || 0, priceBasis: l.priceBasis || 'none', rows: (l.rows || []).map(r => ({ text: r.text })) }));   // snapshot for the quiet learning log
   d.aiRun = { runId: run.id, at: run.finishedAt || Date.now(), model: run.model, reading: dr.reading, questions: dr.questions, qdone: false, missing: dr.missing, contacts: dr.bid.contacts || [], files: run.files, skipped: run.skipped, lines: dr.lines.length, byName: run.startedBy };
   // bid details found in the email fill only EMPTY fields (never overwrite what the Estimator typed); a start date already past is skipped so the bid is not auto-Lost
@@ -2633,9 +2644,6 @@ function esWire(el){
   on('#esAiGo', 'click', () => { const n = d.lines.filter(l => l.source === 'ai' && !l.reviewed).length; if(n && !confirm('Draw up a fresh draft? The ' + n + ' AI line' + (n === 1 ? '' : 's') + ' you have not marked Reviewed will be replaced. Your own lines and Reviewed lines stay.')) return; aiStart(el); });
   on('#catUpd', 'click', () => catApply());
   on('#catKeep', 'click', () => { (EST.catChg || []).forEach(c => { c.r.price = c.to; c.r.ext = rowExt(c.r); }); EST.catChg = []; EST.dirty = true; esDraw(el); esDirty(el); });
-  on('[data-pfgc]', 'change', x => { const g = GCS && GCS.gcs.find(y => String(y.id) === x.value); if(!g) return; const pf = d.preparedFor = d.preparedFor || {}; pf.name = g.name; pf.lines = g.printLines.slice(); pf.edited = true; esDirty(el); const ni = el.querySelector('[data-pf="name"]'), li = el.querySelector('[data-pf="lines"]'); if(ni) ni.value = pf.name; if(li){ li.value = pf.lines.join('\n'); grow(li); } x.value = ''; });
-  on('[data-pf="name"]', 'input', x => { (d.preparedFor = d.preparedFor || {}).name = x.value; d.preparedFor.edited = true; esDirty(el); });
-  on('[data-pf="lines"]', 'input', x => { (d.preparedFor = d.preparedFor || {}).lines = x.value.split('\n'); grow(x); esDirty(el); });
   on('[data-ef]', 'input', x => { d[x.dataset.ef] = x.value; esDirty(el); });
   on('[data-lt]', 'input', x => { const l = L(x.dataset.lt); l.title = x.value; l.titleEdited = true; grow(x); esDirty(el); });
   on('[data-la]', 'input', x => { L(x.dataset.la).amount = x.value; esDirty(el); });
