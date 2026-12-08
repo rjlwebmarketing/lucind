@@ -27,7 +27,7 @@ const str = (v, n) => v == null ? null : String(v).slice(0, n);
 const { normState } = require('../lib/states');
 const taxwatch = require('../lib/taxwatch');
 
-const shape = b => ({ id: Number(b.id), name: b.name, storeNumber: b.store_number || '', customer: b.customer || '', address: b.address || '', city: b.city || '', state: b.state || '',
+const shape = b => ({ id: Number(b.id), name: b.name, locationName: b.location_name || '', storeNumber: b.store_number || '', customer: b.customer || '', address: b.address || '', city: b.city || '', state: b.state || '',
   lat: b.lat == null ? null : Number(b.lat), lon: b.lon == null ? null : Number(b.lon), amount: Number(b.amount), status: b.status,
   ownerId: b.owner_id == null ? null : Number(b.owner_id), ownerName: b.owner_name || '', ownerUsername: b.owner_username || '',
   bidDue: b.bid_due || '', bidSubmitted: b.bid_submitted || '', decidedOn: b.decided_on || '', startDate: b.start_date || '', endDate: b.end_date || '',
@@ -35,11 +35,13 @@ const shape = b => ({ id: Number(b.id), name: b.name, storeNumber: b.store_numbe
 
 // field name in the API -> column, with a cleaner for each
 const FIELDS = {
-  name: ['name', v => str(v, 200)], storeNumber: ['store_number', v => str(v, 40)], customer: ['customer', v => str(v, 200)], address: ['address', v => str(v, 255)],
+  name: ['name', v => str(v, 200)], locationName: ['location_name', v => str(v, 160)], storeNumber: ['store_number', v => str(v, 40)], customer: ['customer', v => str(v, 200)], address: ['address', v => str(v, 255)],
   city: ['city', v => str(v, 100)], state: ['state', v => { const t = str(v, 40); const c = normState(t); return c || (t ? t.trim() : t); }], lat: ['lat', num], lon: ['lon', num], amount: ['amount', v => Math.max(0, num(v) || 0)],
   bidDue: ['bid_due', v => v || null], bidSubmitted: ['bid_submitted', v => v || null], decidedOn: ['decided_on', v => v || null],
   startDate: ['start_date', v => v || null], endDate: ['end_date', v => v || null], notes: ['notes', v => str(v, 20000)]
 };
+// The project name is made, not typed: "<location name> - <store #>" ("Walmart - 5057-238"; no store number = just the location name).
+const composeName = (loc, store) => { const l = String(loc || '').trim(), s_ = String(store || '').trim().replace(/^#\s*/, ''); return l ? (s_ ? l + ' - ' + s_ : l) : ''; };
 const DATE_KEYS = ['bidDue', 'bidSubmitted', 'decidedOn', 'startDate', 'endDate'];
 
 async function history(bidId, user, action, changes){
@@ -73,6 +75,7 @@ router.get('/bids', R, wrap(async (req, res) => {
 
 router.post('/bids', W, wrap(async (req, res) => {
   const b = req.body || {};
+  if(String(b.locationName || '').trim()) b.name = composeName(b.locationName, b.storeNumber);
   if(!b.name || !String(b.name).trim()) return res.status(400).json({ error: 'name_required' });
   if(DATE_KEYS.some(k => !dateOk(b[k]))) return res.status(400).json({ error: 'bad_date' });
   const status = b.status == null ? 'Draft' : b.status;
@@ -104,6 +107,8 @@ router.patch('/bids/:id', W, wrap(async (req, res) => {
   const cur = r[0], b = req.body || {};
   if(DATE_KEYS.some(k => !dateOk(b[k]))) return res.status(400).json({ error: 'bad_date' });
   if(b.status !== undefined && !STATUSES.includes(b.status)) return res.status(400).json({ error: 'bad_status' });
+  { const loc = b.locationName !== undefined ? b.locationName : cur.location_name, st = b.storeNumber !== undefined ? b.storeNumber : cur.store_number;
+    if(String(loc || '').trim() && (b.locationName !== undefined || b.storeNumber !== undefined)) b.name = composeName(loc, st); }
   if(b.name !== undefined && !String(b.name).trim()) return res.status(400).json({ error: 'name_required' });
   const next = {}, changes = {};
   for(const [k, [col, clean]] of Object.entries(FIELDS)){
@@ -794,7 +799,7 @@ router.post('/catalog-categories/delete', PB_W, wrap(async (req, res) => {
 // ---------- CRM: general contractors (GCs) ----------
 // Anyone who can open estimates can read the list (it fills the customer box); changing it needs the Customers & Contacts pane.
 const GC_W = requirePerm('estimator.customers', 'write');
-const gcClean = b => ({ name: (str(b.name, 200) || '').trim(), aka: str(b.aka, 1000), contact: str(b.contact, 160), phone: str(b.phone, 60), email: str(b.email, 160), address: str(b.address, 255), city: str(b.city, 100), state: str(b.state, 40), zip: str(b.zip, 20), notes: str(b.notes, 4000) });
+const gcClean = b => ({ name: (str(b.name, 200) || '').trim(), aka: str(b.aka, 1000), contact: str(b.contact, 160), phone: str(b.phone, 60), email: str(b.email, 160), address: str(b.address, 255), city: str(b.city, 100), state: str(b.state, 40), zip: str(b.zip, 20), notes: str(b.notes, 4000), kind: b.kind === 'customer' ? 'customer' : 'gc' });
 const BID_ROW = r => ({ id: Number(r.id), name: r.name, status: r.status, amount: Number(r.amount) || 0, city: r.city || '', state: r.state || '', bidDue: r.bid_due || '', startDate: r.start_date || '', decidedOn: r.decided_on || '', customer: r.customer || '', owner: r.owner_name || '' });
 async function gcBids(){
   const [rows] = await pool.query('SELECT id, name, customer, status, amount, city, state, bid_due, start_date, decided_on, owner_name FROM est_bids WHERE deleted_at IS NULL AND archived = 0');
@@ -814,7 +819,13 @@ router.get('/gcs', R, wrap(async (req, res) => {
   for(const b of bids){
     const g = gcLib.match(act, b.customer);
     if(g){ byGc.get(g.id).push(b); owned.add(b.id); }
-    else if(String(b.customer || '').trim()){ const k = gcLib.norm(b.customer) || b.customer; const e = loose.get(k) || { name: b.customer.trim(), count: 0 }; e.count++; loose.set(k, e); }
+    else if(String(b.customer || '').trim() && !gcLib.junkName(b.customer)){ const k = gcLib.norm(b.customer) || b.customer; const e = loose.get(k) || { name: b.customer.trim(), count: 0, bidIds: [] }; e.count++; e.bidIds.push(b.id); loose.set(k, e); }
+  }
+  // pre-fill each unlisted name from its newest bid that has customer lines / contacts on the estimate
+  for(const e of loose.values()){
+    const ids = e.bidIds.sort((a, b) => b - a).slice(0, 6); delete e.bidIds; e.pre = {};
+    try{ const [ds] = await pool.query('SELECT bid_id, doc FROM est_estimates WHERE bid_id IN (' + ids.map(() => '?').join(',') + ')', ids); ds.sort((a, b) => b.bid_id - a.bid_id);
+      for(const r of ds){ let doc = null; try{ doc = JSON.parse(r.doc); }catch(x){} const f = doc && gcLib.fromEstimate(doc); if(f && Object.values(f).some(Boolean)){ e.pre = f; break; } } }catch(x){}
   }
   for(const g of gcs){
     const bs = byGc.get(g.id).sort((a, b) => String(b.bidDue || b.startDate || '').localeCompare(String(a.bidDue || a.startDate || '')) || b.id - a.id), won = bs.filter(b => b.status === 'Won');
@@ -828,7 +839,7 @@ router.post('/gcs', GC_W, wrap(async (req, res) => {
   const dup = gcLib.match((await gcLib.list(true)), o.name);
   if(dup && gcLib.norm(dup.name) === gcLib.norm(o.name)) return res.status(409).json({ error: 'duplicate', message: dup.name + ' is already in the CRM.', id: dup.id });
   const now = Date.now();
-  const [r] = await pool.query('INSERT INTO est_gcs (name, aka, contact, phone, email, address, city, state, zip, notes, active, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)', [o.name, o.aka, o.contact, o.phone, o.email, o.address, o.city, o.state, o.zip, o.notes, now, now, req.user.name]);
+  const [r] = await pool.query('INSERT INTO est_gcs (name, aka, contact, phone, email, address, city, state, zip, notes, kind, active, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)', [o.name, o.aka, o.contact, o.phone, o.email, o.address, o.city, o.state, o.zip, o.notes, o.kind, now, now, req.user.name]);
   await gcHistory(r.insertId, req.user, 'create', { name: o.name });
   await audit(req.user, 'crm.add', 'gc', r.insertId, { name: o.name }, req.ip);
   res.json({ ok: true, id: Number(r.insertId) });
@@ -838,7 +849,7 @@ router.patch('/gcs/:id', GC_W, wrap(async (req, res) => {
   if(!cur.length) return res.status(404).json({ error: 'not_found' });
   const b = req.body || {}, o = gcClean(Object.assign({}, cur[0], b)), ch = {};
   if(!o.name) return res.status(400).json({ error: 'name_required' });
-  for(const k of ['name', 'aka', 'contact', 'phone', 'email', 'address', 'city', 'state', 'zip', 'notes']) if(b[k] !== undefined && String(o[k] == null ? '' : o[k]) !== String(cur[0][k] == null ? '' : cur[0][k])) ch[k] = { from: cur[0][k] || null, to: o[k] };
+  for(const k of ['name', 'aka', 'contact', 'phone', 'email', 'address', 'city', 'state', 'zip', 'notes', 'kind']) if(b[k] !== undefined && String(o[k] == null ? '' : o[k]) !== String(cur[0][k] == null ? '' : cur[0][k])) ch[k] = { from: cur[0][k] || null, to: o[k] };
   const set = Object.keys(ch).map(k => k + ' = ?'), vals = Object.keys(ch).map(k => o[k]);
   if(b.active !== undefined && (b.active ? 1 : 0) !== Number(cur[0].active)){ set.push('active = ?'); vals.push(b.active ? 1 : 0); ch.active = { from: !!Number(cur[0].active), to: !!b.active }; }
   if(!set.length) return res.json({ ok: true, unchanged: true });

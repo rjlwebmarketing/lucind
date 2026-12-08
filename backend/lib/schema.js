@@ -510,6 +510,10 @@ async function ensureSchema(){
   try{ await pool.query('ALTER TABLE est_bids ADD COLUMN cloned_from BIGINT UNSIGNED NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE est_bids ADD COLUMN cloned_parent BIGINT UNSIGNED NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN icon VARCHAR(24) NULL'); }catch(e){ /* already there */ }
+  // the project name is made from a location name + store # (v10.13)
+  try{ await pool.query('ALTER TABLE est_bids ADD COLUMN location_name VARCHAR(160) NULL'); }catch(e){ /* already there */ }
+  // CRM entries can be general contractors or direct customers (v10.13)
+  try{ await pool.query("ALTER TABLE est_gcs ADD COLUMN kind VARCHAR(12) NOT NULL DEFAULT 'gc'"); }catch(e){ /* already there */ }
   // cost pricing (v10.12): an item can be priced from material cost + labor cost + markup instead of one firm number
   try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN cost_mode INT NOT NULL DEFAULT 0'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN material_cost DECIMAL(14,2) NULL'); }catch(e){ /* already there */ }

@@ -930,6 +930,7 @@
   @media(max-width:760px){.cat-row{grid-template-columns:1fr 1fr}.cat-form .grid3{grid-template-columns:1fr 1fr}}
   .pk-back{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;display:flex;align-items:flex-start;justify-content:center;padding:6vh 12px}
   .pk{background:var(--surface,#fff);color:var(--text);border-radius:14px;width:min(640px,100%);max-height:84vh;display:flex;flex-direction:column;overflow:hidden}
+  .pk-cats{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}
   .pk-h{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}.pk-h input{flex:1}
   .pk-list{overflow:auto;padding:8px 12px;flex:1}.pk-it{display:flex;gap:10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);font-size:13px}
   .pk-it .nm{flex:1}.pk-it small{display:block;color:var(--text-dim);font-size:11.5px}.pk-it input{width:64px}
@@ -989,6 +990,8 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
   .ro-note{font-size:12px;color:var(--text-dim);background:var(--panel-2);border-radius:8px;padding:8px 12px;margin-bottom:14px}
   .es-catchg{background:#FFF6DB;border:1px solid #E8C860;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .es-rp{display:flex;align-items:center;gap:4px;flex:none;margin-top:2px}.es-rt{color:var(--text-dim);font-size:12.5px}.es-rq{width:54px}.es-rpi{width:92px}.es-rq,.es-rpi{border:1px solid var(--line);border-radius:8px;padding:3px 6px;font:inherit;font-size:12.5px;background:#fff}.es-rx{min-width:78px;text-align:right;font-size:13px}
+  .gc-drop{position:absolute;left:0;right:0;top:100%;z-index:30;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:260px;overflow:auto;margin-top:2px}.gc-opt{padding:8px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:13.5px}.gc-opt:hover{background:#eef2fb}.gc-opt small{color:var(--text-dim);font-size:12px}.gc-none{padding:10px 12px;color:var(--text-dim);font-size:12.5px}
+  .es-modline{display:flex;gap:8px;align-items:center;margin:6px 0 2px;padding:6px 10px;background:#f6f8fc;border:1px dashed #c9d3ea;border-radius:8px;font-size:12.5px}.es-ml-t{flex:1;color:#334}.es-fc{font-size:11px;color:var(--text-dim);margin-right:6px;white-space:nowrap}
   .es-bk-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:3px}.es-mod{width:110px;border:1px solid var(--line);border-radius:8px;padding:3px 6px;font:inherit;font-size:12.5px;background:#fff;margin-left:4px}.es-eff{font-size:11.5px;color:var(--text-dim);white-space:nowrap;margin-left:4px}
   .es-brk{margin:4px 12px 2px;padding:6px 10px;background:#F4F7FD;border:1px dashed #BFD0EE;border-radius:8px;font-size:12px;color:var(--text-dim)}.es-brk b{color:var(--text)}
   .gc-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px;align-items:start}.gc-g4 .gc-s2{grid-column:span 2}@media(max-width:900px){.gc-g4{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.gc-g4{grid-template-columns:1fr}.gc-g4 .gc-s2{grid-column:auto}}
@@ -1396,24 +1399,27 @@ const LAYOUT_KEY = 'estBidLayout2', DEFAULT_ORDER = ['details', 'media', 'histor
 let _layout = null;
 const getOrder = () => { if(_layout) return _layout.slice(); try{ const o = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); if(Array.isArray(o) && DEFAULT_ORDER.every(k => o.includes(k))) return o.filter(k => DEFAULT_ORDER.includes(k)); }catch(e){} return DEFAULT_ORDER.slice(); };
 const setOrder = o => { _layout = o.slice(); try{ localStorage.setItem(LAYOUT_KEY, JSON.stringify(o)); }catch(e){} };
+const composeNameC = (loc, st) => { const l = String(loc || '').trim(), s_ = String(st || '').trim().replace(/^#\s*/, ''); return l ? (s_ ? l + ' - ' + s_ : l) : ''; };
 function bidPage(el){
   if(!GCS && has('estimator.estimates')){ loadGcs().then(() => { const dl = $('#gcList'); if(dl) dl.innerHTML = GCS.gcs.filter(g => g.active).map(g => `<option value="${esc(g.name)}">`).join(''); }); }
   const id = OPEN_BID.id, b = id ? (OPEN_BID.pool || BIDS).find(x => x.id === id) : null;
   if(id && !b){ OPEN_BID = null; return bids(el); }
   const ro = !canWrite() || (b && b.archived);
-  const d = b || { name: '', storeNumber: '', customer: '', address: '', city: '', state: '', lat: null, lon: null, amount: 0, status: 'Draft', bidDue: '', bidSubmitted: '', decidedOn: '', startDate: '', endDate: '', notes: '' };
+  const d = b || { name: '', locationName: '', storeNumber: '', customer: '', address: '', city: '', state: '', lat: null, lon: null, amount: 0, status: 'Draft', bidDue: '', bidSubmitted: '', decidedOn: '', startDate: '', endDate: '', notes: '' };
   const f = (lbl, idn, val, extra, cls) => `<div class="field ${cls || ''}"><label>${lbl}</label><input id="${idn}" value="${esc(val == null ? '' : val)}" ${ro ? 'disabled' : ''} ${extra || ''}></div>`;
   const card = (key, title, inner, extra) => `<section class="bp-card bp-${key}" data-card="${key}" ${ro && key !== 'media' ? '' : ''}><div class="bp-head"><span class="bp-grip" draggable="true" title="Drag to move this section (swap sides)">⠿</span><h3>${title}</h3>${extra || ''}</div><div class="bp-body">${inner}</div></section>`;
   const sec = t => `<div class="bp-sec">${t}</div>`;
   const cards = {
-    details: card('details', 'Project Details', `${sec('Project')}<div class="row2">${f('Project name', 'f_name', d.name, 'placeholder="e.g. Costco #418: Freezer Deck Steel"')}${f('Store #', 'f_store', d.storeNumber)}</div>
-      <div class="row2">${f('Customer / GC', 'f_customer', d.customer, 'list="gcList" autocomplete="off" placeholder="Pick from the CRM or type a name"')}<datalist id="gcList">${(GCS ? GCS.gcs.filter(g => g.active) : []).map(g => `<option value="${esc(g.name)}">`).join('')}</datalist>${f('Bid amount ($)', 'f_amount', d.amount, 'type="number" min="0" step="100"')}</div>
-      <div class="row2"><div class="field"><label>Status</label><select id="f_status" ${ro ? 'disabled' : ''}>${STATUSES.map(s => `<option value="${s}" ${s === d.status ? 'selected' : ''}>${stLabel(s)}</option>`).join('')}</select></div><div class="field"><label>Estimator</label><div class="static">${b ? esc(b.ownerName) + (b.ownerUsername ? ' (' + esc(b.ownerUsername) + ')' : '') : esc(ME.name)}</div></div></div>
+    details: card('details', 'Project Details', `${sec('Project')}<div class="row2">${f('Location name', 'f_loc', d.locationName, 'placeholder="e.g. Walmart, Costco, John\'s Hardware" autocomplete="off"')}${f('Store # (if it has one)', 'f_store', d.storeNumber)}</div>
+      <div class="field"><label>Project name <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-faint)">(made from the two boxes above)</span></label><div class="static" id="f_namePrev">${esc(d.name || '—')}</div></div>
+      <div class="hint" style="font-size:11.5px;color:var(--text-faint);margin:-4px 0 10px">Estimate #: <span style="font-family:ui-monospace,Menlo,monospace">${b && b.code ? esc(b.code) : 'assigned when you save'}</span> (this number follows the job all the way through)</div>
+      <div class="row2"><div class="field gc-combo" style="position:relative"><label>Customer / GC</label><input id="f_customer" value="${esc(d.customer)}" ${ro ? 'disabled' : ''} autocomplete="off" placeholder="Pick from the CRM or type a name"><div id="gcDrop" class="gc-drop" style="display:none"></div></div>${b ? f('Bid amount ($)', 'f_amount', d.amount, 'type="number" min="0" step="100"') : '<span></span>'}</div>
+      ${b ? `<div class="row2"><div class="field"><label>Status</label><select id="f_status" ${ro ? 'disabled' : ''}>${STATUSES.map(s => `<option value="${s}" ${s === d.status ? 'selected' : ''}>${stLabel(s)}</option>`).join('')}</select></div><div class="field"><label>Estimator</label><div class="static">${esc(b.ownerName) + (b.ownerUsername ? ' (' + esc(b.ownerUsername) + ')' : '')}</div></div></div>` : ''}
       ${sec('Location')}<div class="field"><label>Site address</label><input id="f_address" value="${esc(d.address)}" ${ro ? 'disabled' : ''} placeholder="Start typing a street address…" autocomplete="off"><div class="hint" id="f_geo" style="font-size:11.5px;color:var(--text-faint)">${d.lat != null ? 'Pinned on the map.' : 'Pick a suggestion to pin it on the map.'}</div></div>
       <div class="row2">${f('City', 'f_city', d.city)}${f('State', 'f_state', d.state)}</div>
-      ${sec('Schedule')}<div class="row2">${f('Bid due', 'f_due', d.bidDue, 'type="date"')}${f('Submitted on', 'f_sub', d.bidSubmitted, 'type="date"')}</div><div class="row2">${f('Decided on', 'f_dec', d.decidedOn, 'type="date"')}<span></span></div><div class="row2">${f('Planned start', 'f_start', d.startDate, 'type="date"')}${f('Planned end', 'f_end', d.endDate, 'type="date"')}</div>
-      ${sec('Notes')}<div class="field"><textarea id="f_notes" style="min-height:110px" ${ro ? 'disabled' : ''}>${esc(d.notes)}</textarea></div>`, '<span class="bp-sub">Carries forward with the job</span>'),
-    media: card('media', 'Media &amp; Documents', b ? '<div id="bidMedia"></div>' : `<div class="nb-drop" id="stDrop" tabindex="0" role="button" aria-label="Drop files here, or press Enter to choose files" style="margin:12px 0"><div style="font-size:15px;color:var(--text);margin-bottom:6px">Drop files here</div>Drag drawings, specs and emails (or whole folders) onto this box. They are filed on the bid when you save it, ready for the Estimator AI.<div class="nb-sub">or <a href="#" id="stPick">choose files</a> · <a href="#" id="stPickDir">choose a folder</a></div></div><div id="stList"></div><input type="file" id="stF" multiple hidden><input type="file" id="stD" webkitdirectory hidden>`, b ? '<span class="bp-sub">Every file for this job</span>' : ''),
+      ${sec('Schedule')}<div class="row2">${f('Bid due', 'f_due', d.bidDue, 'type="date"')}<span></span></div><div class="row2">${f('Planned start', 'f_start', d.startDate, 'type="date"')}${f('Planned end', 'f_end', d.endDate, 'type="date"')}</div>
+      ${sec('Notes')}<div class="field"><textarea id="f_notes" style="min-height:110px" ${ro ? 'disabled' : ''}>${esc(d.notes)}</textarea></div>`),
+    media: card('media', 'Media &amp; Documents', b ? '<div id="bidMedia"></div>' : `<div class="nb-drop" id="stDrop" tabindex="0" role="button" aria-label="Drop files here, or press Enter to choose files" style="margin:12px 0"><div style="font-size:15px;color:var(--text);margin-bottom:6px">Drop files here</div>Drag drawings, specs and emails (or whole folders) onto this box. They are filed on the bid when you save it, ready for the Estimator AI.<div class="nb-sub">or <a href="#" id="stPick">choose files</a> · <a href="#" id="stPickDir">choose a folder</a></div></div><div id="stList"></div><input type="file" id="stF" multiple hidden><input type="file" id="stD" webkitdirectory hidden>`),
     history: card('history', 'Change History', b ? '<details id="histBox" class="hist-acc"><summary id="histSum">Show change history</summary><div id="hist" style="font-size:12.5px">Loading…</div></details>' : '<div class="hint" style="font-size:13px;color:var(--text-dim)">History starts when the bid is saved.</div>')
   };
   const order = getOrder();
@@ -1454,10 +1460,24 @@ function bidPage(el){
       $('#f_geo').textContent = 'Pinned on the map.'; dirty(); });
   });
   { const fs_ = $('#f_state'); if(fs_) fs_.addEventListener('blur', () => { const v = normStateC(fs_.value); if(v !== fs_.value){ fs_.value = v; dirty(); } }); }   // "Nebraska" becomes NE as soon as the box is left
+  // the project name is made from Location name + Store #; show it as they type
+  { const upd = () => { const n = composeNameC($('#f_loc').value, $('#f_store').value), pv = $('#f_namePrev'); if(pv) pv.textContent = n || (d.name || '—'); const t = $('#bpTitle'); if(t) t.textContent = n || d.name || 'New bid'; };
+    ['f_loc', 'f_store'].forEach(i => { const n = $('#' + i); if(n) n.addEventListener('input', upd); }); }
+  // Customer / GC: a drop-down from the CRM that opens when the box is clicked and narrows as you type (the browser's own datalist hid itself)
+  { const inp = $('#f_customer'), dd = $('#gcDrop'); if(inp && dd && !ro){
+      const show = typed => { const q = typed === true ? inp.value.trim().toLowerCase() : '', list = (GCS ? GCS.gcs : []).filter(g => g.active && (!q || (g.name + ' ' + (g.aka || '')).toLowerCase().includes(q))).slice(0, 12);
+        dd.innerHTML = list.length ? list.map(g => `<div class="gc-opt" data-gname="${esc(g.name)}"><b>${esc(g.name)}</b><small>${esc([g.city, g.state].filter(Boolean).join(', ') || g.phone || '')}</small></div>`).join('') : `<div class="gc-none">${GCS ? (q ? 'Not in the CRM yet. Keep typing the name and add it from the CRM page.' : 'No contacts in the CRM yet.') : 'Loading…'}</div>`;
+        dd.style.display = 'block'; };
+      inp.addEventListener('focus', () => { if(!GCS) loadGcs().then(() => show()); show(); }); inp.addEventListener('click', () => show()); inp.addEventListener('input', () => show(true));
+      dd.addEventListener('mousedown', e => { const o = e.target.closest('[data-gname]'); if(!o) return; e.preventDefault(); inp.value = o.dataset.gname; dd.style.display = 'none'; inp.dispatchEvent(new Event('input', { bubbles: true })); dd.style.display = 'none'; });
+      inp.addEventListener('blur', () => setTimeout(() => { dd.style.display = 'none'; }, 120));
+      inp.addEventListener('keydown', e => { if(e.key === 'Escape') dd.style.display = 'none'; }); } }
   $('#bpDiscard').onclick = () => { if(!b) return closeBid(); bidPage(el); };
   $('#bpSave').onclick = async () => {
-    const body = { name: $('#f_name').value, storeNumber: $('#f_store').value, address: $('#f_address').value, city: $('#f_city').value, state: normStateC($('#f_state').value), customer: $('#f_customer').value,
-      amount: $('#f_amount').value || 0, status: $('#f_status').value, bidDue: $('#f_due').value, bidSubmitted: $('#f_sub').value, decidedOn: $('#f_dec').value, startDate: $('#f_start').value, endDate: $('#f_end').value, notes: $('#f_notes').value };
+    const loc = $('#f_loc').value.trim(); if(!b && !loc){ $('#fe').textContent = 'Type the location name (Walmart, Costco, John\'s Hardware…).'; $('#bpBar').style.display = 'flex'; return; }
+    const body = { name: loc ? composeNameC(loc, $('#f_store').value) : (d.name || ''), locationName: loc, storeNumber: $('#f_store').value, address: $('#f_address').value, city: $('#f_city').value, state: normStateC($('#f_state').value), customer: $('#f_customer').value,
+      bidDue: $('#f_due').value, startDate: $('#f_start').value, endDate: $('#f_end').value, notes: $('#f_notes').value };
+    if(b){ body.amount = $('#f_amount').value || 0; body.status = $('#f_status').value; }
     if(geo.lat != null){ body.lat = geo.lat; body.lon = geo.lon; }
     try{ if(b){ await api('PATCH', '/bids/' + b.id, body); } else { const r = await api('POST', '/bids', body); PENDING_FILES = STAGED.length ? STAGED : null; STAGED = []; OPEN_BID = { id: r.bid.id, pool: null }; } await refresh(); }
     catch(e){ $('#fe').textContent = e.error === 'name_required' ? 'Give the bid a name.' : e.error === 'bad_date' ? 'One of the dates is not valid.' : 'Could not save (' + e.message + ').'; }
@@ -1935,11 +1955,24 @@ async function loadCatalog(force){ if(!CATALOG || force){ const r = await api('G
 // ---------- CRM: the general contractors Lucas bids to ----------
 let GCS = null;
 async function loadGcs(force){ if(!GCS || force){ try{ GCS = await api('GET', '/gcs'); }catch(e){ GCS = GCS || { gcs: [], unlisted: [], canEdit: false }; } } return GCS; }
+let CRM_PRE = null;   // set by the Estimator AI card's "Add to CRM" banner; the CRM page opens a new GC form with it
+// what an estimate says about its customer, as CRM fields (same idea as lib/gcs.js fromEstimate)
+function gcFromDoc(d){
+  const o = { contact: '', phone: '', email: '', address: '', city: '', state: '', zip: '' }, rest = [];
+  ((d.preparedFor && d.preparedFor.lines) || []).map(x => String(x || '').trim()).filter(Boolean).forEach(ln => { let m;
+    if(!o.email && (m = ln.match(/[^\s<>,;]+@[^\s<>,;]+\.[a-z]{2,}/i))) o.email = m[0];
+    else if(!o.phone && (m = ln.match(/(\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/)) && ln.replace(m[0], '').replace(/[^A-Za-z]/g, '').length < 12) o.phone = m[0].trim();
+    else if(!o.zip && (m = ln.match(/^(.*?),?\s+([A-Za-z]{2})\.?\s+(\d{5})(?:-\d{4})?$/))){ o.city = m[1].trim(); o.state = m[2].toUpperCase(); o.zip = m[3]; }
+    else rest.push(ln); });
+  if(rest.length) o.address = rest[0];
+  const c = ((d.aiRun && d.aiRun.contacts) || []).find(x => x && x.name); if(c){ o.contact = c.name; if(!o.phone && c.phone) o.phone = c.phone; if(!o.email && c.email) o.email = c.email; }
+  return o;
+}
 const gcFind = name => { const c = String(name || '').trim().toLowerCase(); return c && GCS ? (GCS.gcs.find(g => g.active && (g.name.toLowerCase() === c || String(g.aka || '').toLowerCase().split(/[\n;,]+/).some(a => a.trim() === c))) || null) : null; };
 async function crm(el){
   el.innerHTML = '<div class="empty">Loading…</div>';
   await loadGcs(true);
-  const ro = !GCS.canEdit; let q = '', showOff = false, DETAIL = null;
+  const ro = !GCS.canEdit; let q = '', seg = 'all', showOff = false, DETAIL = CRM_PRE && !(!GCS.canEdit) ? { id: 'new', pre: CRM_PRE } : null; CRM_PRE = null;
   const sorted = list => list.slice().sort((a, b) => b.stats.won - a.stats.won || b.stats.bids - a.stats.bids || a.name.localeCompare(b.name));
   const bidTable = (bs, none) => bs.length ? `<table class="responsive-table"><thead><tr><th>Bid</th><th>Status</th><th>Estimator</th><th>Bid due</th><th style="text-align:right">Amount</th></tr></thead><tbody>${bs.map(b => `<tr><td data-label="Bid"><button class="project-title-link" data-openbid="${b.id}" type="button">${esc(b.name)}</button><div class="hint" style="margin:0">${esc([b.city, b.state].filter(Boolean).join(', '))}</div></td><td data-label="Status">${esc(b.status)}</td><td data-label="Estimator">${esc(b.owner) || '—'}</td><td data-label="Bid due">${esc(fmtDate(b.bidDue)) || '—'}</td><td data-label="Amount" style="text-align:right">${money(b.amount)}</td></tr>`).join('')}</tbody></table>` : '<div class="hint" style="margin:0">' + none + '</div>';
   const yrOf = b => String(b.bidDue || b.startDate || b.decidedOn || '').slice(0, 4) || 'No date';
@@ -1952,7 +1985,7 @@ async function crm(el){
     window.scrollTo(0, 0); try{ el.scrollTop = 0; }catch(e){}
   };
   const openForm = (id, pre) => {
-    const g = id === 'new' ? Object.assign({ name: '', aka: '', contact: '', phone: '', email: '', address: '', city: '', state: '', zip: '', notes: '', active: true, bids: [], stats: { bids: 0 } }, pre || {}) : GCS.gcs.find(x => x.id === id);
+    const g = id === 'new' ? Object.assign({ name: '', aka: '', contact: '', phone: '', email: '', address: '', city: '', state: '', zip: '', notes: '', kind: 'gc', active: true, bids: [], stats: { bids: 0 } }, pre || {}) : GCS.gcs.find(x => x.id === id);
     if(!g) return;
     const f = (k, lbl, extra) => `<div class="field"><label>${lbl}</label><input data-k="${k}" value="${esc(g[k] || '')}" ${ro ? 'disabled' : ''} ${extra || ''}></div>`;
     const bl = bidTable(g.bids, 'No bids for this GC yet. A bid belongs here when its Customer / GC matches the name (or an "also called" name) above.');
@@ -1964,13 +1997,13 @@ async function crm(el){
     const hist = id === 'new' ? '' : ana + `<div class="panel"><div class="panel-body" style="padding:12px 16px"><details class="hist-acc" id="gcBidsAcc"><summary>Bid history (${g.stats.bids} bid${g.stats.bids === 1 ? '' : 's'}${g.stats.bids ? ', ' + g.stats.won + ' won, ' + money(g.stats.wonTotal) + ' awarded' : ''})</summary>${bl}</details></div></div>
       <div class="panel"><div class="panel-body" style="padding:12px 16px"><details class="hist-acc" id="gcChgAcc"><summary id="gcChgSum">Account changes</summary><div id="gcChg" style="font-size:12.5px">Loading…</div></details></div></div>`;
     el.innerHTML = `<div style="margin-bottom:10px"><button class="btn small ghost" id="gcBack" type="button">← All GCs</button></div>
-      <div class="page-head"><div><h2>${id === 'new' ? 'Add a GC' : esc(g.name)}${g.active ? '' : ' <span class="hint" style="display:inline;font-size:14px">(turned off)</span>'}</h2></div></div>
+      <div class="page-head"><div><h2>${id === 'new' ? 'Add a contact' : esc(g.name)}${g.active ? '' : ' <span class="hint" style="display:inline;font-size:14px">(turned off)</span>'}</h2></div></div>
       <div class="panel"><div class="panel-head"><h3>Contact details</h3></div><div class="panel-body" style="padding:14px 16px">
-        <div class="gc-g4">${f('name', 'Company name')}${f('phone', 'Phone', 'type="tel"')}${f('email', 'E-mail', 'type="email"')}${f('contact', 'Main contact (optional)')}
+        <div class="gc-g4">${f('name', 'Company name')}<div class="field"><label>Type</label><select data-k="kind" ${ro ? 'disabled' : ''}><option value="gc" ${g.kind !== 'customer' ? 'selected' : ''}>General contractor</option><option value="customer" ${g.kind === 'customer' ? 'selected' : ''}>General customer</option></select></div>${f('phone', 'Phone', 'type="tel"')}${f('email', 'E-mail', 'type="email"')}${f('contact', 'Main contact (optional)')}
           ${f('address', 'Street address')}${f('city', 'City')}${f('state', 'State')}${f('zip', 'ZIP')}
           <div class="field gc-s2"><label>Also called (optional)</label><input data-k="aka" value="${esc(g.aka || '')}" ${ro ? 'disabled' : ''} placeholder="Other spellings, separated by commas"></div><div class="field gc-s2"><label>Notes</label><textarea data-k="notes" rows="1" style="min-height:0;resize:vertical" ${ro ? 'disabled' : ''}>${esc(g.notes || '')}</textarea></div></div>
         <div id="gcErr" class="hint" style="color:var(--bad,#C0392B)"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${ro ? '' : `<button class="btn primary" id="gcSave" type="button">${id === 'new' ? 'Add GC' : 'Save changes'}</button>`}${id !== 'new' && !ro ? `<button class="btn ghost" id="gcOff" type="button">${g.active ? 'Turn off' : 'Turn back on'}</button>` : ''}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${ro ? '' : `<button class="btn primary" id="gcSave" type="button">${id === 'new' ? 'Add contact' : 'Save changes'}</button>`}${id !== 'new' && !ro ? `<button class="btn ghost" id="gcOff" type="button">${g.active ? 'Turn off' : 'Turn back on'}</button>` : ''}</div>
       </div></div>${hist}`;
     const val = () => { const o = {}; el.querySelectorAll('[data-k]').forEach(i => o[i.dataset.k] = i.value.trim()); return o; };
     $('#gcBack').onclick = () => { DETAIL = null; draw(); };
@@ -1980,7 +2013,7 @@ async function crm(el){
     const off = $('#gcOff'); if(off) off.onclick = async () => { try{ await api('PATCH', '/gcs/' + id, { active: !g.active }); await loadGcs(true); draw(); }catch(e){ $('#gcErr').textContent = e.message || 'Could not save.'; } };
     if(id !== 'new') api('GET', '/gcs/' + id + '/history').then(r => {
       const box = $('#gcChg'); if(!box) return;
-      const FL = { name: 'Company name', aka: 'Also called', contact: 'Main contact', phone: 'Phone', email: 'E-mail', address: 'Street address', city: 'City', state: 'State', zip: 'ZIP', notes: 'Notes', active: 'Active' }, fv = t => t == null || t === '' ? '(blank)' : t === true ? 'on' : t === false ? 'off' : (String(t).length > 70 ? String(t).slice(0, 70) + '…' : String(t));
+      const FL = { name: 'Company name', aka: 'Also called', contact: 'Main contact', phone: 'Phone', email: 'E-mail', address: 'Street address', city: 'City', state: 'State', zip: 'ZIP', notes: 'Notes', kind: 'Type', active: 'Active' }, fv = t => t == null || t === '' ? '(blank)' : t === 'gc' ? 'General contractor' : t === 'customer' ? 'General customer' : t === true ? 'on' : t === false ? 'off' : (String(t).length > 70 ? String(t).slice(0, 70) + '…' : String(t));
       const act = { create: 'Added to the CRM', update: 'Edited details', on: 'Turned back on', off: 'Turned off' };
       box.innerHTML = r.history.length ? r.history.map(x => { const c = x.changes || {}, rows = x.action === 'create' ? [] : Object.entries(c).map(([k, v]) => (FL[k] || k) + ': ' + fv(v && v.from) + ' to ' + fv(v && v.to)); return `<div class="hist-row"><b>${esc(x.name || 'System')}</b>${x.username ? ' (' + esc(x.username) + ')' : ''} · ${esc(act[x.action] || x.action)} · ${new Date(x.at).toLocaleString()}${rows.length ? '<ul style="margin:3px 0 0 16px;padding:0;color:var(--text-dim)">' + rows.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : ''}</div>`; }).join('') : 'No changes recorded yet. Changes from now on show who made them.';
       const sm = $('#gcChgSum'); if(sm) sm.textContent = 'Account changes (' + r.history.length + ')';
@@ -1991,15 +2024,16 @@ async function crm(el){
     if(DETAIL){ const d = DETAIL; if(d.f){ const g = GCS.gcs.find(x => x.id === d.id); if(g) return openList(g, d.f); DETAIL = null; } return openForm(d.id, d.pre); }
     const all = GCS.gcs, on = all.filter(g => g.active), t = on.reduce((a, g) => ({ bids: a.bids + g.stats.bids, won: a.won + g.stats.won, wonTotal: a.wonTotal + g.stats.wonTotal }), { bids: 0, won: 0, wonTotal: 0 });
     const hay = g => [g.name, g.aka, g.city, g.state, g.phone, g.contact].join(' ').toLowerCase();
-    const rows = sorted(all.filter(g => (showOff || g.active) && (!q || hay(g).includes(q.toLowerCase()))));
+    const segOf = g => g.kind === 'customer' ? 'customer' : 'gc', nSeg = k => all.filter(g => (showOff || g.active) && (k === 'all' || segOf(g) === k)).length;
+    const rows = sorted(all.filter(g => (showOff || g.active) && (seg === 'all' || segOf(g) === seg) && (!q || hay(g).includes(q.toLowerCase()))));
     const off = all.filter(g => !g.active).length;
-    el.innerHTML = `<div class="page-head"><div><h2>CRM</h2><div class="desc">The general contractors Lucas bids to. Pick one on a bid and its name, address and phone fill in by themselves; the Estimator AI uses this list too.</div></div>${ro ? '' : '<div><button class="btn primary" id="gcAdd" type="button">+ Add GC</button></div>'}</div>
-      <div class="stat-row"><div class="stat"><div class="num">${on.length}</div><div class="lbl">GCs</div></div><div class="stat"><div class="num">${t.bids}</div><div class="lbl">Bids on record</div></div><div class="stat"><div class="num">${t.won}</div><div class="lbl">Awards</div></div><div class="stat"><div class="num">${moneyShort ? moneyShort(t.wonTotal) : money(t.wonTotal)}</div><div class="lbl">Awarded</div></div></div>
-      <div class="panel"><div class="panel-head" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin-right:auto">General Contractors</h3><input id="gcQ" type="search" placeholder="Search name, city, phone…" value="${esc(q)}" style="max-width:260px">${off ? `<label style="font-size:12.5px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="gcOffBox" ${showOff ? 'checked' : ''}> Show ${off} turned off</label>` : ''}</div>
-      <div class="panel-body" style="padding:0">${rows.length ? `<table class="responsive-table"><thead><tr><th>Name</th><th>Phone</th><th>Address</th><th>Bids</th><th>Awards</th><th style="text-align:right">Awarded</th><th>Last bid</th></tr></thead><tbody>${rows.map(g => `<tr class="${g.active ? '' : 'off'}"><td data-label="Name"><button class="project-title-link" data-gc="${g.id}" type="button">${esc(g.name)}</button>${g.active ? '' : ' <span class="hint" style="display:inline">(off)</span>'}</td><td data-label="Phone">${esc(g.phone) || '<span style="color:var(--text-faint)">—</span>'}</td><td data-label="Address">${esc([g.address, [g.city, g.state].filter(Boolean).join(', ')].filter(Boolean).join(', ')) || '<span style="color:var(--text-faint)">—</span>'}</td><td data-label="Bids">${g.stats.bids}</td><td data-label="Awards">${g.stats.won}</td><td data-label="Awarded" style="text-align:right">${g.stats.wonTotal ? money(g.stats.wonTotal) : '—'}</td><td data-label="Last bid">${g.stats.lastBid ? esc(fmtDate(g.stats.lastBid)) : '—'}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">${all.length ? 'No GC matches that search.' : 'No GCs yet. ' + (ro ? '' : 'Add one, or add the names below that already appear on your bids.')}</div>`}</div></div>
-      ${GCS.unlisted.length && !ro ? `<div class="panel"><div class="panel-head"><h3>On your bids, not in the CRM yet</h3></div><div class="panel-body" style="padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px">${GCS.unlisted.map((u, i) => `<button class="btn small" data-unl="${i}" type="button" title="Add ${esc(u.name)} to the CRM">+ ${esc(u.name)} <span style="color:var(--text-dim)">(${u.count})</span></button>`).join('')}</div></div>` : ''}`;
+    el.innerHTML = `<div class="page-head"><div><h2>Customer Relationships</h2></div>${ro ? '' : '<div><button class="btn primary" id="gcAdd" type="button">+ Add Contact</button></div>'}</div>
+            <div class="panel"><div class="panel-head" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="margin-right:auto;display:flex;gap:6px;flex-wrap:wrap">${[['all', 'All'], ['gc', 'General Contractors'], ['customer', 'General Customers']].map(([k, l]) => `<button class="btn small ${seg === k ? 'primary' : ''}" data-seg="${k}" type="button">${l} (${nSeg(k)})</button>`).join('')}</div><input id="gcQ" type="search" placeholder="Search name, city, phone…" value="${esc(q)}" style="max-width:260px">${off ? `<label style="font-size:12.5px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="gcOffBox" ${showOff ? 'checked' : ''}> Show ${off} turned off</label>` : ''}</div>
+      <div class="panel-body" style="padding:0">${rows.length ? `<table class="responsive-table"><thead><tr><th>Name</th><th>Phone</th><th>Address</th><th>Bids</th><th>Awards</th><th style="text-align:right">Awarded</th><th>Last bid</th></tr></thead><tbody>${rows.map(g => `<tr class="${g.active ? '' : 'off'}"><td data-label="Name"><button class="project-title-link" data-gc="${g.id}" type="button">${esc(g.name)}</button>${g.kind === 'customer' ? ' <span class="hint" style="display:inline">(customer)</span>' : ''}${g.active ? '' : ' <span class="hint" style="display:inline">(off)</span>'}</td><td data-label="Phone">${esc(g.phone) || '<span style="color:var(--text-faint)">—</span>'}</td><td data-label="Address">${esc([g.address, [g.city, g.state].filter(Boolean).join(', ')].filter(Boolean).join(', ')) || '<span style="color:var(--text-faint)">—</span>'}</td><td data-label="Bids">${g.stats.bids}</td><td data-label="Awards">${g.stats.won}</td><td data-label="Awarded" style="text-align:right">${g.stats.wonTotal ? money(g.stats.wonTotal) : '—'}</td><td data-label="Last bid">${g.stats.lastBid ? esc(fmtDate(g.stats.lastBid)) : '—'}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">${all.length ? 'No GC matches that search.' : 'No GCs yet. ' + (ro ? '' : 'Add one, or add the names below that already appear on your bids.')}</div>`}</div></div>
+      ${GCS.unlisted.length && !ro ? `<div class="panel"><div class="panel-head"><h3>On your bids, not in the CRM yet</h3></div><div class="panel-body" style="padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px">${GCS.unlisted.map((u, i) => `<button class="btn small" data-unl="${i}" type="button" title="Add ${esc(u.name)} to the CRM${u.pre && (u.pre.phone || u.pre.address) ? ' (address / phone filled in from the estimate)' : ''}">+ ${esc(u.name)} <span style="color:var(--text-dim)">(${u.count})</span></button>`).join('')}</div></div>` : ''}`;
     el.querySelectorAll('[data-gc]').forEach(b => b.onclick = () => { DETAIL = { id: Number(b.dataset.gc) }; draw(); });
-    el.querySelectorAll('[data-unl]').forEach(b => b.onclick = () => { DETAIL = { id: 'new', pre: { name: GCS.unlisted[Number(b.dataset.unl)].name } }; draw(); });
+    el.querySelectorAll('[data-unl]').forEach(b => b.onclick = () => { const u = GCS.unlisted[Number(b.dataset.unl)]; DETAIL = { id: 'new', pre: Object.assign({}, u.pre || {}, { name: u.name }) }; draw(); });
+    el.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { seg = b.dataset.seg; draw(); });
     const add = $('#gcAdd'); if(add) add.onclick = () => { DETAIL = { id: 'new' }; draw(); };
     const qi = $('#gcQ'); if(qi) qi.oninput = () => { q = qi.value; const pos = qi.selectionStart; draw(); const n = $('#gcQ'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} };
     const ob = $('#gcOffBox'); if(ob) ob.onchange = () => { showOff = ob.checked; draw(); };
@@ -2151,17 +2185,22 @@ async function openCatalogPicker(d, el, want){
   if(!d.lines.length){ d.lines.push({ id: uid_(), title: 'NEW LINE', amount: 0, source: 'manual', rows: [{ id: uid_(), text: 'Materials & Installation', head: true }] }); EST.dirty = true; esDraw(el); esDirty(el); }
   const sections = () => d.lines.filter(l => !isGen(l));
   if(!sections().length){ d.lines.push({ id: uid_(), title: 'NEW LINE', amount: 0, source: 'manual', rows: [] }); EST.dirty = true; esDraw(el); esDirty(el); }
-  const back = document.createElement('div'); back.className = 'pk-back'; let q = '', target = (sections().find(l => l.id === want) || sections().find(l => l.id === EST.lastLine) || sections()[0]).id;
+  const back = document.createElement('div'); back.className = 'pk-back'; let q = '', pcat = 'all', target = (sections().find(l => l.id === want) || sections().find(l => l.id === EST.lastLine) || sections()[0]).id;
   const close = () => back.remove();
   const draw = () => {
-    const items = C.items.filter(i => i.active && (!q || (i.name + ' ' + i.stockNo + ' ' + i.description).toLowerCase().includes(q)));
+    const pool = C.items.filter(i => i.active && (!q || q.split(/\s+/).filter(Boolean).every(w => (i.name + ' ' + i.stockNo + ' ' + i.description + ' ' + i.category).toLowerCase().includes(w)))), cats = (C.categories || []).filter(c => pool.some(i => i.category === c) || c === pcat);
+    if(pcat !== 'all' && !cats.includes(pcat)) pcat = 'all';
+    const items = pcat === 'all' ? pool : pool.filter(i => i.category === pcat);
     back.innerHTML = `<div class="pk" role="dialog" aria-label="Add from catalog"><div class="pk-h"><b>Add from catalog</b><input type="search" id="pkQ" placeholder="Search…" value="${esc(q)}"><button class="btn small ghost" id="pkX" type="button">Close</button></div>
+      <div class="pk-cats"><button class="btn small ${pcat === 'all' ? 'primary' : ''}" data-pc="all" type="button">All <span style="opacity:.7">${pool.length}</span></button>${cats.map(c => `<button class="btn small ${pcat === c ? 'primary' : ''}" data-pc="${esc(c)}" type="button">${esc(c)} <span style="opacity:.7">${pool.filter(i => i.category === c).length}</span></button>`).join('')}</div>
       <div class="pk-list">${items.map(i => `<div class="pk-it"><div class="nm"><b>${esc(i.name)}</b><small>${i.stockNo ? 'Stock# ' + esc(i.stockNo) + ' · ' : ''}${i.unitPrice == null ? 'price not set' : '$' + Number(i.unitPrice).toFixed(2) + ' per ' + esc(i.unit)}</small></div><input type="number" min="1" step="1" value="1" data-q="${i.id}" aria-label="Quantity"><button class="btn small" data-add="${i.id}" type="button">Add</button></div>`).join('') || '<div class="empty" style="padding:24px">Nothing matches.</div>'}</div>
       <div class="pk-f"><span>Add to line:</span><select id="pkLine" style="flex:1;min-width:0">${sections().map((l, n) => `<option value="${l.id}" ${l.id === target ? 'selected' : ''}>${n + 1}. ${esc((l.title || '').slice(0, 70))}</option>`).join('')}</select></div></div>`;
     back.querySelector('#pkX').onclick = close;
     back.onclick = e => { if(e.target === back) close(); };
     const fq = back.querySelector('#pkQ'); fq.oninput = () => { q = fq.value.toLowerCase(); target = back.querySelector('#pkLine').value; const pos = fq.selectionStart; draw(); const n = back.querySelector('#pkQ'); n.focus(); n.setSelectionRange(pos, pos); };
     back.querySelector('#pkLine').onchange = e => { target = e.target.value; };
+    back.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { target = back.querySelector('#pkLine').value; pcat = b.dataset.pc; draw(); });
+    if(!items.length) back.querySelector('.pk-list').innerHTML = '<div class="empty" style="padding:24px">Nothing matches. Try another bubble or clear the search.</div>';
     back.querySelectorAll('[data-add]').forEach(btn => btn.onclick = () => {
       const i = C.items.find(x => x.id === Number(btn.dataset.add)), qty = Math.max(1, Math.round(Number(back.querySelector(`[data-q="${i.id}"]`).value) || 1)), l = d.lines.find(x => x.id === back.querySelector('#pkLine').value);
       const row = { id: uid_(), text: (i.stockNo ? 'Stock#: ' + i.stockNo + ' - ' : '') + (i.description || i.name) + ' - QTY ' + qty, head: false, catalogId: i.id, priced: true, qty, price: i.unitPrice == null ? '' : i.unitPrice, ext: 0 };
@@ -2376,16 +2415,12 @@ function genHtml(l, ro){
 const rowExt = r => r2c((r.catalogId ? (Number(r.qty) || 0) : 1) * (Number(r.price) || 0));
 function rowPriceHtml(l, r, ro){
   const cat = !!r.catalogId, tip = cat ? 'Quantity x catalog unit price' : 'Price of this entry';
-  return `<span class="es-rp" title="${tip}">${cat ? `<input class="es-rq" data-rq="${r.id}" type="number" min="0" step="1" value="${esc(r.qty == null ? 1 : r.qty)}" ${ro ? 'disabled' : ''} aria-label="Quantity"><span class="es-rt">×</span>` : ''}<span class="es-rt">$</span><input class="es-rpi" data-rp="${r.id}" type="number" min="0" step="0.01" value="${r.price === '' || r.price == null ? '' : esc(r.price)}" placeholder="0.00" ${ro ? 'disabled' : ''} aria-label="${cat ? 'Unit price' : 'Price'}">${cat ? `<span class="es-rt">=</span><b class="es-rx" data-rx="${r.id}">$${rowExt(r).toFixed(2)}</b>` : ''}<span class="es-eff" data-eff="${r.id}"></span></span>`;
+  return `<span class="es-rp" title="${tip}">${cat ? '<span class="es-fc">From catalog</span>' : ''}${cat ? `<input class="es-rq" data-rq="${r.id}" type="number" min="0" step="1" value="${esc(r.qty == null ? 1 : r.qty)}" ${ro ? 'disabled' : ''} aria-label="Quantity"><span class="es-rt">×</span>` : ''}<span class="es-rt">$</span><input class="es-rpi" data-rp="${r.id}" type="number" min="0" step="0.01" value="${r.price === '' || r.price == null ? '' : esc(r.price)}" placeholder="0.00" ${ro ? 'disabled' : ''} aria-label="${cat ? 'Unit price' : 'Price'}">${cat ? `<span class="es-rt">=</span><b class="es-rx" data-rx="${r.id}">$${rowExt(r).toFixed(2)}</b>` : ''}<span class="es-eff" data-eff="${r.id}"></span></span>`;
 }
-// what makes up a section's price (shown to the Estimator only)
+// the section price adjustment: one line under the rows, only when the Estimator adds one (+ Section Price) or one exists
 function lineBuild(l){
-  const pr = (l.rows || []).filter(r => r.priced), mod = Number(l.mod) || 0; if((!pr.length && !mod) || isGen(l)) return '';
-  const it = r2c(pr.reduce((a, r) => a + (Number(r.ext) || 0), 0)), tot = r2c(l.amount), oth = r2c(tot - it - mod), pct = it > 0 ? mod / it * 100 : null;
-  return `<div class="es-brk" data-brk="${l.id}"><b>How this price adds up</b> <span>(for you only; not on the estimate)</span>
-    <div class="es-bk-row"><span data-bk="it">${pr.length} priced row${pr.length === 1 ? '' : 's'}: $${it.toFixed(2)}</span><span data-bk="oth">${Math.abs(oth) >= 0.005 ? ' · other / typed: $' + oth.toFixed(2) : ''}</span></div>
-    <div class="es-bk-row"><label title="Add or take away money for this whole section. The catalog numbers stay firm; the difference is spread across the priced rows above (shown beside each one).">Section modifier $ <input class="es-mod" data-mod="${l.id}" type="number" step="0.01" value="${mod ? esc(mod) : ''}" placeholder="0.00" ${EST.ro ? 'disabled' : ''} aria-label="Section price modifier in dollars, plus or minus"></label><span data-bk="pct">${pct != null && mod ? (pct >= 0 ? '+' : '') + pct.toFixed(1) + '% of the priced rows' : ''}</span></div>
-    <div class="es-bk-row"><b data-bk="tot">Section total $${tot.toFixed(2)}</b></div></div>`;
+  const mod = Number(l.mod) || 0; if(isGen(l) || (!mod && !(EST.modOpen && EST.modOpen.has(l.id)))) return '';
+  return `<div class="es-modline" data-brk="${l.id}"><span class="es-ml-t" title="Add or take away money for this whole section. The catalog numbers stay firm; the difference is spread across the priced rows (shown beside each one). Not printed.">Section price adjustment (up or down)</span><span class="es-rt">$</span><input class="es-mod" data-mod="${l.id}" type="number" step="0.01" value="${mod ? esc(mod) : ''}" placeholder="0.00" ${EST.ro ? 'disabled' : ''} aria-label="Section price adjustment in dollars, plus or minus">${EST.ro ? '' : `<button class="es-x" data-modx="${l.id}" type="button" title="Remove this adjustment">✕</button>`}</div>`;
 }
 // each priced row's share of the section modifier, in whole cents (the last row takes the rounding), for display only
 function lineSpread(l){
@@ -2402,7 +2437,6 @@ function lineSetMod(l, v, el){
   const m = v === '' ? 0 : (Number(v) || 0), delta = m - (Number(l.mod) || 0); l.mod = m;
   l.amount = Math.max(0, r2c((Number(l.amount) || 0) + delta));
   const ai = el.querySelector(`[data-la="${l.id}"]`); if(ai) ai.value = Number(l.amount).toFixed(2);
-  const bk = el.querySelector(`[data-brk="${l.id}"]`); if(bk){ const t = document.createElement('div'); t.innerHTML = lineBuild(l); const nb = t.firstChild; if(nb){ ['it', 'oth', 'pct', 'tot'].forEach(k => { const a = bk.querySelector(`[data-bk="${k}"]`), b2 = nb.querySelector(`[data-bk="${k}"]`); if(a && b2) a.textContent = b2.textContent; }); } }
   paintSpread(l, el); esDirty(el);
 }
 // change a priced row (or add / remove one) and carry the difference into its section's price
@@ -2411,7 +2445,6 @@ function rowSetExt(l, r, el){
   l.amount = Math.max(0, r2c((Number(l.amount) || 0) + delta));
   const ai = el.querySelector(`[data-la="${l.id}"]`); if(ai){ ai.value = Number(l.amount).toFixed(2); }
   const rx = el.querySelector(`[data-rx="${r.id}"]`); if(rx) rx.textContent = '$' + ext.toFixed(2);
-  const bk = el.querySelector(`[data-brk="${l.id}"]`); if(bk){ const t = document.createElement('div'); t.innerHTML = lineBuild(l); if(t.firstChild) bk.replaceWith(t.firstChild); }
   paintSpread(l, el); esDirty(el);
 }
 function esDraw(el){
@@ -2425,7 +2458,7 @@ function esDraw(el){
     ${l.source === 'ai' && l.aiNote ? `<div class="es-ainote">${esc(l.aiNote)}</div>` : ''}
     ${l.source === 'ai' && l.assumptions && l.assumptions.length ? `<div class="es-assume"><b>Assumed:</b> ${l.assumptions.map(x => esc(x)).join(' · ')}</div>` : ''}
     ${isGen(l) ? genHtml(l, ro) + (Number(l.lump) > 0 ? `<div class="es-gi" style="padding:4px 12px"><span class="mut" style="flex:1">Amount not yet split between the items above</span><span class="es-price"><span>$</span><input data-glump="${l.id}" type="number" step="0.01" min="0" value="${Number(l.lump)}" ${ro ? 'disabled' : ''}></span></div>` : '') : `<div class="es-rows" data-rows="${l.id}">${(l.rows || []).map(r => rowHtml(l, r)).join('')}</div>`}
-    ${ro || isGen(l) ? '' : `${lineBuild(l)}<div class="es-add"><button type="button" data-rcat="${l.id}">+ From Catalog</button><button type="button" data-radd="${l.id}">+ Manual Entry</button></div>`}</div>`;
+    ${ro || isGen(l) ? '' : `${lineBuild(l)}<div class="es-add"><button type="button" data-rcat="${l.id}">+ From Catalog</button><button type="button" data-radd="${l.id}">+ Manual Entry</button><button type="button" data-modadd="${l.id}" title="Add a number that moves this section's price up or down">+ Section Price</button></div>`}</div>`;
   EST.el = el;
   el.innerHTML = `${catBanner()}<div class="es-wrap"><div class="es-main">
     <div id="aiBox" class="es-aibox"></div>
@@ -2506,13 +2539,14 @@ async function aiApply(el, run){
   d.aiRun = { runId: run.id, at: run.finishedAt || Date.now(), model: run.model, reading: dr.reading, questions: dr.questions, qdone: false, missing: dr.missing, contacts: dr.bid.contacts || [], files: run.files, skipped: run.skipped, lines: dr.lines.length, byName: run.startedBy };
   // bid details found in the email fill only EMPTY fields (never overwrite what the Estimator typed); a start date already past is skipped so the bid is not auto-Lost
   const patch = {}, F = dr.bid, T = iso(new Date());
-  [['customer'], ['storeNumber'], ['address'], ['city'], ['state'], ['bidDue'], ['startDate'], ['endDate']].forEach(([k]) => { if(F[k] && !b[k]) patch[k] = F[k]; });
+  [['customer'], ['locationName'], ['storeNumber'], ['address'], ['city'], ['state'], ['bidDue'], ['startDate'], ['endDate']].forEach(([k]) => { if(F[k] && !b[k]) patch[k] = F[k]; });
   if(patch.startDate && patch.startDate <= T) delete patch.startDate;
   // A bid still named after its first file (the New Bid dialog names it that way) gets the job's real name from the documents.
   const nrm = x => String(x || '').toLowerCase().replace(/\.[a-z0-9]{2,4}$/, '').replace(/[_\s]+/g, ' ').trim();
-  if(F.projectName && (run.files || []).some(f => nrm(f.name) === nrm(b.name))) patch.name = F.projectName;
+  if(F.locationName && !b.locationName && (run.files || []).some(f => nrm(f.name) === nrm(b.name) || !b.name)) { patch.locationName = F.locationName; if(!patch.storeNumber && !b.storeNumber && F.storeNumber) patch.storeNumber = F.storeNumber; }
+  else if(F.projectName && (run.files || []).some(f => nrm(f.name) === nrm(b.name))) patch.name = F.projectName;
   if(Object.keys(patch).length){ try{ const r = await api('PATCH', '/bids/' + b.id, patch); const nb = r && r.bid ? r.bid : patch; Object.assign(b, nb); const bb = BIDS.find(x => x.id === b.id); if(bb) Object.assign(bb, nb); }catch(e){} }
-  if(patch.name || patch.address || patch.city || patch.state || patch.startDate || patch.endDate) await esAutoNotes(el);   // the Destination / Address / Distance notes follow the real name and address
+  if(patch.name || patch.locationName || patch.address || patch.city || patch.state || patch.startDate || patch.endDate) await esAutoNotes(el);   // the Destination / Address / Distance notes follow the real name and address
   EST.dirty = true; esDraw(el); esDirty(el);
   await esSaveNow(el); const bar = $('#esBar'); if(bar && !EST.dirty) bar.style.display = 'none';
   aiPaint(el);
@@ -2559,6 +2593,13 @@ function aiQWire(el){
     }catch(e){ go.disabled = false; if(msg) msg.textContent = (e && e.message) || 'Could not apply. Your draft is unchanged.'; }
   };
 }
+// The AI read a customer that is not in the CRM: offer one click to add it, pre-filled from this estimate
+function aiGcBanner(b, d, ro){
+  const nm = String(b.customer || '').trim();
+  if(ro || !nm || /[»?]|add opportunity/i.test(nm) || nm.length > 90 || !GCS || !GCS.canEdit) return '';
+  if(gcFind(nm) || GCS.gcs.some(g => (g.bids || []).some(x => x.id === b.id && String(x.customer || '').trim() === nm))) return '';
+  return `<div class="es-hint" style="margin-top:8px;padding:8px 10px;background:#fff8e1;border:1px solid #f0d98a;border-radius:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px"><b>${esc(nm)}</b> is not in the CRM yet.</span><button class="btn small primary" id="aiGcAdd" type="button" data-name="${esc(nm)}">Add to CRM</button></div>`;
+}
 function aiPaint(el){
   const box = $('#aiBox'); if(!box || !EST || !EST.bid) return;
   const b = EST.bid, d = EST.doc, run = AIX.bidId === b.id ? AIX.run : null, ar = d.aiRun, ro = EST.ro;
@@ -2576,11 +2617,13 @@ function aiPaint(el){
   const li = a => a && a.length ? '<ul>' + a.map(x => '<li>' + E(x) + '</li>').join('') + '</ul>' : '';
   box.innerHTML = `<div class="es-aic"><div style="display:flex;gap:8px;align-items:center"><h4 style="margin:0;flex:1">Estimator AI drafted ${nsec} section${nsec === 1 ? '' : 's'}</h4><button class="btn small ghost" id="aiHide" type="button">Hide</button></div>
     <div class="es-hint" style="margin-top:4px">Nothing here is final. Check each line, add prices, drag things where you want them, then tick “Reviewed”.</div>
+    ${aiGcBanner(b, d, ro)}
     ${aiQHtml(ar, ro)}
     ${ar.missing && ar.missing.length ? '<details open><summary>Critical info not found in files (' + ar.missing.length + ')</summary>' + li(ar.missing) + '</details>' : ''}
     ${(ar.skipped || []).length ? '<details><summary>Files the AI could not read (' + ar.skipped.length + ')</summary>' + li(ar.skipped.map(f => f.name + ': ' + f.why)) + '</details>' : ''}
     <div class="es-hint" style="margin-top:6px">${E(ar.byName || 'Estimator AI')} · ${E(new Date(ar.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</div></div>`;
   $('#aiHide').onclick = () => { AIX.hide[b.id] = true; aiPaint(el); };
+  const gb = $('#aiGcAdd'); if(gb) gb.onclick = () => { if(EST.dirty && !confirm('You have unsaved changes to this estimate. Leave anyway? (Save first to keep them.)')) return; CRM_PRE = Object.assign(gcFromDoc(d), { name: gb.dataset.name }); VIEW = 'crm'; OPEN_BID = null; render(); };
   aiQWire(el);
 }
 function esWire(el){
@@ -2610,6 +2653,8 @@ function esWire(el){
   on('[data-ldel]', 'click', x => { d.lines = d.lines.filter(l => l.id !== x.dataset.ldel); EST.dirty = true; esDraw(el); esDirty(el); });
   on('[data-rdel]', 'click', x => { const l = L(x.dataset.line), gone = l.rows.find(r => r.id === x.dataset.rdel); if(gone && gone.priced && Number(gone.ext)) l.amount = Math.max(0, r2c((Number(l.amount) || 0) - Number(gone.ext))); l.rows = l.rows.filter(r => r.id !== x.dataset.rdel); esDraw(el); esDirty(el); });
   on('[data-mod]', 'input', x => lineSetMod(L(x.dataset.mod), x.value, el));
+  on('[data-modadd]', 'click', x => { (EST.modOpen = EST.modOpen || new Set()).add(x.dataset.modadd); esDraw(el); const i = el.querySelector(`[data-mod="${x.dataset.modadd}"]`); if(i) i.focus(); });
+  on('[data-modx]', 'click', x => { const l = L(x.dataset.modx); lineSetMod(l, '', el); if(EST.modOpen) EST.modOpen.delete(l.id); esDraw(el); });
   d.lines.forEach(l => { if(Number(l.mod)) paintSpread(l, el); });
   on('[data-rcat]', 'click', x => openCatalogPicker(d, el, x.dataset.rcat));
   on('[data-rq],[data-rp]', 'input', x => { const rid = x.dataset.rq || x.dataset.rp, l = d.lines.find(l => (l.rows || []).some(r => r.id === rid)), r = l && l.rows.find(r => r.id === rid); if(!r) return;
