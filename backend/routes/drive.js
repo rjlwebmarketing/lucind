@@ -12,7 +12,8 @@ const gd = require('../lib/gdrive');
 const DIR = process.env.FILES_DIR || path.join(__dirname, '..', 'data', 'files');
 const drive = gd.make({ pool, getSetting, setSetting, dir: DIR, audit });
 const APP_URL = () => process.env.APP_URL || 'https://go.lucasindustrial.us';
-const API_URL = req => process.env.API_URL || process.env.PUBLIC_BACKEND_URL || (req.headers['x-forwarded-proto'] || req.protocol) + '://' + req.get('host');
+// PUBLIC_BACKEND_URL ends in /pm for the Project Manager; the estimator's routes are not under /pm.
+const API_URL = req => String(process.env.API_URL || process.env.PUBLIC_BACKEND_URL || ((req.headers['x-forwarded-proto'] || req.protocol) + '://' + req.get('host'))).replace(/\/+$/, '').replace(/\/pm$/, '');
 const redirectUri = req => API_URL(req) + '/api/estimator/drive/callback';
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const sign = s => crypto.createHmac('sha256', drive.cfg().secret || 'x').update(s).digest('hex').slice(0, 32);
