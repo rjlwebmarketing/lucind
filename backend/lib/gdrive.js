@@ -23,6 +23,7 @@ function parseFolderName(name){
 }
 const kindFor = (name, mime) => {
   const n = String(name || '').toLowerCase();
+  if(/pay\s*app/.test(n)) return 'Pay applications';
   if(/^(?:rev\s*\d+\s*-\s*)?(?:.*)(?:estimate|bid submission)/.test(n) && /\.pdf$/.test(n)) return 'Bid documents';
   if(/drawing|plan set|plans?\b|\bset\b|\bdwg\b|\.dwg$|\.dxf$|sheet|elevation|detail/.test(n)) return 'Drawings';
   if(/contract|signed|docusign|\bco\b|change order|agreement/.test(n)) return 'Contracts';

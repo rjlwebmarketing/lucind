@@ -567,6 +567,7 @@ async function ensureSchema(){
   try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN labor_cost DECIMAL(14,2) NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN markup_pct DECIMAL(7,2) NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE est_bids ADD COLUMN deleted_at BIGINT NULL'); }catch(e){ /* already there */ }
+  try{ await pool.query('ALTER TABLE est_bids ADD COLUMN merged_into BIGINT NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE media_files ADD COLUMN share_ok TINYINT NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE audit_log ADD COLUMN user_username VARCHAR(40) NULL'); }catch(e){ /* already there */ }
   try{ await require('./codes').backfillBidCodes(); }catch(e){ console.error('bid code backfill failed', e); }

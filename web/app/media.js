@@ -4,7 +4,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const size = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   const when = t => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  const IMG = /^(jpe?g|png|gif|webp)$/, ORDER = ['Drawings', 'Bid documents', 'Contracts', 'Bill of Lading', 'Delivery Photos', 'Reports', 'Photos', 'Other'];
+  const IMG = /^(jpe?g|png|gif|webp|heic|heif)$/, PAGE = 25, ORDER = ['Drawings', 'Bid documents', 'Contracts', 'Pay applications', 'Bill of Lading', 'Delivery Photos', 'Reports', 'Photos', 'Other'];
   const ICON = { pdf: '📄', dwg: '📐', dxf: '📐', xls: '📊', xlsx: '📊', csv: '📊', doc: '📝', docx: '📝', zip: '🗜', mp4: '🎞', mov: '🎞' };
   const css2 = `.mp-md{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:100001;display:flex;align-items:flex-start;justify-content:center;padding:6vh 12px;overflow:auto}.mp-mc{background:var(--panel,#fff);color:var(--text,#1d1d1d);border-radius:14px;width:min(560px,100%);padding:20px}.mp-mc h3{margin:0 0 6px;font-size:17px}.mp-mc label{display:block;font-size:12.5px;font-weight:600;margin:12px 0 0}.mp-mc input:not([type=checkbox]),.mp-mc textarea,.mp-mc select{box-sizing:border-box;display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid var(--line,#ccc);border-radius:8px;font:inherit;font-weight:400;background:var(--panel,#fff);color:inherit}.mp-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.mp-ck{display:flex!important;gap:8px;align-items:center;font-weight:400!important}.mp-s{font-size:13px;color:var(--text-dim,#666);margin:4px 0}.mp-er{color:#b3261e;font-size:13px;min-height:18px;margin-top:8px}.mp-bt{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:16px}.mp-sl{display:flex;gap:8px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line,#eee);font-size:13px}.mp-sl small{display:block;color:var(--text-dim,#777);font-size:11.5px;margin-top:2px}.mp-lg{font-size:11.5px;color:var(--text-dim,#666);margin-top:6px}@media(max-width:520px){.mp-two{grid-template-columns:1fr}}`;
   const css = `.mp{border:1px solid var(--line,#ddd);border-radius:10px;background:var(--panel,#fff);margin:6px 0 14px}.mp-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 14px;border-bottom:1px solid var(--line,#ddd)}.mp-h b{font-size:14px}.mp-h .sp{flex:1}
@@ -30,7 +30,7 @@
   }
   function mount(el, o){
     const A = o.api + '/api/media', tok = () => typeof o.token === 'function' ? o.token() : o.token, H = () => ({ Authorization: 'Bearer ' + tok() });
-    const blobs = {}; let S = null, showHidden = false, sortMode = 'new';
+    const blobs = {}; let S = null, showHidden = false, sortMode = 'new', page = 0, query = '', onlyThis = false, kindF = '';
     try{ sortMode = localStorage.getItem('mpSort') || 'new'; }catch(e){}   // a remembered per-viewer choice: new | old | cat
     const get = async path => { const r = await fetch(A + path, { headers: H() }); const j = await r.json().catch(() => ({})); if(!r.ok) throw Object.assign(new Error(j.error || 'failed'), j); return j; };
     const post = async (path, body) => { const r = await fetch(A + path, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, H()), body: JSON.stringify(body || {}) }); const j = await r.json().catch(() => ({})); if(!r.ok) throw Object.assign(new Error(j.error || 'failed'), j); return j; };
@@ -44,8 +44,21 @@
       }catch(e){ alert(e.message); }
     }
     async function save(f){ try{ const a = document.createElement('a'); a.href = await linkOf(f, true); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); }catch(e){ alert(e.message); } }
-    async function thumbs(){ for(const f of S.files.filter(f => IMG.test(f.ext) && f.size < 8e6).slice(0, 60)){ const t = el.querySelector(`[data-t="${f.id}"]`); if(!t) continue;
-      try{ blobs[f.id] = blobs[f.id] || await blobOf(f); t.innerHTML = `<img src="${blobs[f.id]}" alt="">`; }catch(e){} } }
+    const thumbOf = async f => { const r = await fetch(A + '/' + f.id + '/thumb', { headers: H() }); if(!r.ok) throw new Error('no preview'); return URL.createObjectURL(await r.blob()); };
+    async function thumbs(){ for(const f of shown.filter(f => IMG.test(f.ext))){ const t = el.querySelector(`[data-t="${f.id}"]`); if(!t) continue;
+      try{ blobs[f.id] = blobs[f.id] || await thumbOf(f); if(t.isConnected) t.innerHTML = `<img src="${blobs[f.id]}" alt="">`; }catch(e){} } }
+    let shown = [];
+    const numRe = () => o.legacy ? new RegExp('(?<!\\d)' + String(o.legacy).replace(/\D/g, '') + '(?!\\d)') : null;
+    // The bar under the header: same height as the neighbouring card, files scroll inside it.
+    function fit(){
+      const card = el.closest('.bp-card'), g = el.querySelector('.mp-g'); if(!card || !g) return;
+      g.style.maxHeight = 'none'; g.style.overflowY = 'visible';
+      const peer = card.parentElement && card.parentElement.querySelector('.bp-card.bp-details');
+      if(!peer || peer === card || Math.abs(peer.getBoundingClientRect().left - card.getBoundingClientRect().left) < 20) { g.style.maxHeight = '70vh'; g.style.overflowY = 'auto'; return; }
+      const room = peer.offsetHeight - (card.offsetHeight - g.offsetHeight) - 12;
+      g.style.maxHeight = Math.max(320, room) + 'px'; g.style.overflowY = 'auto';
+    }
+    if(window.ResizeObserver){ const ro = new ResizeObserver(() => { clearTimeout(fit.t); fit.t = setTimeout(() => { if(el.isConnected) fit(); }, 80); }); const c = el.closest('.bp-card'); const peer = c && c.parentElement && c.parentElement.querySelector('.bp-card.bp-details'); if(peer) ro.observe(peer); }
     function row(f, showKind){
       const mine = S.me === f.uploadedById;
       return `<div class="mp-r ${f.hidden ? 'mp-hid' : ''}"><div class="mp-ic" data-t="${f.id}">${ICON[f.ext] || '📎'}</div>
@@ -57,22 +70,41 @@
         ${mine || S.canHide ? `<button class="mp-b" data-c="${f.id}" type="button" title="Edit note">✎</button>` : ''}
         ${S.canHide ? (f.hidden ? `<button class="mp-b" data-u="${f.id}" type="button">Restore</button>` : `<button class="mp-b" data-h="${f.id}" type="button" title="${esc(o.hideTip || 'Hide (Owner only). Nothing is deleted.')}">Hide</button>`) : ''}</div>`;
     }
-    function draw(){
+    let busy = false, again = false;
+    function draw(){ if(busy){ again = true; return; } busy = true; try{ draw0(); } finally{ busy = false; } if(again){ again = false; draw(); } }
+    function draw0(){
       const byDate = (a, b) => (sortMode === 'old' ? 1 : -1) * ((a.uploadedAt - b.uploadedAt) || (Number(a.id) - Number(b.id)));
-      const vis = S.files.filter(f => !f.hidden).sort(byDate), hid = S.files.filter(f => f.hidden).sort(byDate);
+      const nre = onlyThis ? numRe() : null, q = query.trim().toLowerCase();
+      const passK = f => !kindF || f.kind === kindF;
+      const pass = f => passK(f) && (!q || (f.name + ' ' + (f.caption || '')).toLowerCase().includes(q)) && (!nre || nre.test(f.name + ' ' + (f.caption || '')));
+      const allVis = S.files.filter(f => !f.hidden), base = allVis.filter(f => { const k = kindF; kindF = ''; const r = pass(f); kindF = k; return r; }), vis = allVis.filter(pass).sort(byDate), hid = S.files.filter(f => f.hidden).sort(byDate);
+      if(sortMode === 'cat'){ const rank = f => { const i = ORDER.indexOf(f.kind); return i < 0 ? 99 : i; }; vis.sort((a, b) => rank(a) - rank(b) || byDate(a, b)); }
+      const pages = Math.max(1, Math.ceil(vis.length / PAGE)); if(page >= pages) page = pages - 1; if(page < 0) page = 0;
+      shown = vis.slice(page * PAGE, page * PAGE + PAGE);
+      const kindList = ORDER.filter(k => allVis.some(f => f.kind === k)).concat([...new Set(allVis.map(f => f.kind))].filter(k => !ORDER.includes(k) && k));
+      const hasDrive = !!o.legacy && allVis.some(f => String(f.caption || '').startsWith('From Google Drive'));
       const dayKey = f => new Date(f.uploadedAt).toLocaleDateString('en-CA');   // local calendar day
       const dayHead = f => new Date(f.uploadedAt).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
       let lastDay = '';
-      const dated = vis.map(f => { const k = dayKey(f), h = k !== lastDay ? `<h4>${esc(dayHead(f))}</h4>` : ''; lastDay = k; return h + row(f, true); }).join('');
+      const dated = shown.map(f => { const k = dayKey(f), h = k !== lastDay ? `<h4>${esc(dayHead(f))}</h4>` : ''; lastDay = k; return h + row(f, true); }).join('');
+      let lastKind = null; const catted = shown.map(f => { const h = f.kind !== lastKind ? `<h4>${esc(f.kind)}</h4>` : ''; lastKind = f.kind; return h + row(f, false); }).join('');
+      const pager = vis.length > PAGE ? `<div style="display:flex;gap:8px;align-items:center;justify-content:center;padding:10px 0;font-size:12.5px"><button class="btn small" id="mpPrev" type="button"${page === 0 ? ' disabled' : ''}>◀ Prev</button><span>${page * PAGE + 1}–${Math.min(vis.length, page * PAGE + PAGE)} of ${vis.length}</span><button class="btn small" id="mpNext" type="button"${page >= pages - 1 ? ' disabled' : ''}>Next ▶</button></div>` : '';
       const kinds = ORDER.filter(k => vis.some(f => f.kind === k)).concat([...new Set(vis.map(f => f.kind))].filter(k => !ORDER.includes(k)));
-      el.innerHTML = `<div class="mp"><div class="mp-h"><b>${esc(o.title || 'Files')}</b><span class="mp-tag" style="margin:0;background:var(--panel-2,#eef)">${vis.length}</span><span class="sp"></span>
+      el.innerHTML = `<div class="mp"><div class="mp-h"><b>${esc(o.title || 'Files')}</b><span class="mp-tag" style="margin:0;background:var(--panel-2,#eef)">${vis.length}${vis.length !== allVis.length ? ' of ' + allVis.length : ''}</span><span class="sp"></span>
+        <input id="mpq" type="search" placeholder="Search files" value="${esc(query)}" style="font-size:12px;padding:4px 8px;width:130px">
+        ${hasDrive ? `<select id="mpo" style="font-size:12px;padding:4px" title="A project folder can hold several estimates for the same store"><option value="0"${onlyThis ? '' : ' selected'}>All files in the project folder</option><option value="1"${onlyThis ? ' selected' : ''}>Only this estimate (#${esc(o.legacy)})</option></select>` : ''}
         <select id="mps" style="font-size:12px;padding:4px" title="How the files are ordered"><option value="new"${sortMode === 'new' ? ' selected' : ''}>Date: newest first</option><option value="old"${sortMode === 'old' ? ' selected' : ''}>Date: oldest first</option><option value="cat"${sortMode === 'cat' ? ' selected' : ''}>By category</option></select>
         ${S.canShare ? '<button class="btn small" id="mpl" type="button" title="Links you have sent to people outside the company">Shared links</button>' : ''}
-        ${S.canAdd ? `<select id="mpk" style="font-size:12px;padding:4px" title="Category for the files you add"><option value="">Category: automatic</option>${S.kinds.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('')}</select><button class="btn small primary" id="mpb" type="button">Add files</button><input type="file" id="mpf" multiple hidden>` : ''}</div>
+        ${S.canAdd ? `<button class="btn small primary" id="mpb" type="button" title="${kindF ? 'Files you add go under ' + esc(kindF) : 'Category is picked automatically'}">Add files${kindF ? ' to ' + esc(kindF) : ''}</button><input type="file" id="mpf" multiple hidden>` : ''}</div>
+        <div class="mp-kb" style="display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px 0">${[['', 'All']].concat(kindList.map(k => [k, k])).map(([k, l]) => `<button class="btn small ${kindF === k ? 'primary' : ''}" data-kf="${esc(k)}" type="button">${esc(l)} <span style="opacity:.7">${k ? base.filter(f => f.kind === k).length : base.length}</span></button>`).join('')}</div>
         ${S.canAdd ? `<div class="mp-drop" id="mpd">${o.dropText ? esc(o.dropText) : `Drag drawings, PDFs or photos here, or use “Add files”. Large drawing sets are fine (up to ${Math.round(S.maxMb / 1024)} GB each). Files are never deleted.`}<div id="mpp"></div></div>` : ''}
-        <div class="mp-g">${vis.length && sortMode !== 'cat' ? dated : kinds.length ? kinds.map(k => `<h4>${esc(k)}</h4>${vis.filter(f => f.kind === k).map(row).join('')}`).join('') : '<div style="padding:10px 0;color:var(--text-dim,#777);font-size:13px">No files yet.</div>'}
+        <div class="mp-g">${vis.length ? (sortMode !== 'cat' ? dated : catted) + pager : `<div style="padding:10px 0;color:var(--text-dim,#777);font-size:13px">${allVis.length ? 'No files match.' : 'No files yet.'}</div>`}
         ${hid.length ? `<h4 style="margin-top:16px"><a id="mph" style="cursor:pointer">${showHidden ? '▾' : '▸'} Hidden files (${hid.length})</a></h4>${showHidden ? hid.map(row).join('') : ''}` : ''}</div></div>`;
-      const ms = el.querySelector('#mps'); if(ms) ms.onchange = () => { sortMode = ms.value; try{ localStorage.setItem('mpSort', sortMode); }catch(e){} draw(); };
+      el.querySelectorAll('[data-kf]').forEach(b => b.onclick = () => { kindF = b.dataset.kf; page = 0; draw(); });
+      const mq = el.querySelector('#mpq'); if(mq) mq.onchange = () => { query = mq.value; page = 0; draw(); };
+      const mo = el.querySelector('#mpo'); if(mo) mo.onchange = () => { onlyThis = mo.value === '1'; page = 0; draw(); };
+      const pv = el.querySelector('#mpPrev'), nx = el.querySelector('#mpNext'); if(pv) pv.onclick = () => { page--; draw(); const g = el.querySelector('.mp-g'); if(g) g.scrollTop = 0; }; if(nx) nx.onclick = () => { page++; draw(); const g = el.querySelector('.mp-g'); if(g) g.scrollTop = 0; };
+      const ms = el.querySelector('#mps'); if(ms) ms.onchange = () => { page = 0; sortMode = ms.value; try{ localStorage.setItem('mpSort', sortMode); }catch(e){} draw(); };
       el.querySelectorAll('[data-o]').forEach(a => a.onclick = () => open(S.files.find(f => f.id == a.dataset.o)));
       el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => save(S.files.find(f => f.id == b.dataset.d)));
       el.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => shareDialog(S.files.find(f => f.id == b.dataset.sh)));
@@ -88,14 +120,15 @@
         el.querySelector('#mpb').onclick = () => inp.click(); inp.onchange = () => upload([...inp.files]);
         ['dragover', 'dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); })); ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
         drop.addEventListener('drop', e => { collect(e.dataTransfer).then(fs => { if(fs.length) upload(fs); }); }); }
-      thumbs();
+      thumbs(); fit();
+      if(query){ const i = el.querySelector('#mpq'); if(i){ i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
     }
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const sendChunk = (uid, offset, blob, onProg) => new Promise((res, rej) => { const x = new XMLHttpRequest(); x.open('PUT', A + '/upload/' + uid + '?offset=' + offset); x.setRequestHeader('Authorization', 'Bearer ' + tok()); x.setRequestHeader('Content-Type', 'application/octet-stream');
       x.upload.onprogress = e => { if(e.lengthComputable) onProg(e.loaded); }; x.onload = () => { let j = {}; try{ j = JSON.parse(x.responseText); }catch(e){} x.status === 200 ? res(j) : rej(Object.assign(new Error(j.error || 'failed'), { status: x.status, body: j })); }; x.onerror = () => rej(Object.assign(new Error('network'), { status: 0 })); x.send(blob); });
     // Big files go up in 8 MB pieces; a dropped connection picks up where it left off instead of starting over.
     async function one(file){
-      let k = el.querySelector('#mpk') ? el.querySelector('#mpk').value : ''; if(!k && o.guessKind) k = o.guessKind(file.name) || ''; const pr = el.querySelector('#mpp'), bar = document.createElement('div'); bar.className = 'mp-prog'; bar.innerHTML = '<i></i>'; const lab = document.createElement('div'); lab.style.cssText = 'font-size:11px;margin-top:6px'; lab.textContent = file.name; pr.append(lab, bar);
+      let k = kindF; if(!k && o.guessKind) k = o.guessKind(file.name) || ''; const pr = el.querySelector('#mpp'), bar = document.createElement('div'); bar.className = 'mp-prog'; bar.innerHTML = '<i></i>'; const lab = document.createElement('div'); lab.style.cssText = 'font-size:11px;margin-top:6px'; lab.textContent = file.name; pr.append(lab, bar);
       const fail = m => { lab.innerHTML = '<span style="color:#D32F2F">✗ ' + esc(file.name) + ': ' + esc(m) + '</span>'; };
       try{
         const st = await post('/upload', { type: o.type, id: o.id, name: file.name, size: file.size, kind: k });

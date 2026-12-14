@@ -22,6 +22,10 @@ router.get('/dl/:token', async (req, res) => {
   if(!rows.length) return res.status(404).send('Not found');
   const f = rows[0], ext = extOf(f.name), full = path.join(DIR, path.basename(f.stored_name));
   if(!fs.existsSync(full)) return res.status(410).send('File is missing on disk');
+  if(isHeic(ext) && !req.query.download){
+    try{ const j = await viewJpeg(f); return res.sendFile(j, { headers: { 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline; filename="' + encodeURIComponent(f.name.replace(/\.[^.]+$/, '') + '.jpg') + '"' }, dotfiles: 'allow' }); }
+    catch(e){ console.error('[media] heic', e.message); return res.status(415).send('This photo could not be converted for viewing. Use Download to get the original.'); }
+  }
   const inline = !!INLINE[ext] && !req.query.download;
   res.sendFile(full, { headers: { 'Content-Type': MIME[ext] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store', 'Content-Disposition': (inline ? 'inline' : 'attachment') + '; filename="' + encodeURIComponent(f.name) + '"' }, dotfiles: 'allow' });
 });
@@ -31,10 +35,41 @@ const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch
 const DIR = process.env.FILES_DIR || path.join(__dirname, '..', 'data', 'files');
 const MAX_MB = Number(process.env.MEDIA_MAX_MB) || 5120;   // per file; drawing sets run 200-300 MB
 const CHUNK = 8 * 1024 * 1024;
+// Phone photos (HEIC) cannot be shown by most browsers, so a JPEG copy is made once and kept beside the original (the original is never touched).
+// Thumbnails are small JPEGs of any picture. Both are made one at a time so a big batch cannot swamp the server's memory.
+const VDIR = path.join(DIR, 'view');
+const isHeic = ext => ext === 'heic' || ext === 'heif';
+let convQ = Promise.resolve();
+const queued = fn => { const r = convQ.then(fn, fn); convQ = r.catch(() => {}); return r; };
+const has = p => fs.promises.access(p).then(() => true, () => false);
+async function viewJpeg(f){
+  const ext = extOf(f.name), src = path.join(DIR, path.basename(f.stored_name));
+  if(!isHeic(ext)) return src;
+  const out = path.join(VDIR, path.basename(f.stored_name) + '.jpg');
+  if(await has(out)) return out;
+  return queued(async () => {
+    if(await has(out)) return out;
+    await fs.promises.mkdir(VDIR, { recursive: true });
+    const jpg = await require('heic-convert')({ buffer: await fs.promises.readFile(src), format: 'JPEG', quality: 0.85 });
+    const tmp = out + '.' + process.pid + '.part'; await fs.promises.writeFile(tmp, Buffer.from(jpg)); await fs.promises.rename(tmp, out); return out;
+  });
+}
+async function thumbJpeg(f){
+  const out = path.join(VDIR, path.basename(f.stored_name) + '.t.jpg');
+  if(await has(out)) return out;
+  const src = await viewJpeg(f);
+  return queued(async () => {
+    if(await has(out)) return out;
+    await fs.promises.mkdir(VDIR, { recursive: true });
+    const tmp = out + '.' + process.pid + '.part';
+    await require('sharp')(src, { failOn: 'none' }).rotate().resize(240, 240, { fit: 'cover' }).jpeg({ quality: 70 }).toFile(tmp);
+    await fs.promises.rename(tmp, out); return out;
+  });
+}
 const LINKS = new Map();   // short-lived download links: token -> { fileId, userId, exp }
-const KINDS = ['Drawings', 'Bid documents', 'Contracts', 'Photos', 'Reports', 'Other'];
+const KINDS = ['Drawings', 'Bid documents', 'Contracts', 'Pay applications', 'Photos', 'Reports', 'Other'];
 // Material we deliver while a sub does the work: the driver's bill of lading and the delivery photos belong to the job.
-const PROJECT_KINDS = ['Drawings', 'Bid documents', 'Contracts', 'Bill of Lading', 'Delivery Photos', 'Photos', 'Reports', 'Other'];
+const PROJECT_KINDS = ['Drawings', 'Bid documents', 'Contracts', 'Pay applications', 'Bill of Lading', 'Delivery Photos', 'Photos', 'Reports', 'Other'];
 // A crew member's / subcontractor's own folder (certificates of insurance, licenses, W-9s). These documents are replaced over time, so the old ones stay on record (hidden, never deleted).
 const PERSON_KINDS = ['Certificate of Insurance (COI)', 'Business License', 'W-9', 'Other'];
 const ALL_KINDS = PROJECT_KINDS.concat(PERSON_KINDS.filter(k => !PROJECT_KINDS.includes(k)));
@@ -323,6 +358,24 @@ router.get('/storage', wrap(async (req, res) => {
   const [t] = await pool.query('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM media_files');
   let freeBytes = null; try{ const st = await fs.promises.statfs(DIR); freeBytes = Number(st.bavail) * Number(st.bsize); }catch(e){}
   res.json({ freeBytes, dir: DIR, writable, persistentConfigured: !!process.env.FILES_DIR, files: Number(t[0].n), bytes: Number(t[0].bytes), maxMb: MAX_MB });
+}));
+router.get('/:id/thumb', wrap(async (req, res) => {
+  const f = await load(req, res); if(!f) return;
+  const ext = extOf(f.name); if(!/^(jpe?g|png|gif|webp|heic|heif)$/.test(ext)) return res.status(404).json({ error: 'not_an_image' });
+  if(!(await has(path.join(DIR, path.basename(f.stored_name))))) return res.status(410).json({ error: 'file_missing_on_disk' });
+  let t; try{ t = await thumbJpeg(f); }catch(e){ console.error('[media] thumb', e.message); return res.status(415).json({ error: 'cannot_preview' }); }
+  res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' }); fs.createReadStream(t).pipe(res);
+}));
+// Builder: convert every phone photo ahead of time (previews and thumbnails) so nobody waits the first time.
+const conv = { phase: 'idle', total: 0, done: 0, failed: 0, bad: [] };
+router.get('/convert-photos', wrap(async (req, res) => { if(!isBuilder(req.user)) return res.status(403).json({ error: 'forbidden' }); res.json(conv); }));
+router.post('/convert-photos', wrap(async (req, res) => {
+  if(!isBuilder(req.user)) return res.status(403).json({ error: 'forbidden' });
+  if(conv.phase === 'running') return res.status(409).json({ error: 'already_running' });
+  const [rows] = await pool.query("SELECT DISTINCT stored_name, MIN(name) AS name FROM media_files WHERE LOWER(name) REGEXP '[.](heic|heif)$' GROUP BY stored_name");
+  Object.assign(conv, { phase: 'running', total: rows.length, done: 0, failed: 0, bad: [] });
+  res.json({ started: true, total: rows.length });
+  (async () => { for(const f of rows){ try{ if(await has(path.join(DIR, path.basename(f.stored_name)))) await thumbJpeg(f); else throw new Error('missing'); }catch(e){ conv.failed++; if(conv.bad.length < 50) conv.bad.push(f.name + ' (' + e.message.slice(0, 60) + ')'); } conv.done++; } conv.phase = 'done'; })().catch(e => { conv.phase = 'error'; console.error('[media] convert', e); });
 }));
 router.get('/:id/file', wrap(async (req, res) => {
   const f = await load(req, res); if(!f) return;

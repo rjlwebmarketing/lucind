@@ -1218,6 +1218,46 @@ async function analyticsPanel(){
 // Builder only: the older Joist bids. Shown at the top of the Archive tab, and only while there is something to bring in or refresh.
 // Builder-only: file the original estimate PDFs (downloaded from Drive) under the matching older bid, by the estimate number in the file name. Safe to repeat: a file already on a bid is skipped.
 
+// Builder-only: older estimates that look like pieces of one project. Review only; nothing is merged here.
+async function setsCard(el){
+  if(!(ME && ME.role === 'builder')) return;
+  if(!el.isConnected || $('#setsBox')) return;
+  const box = document.createElement('div'); box.id = 'setsBox'; box.style.margin = '0 0 16px';
+  const first = Array.from(el.children).find(c => c.classList && c.classList.contains('panel')); if(first) el.insertBefore(box, first); else el.appendChild(box);
+  let data = null, tab = 'open', pg = 0; const N = 8;
+  async function load(){ try{ data = (await api('GET', '/legacy-sets')).sets; }catch(e){ box.innerHTML = ''; return; } draw(); }
+  function draw(){
+    if(!box.isConnected) return;
+    const inTab = (s, k) => k === 'open' ? (s.decision === 'open' || s.decision === 'confirmed') : s.decision === k, cnt = k => data.filter(s => inTab(s, k)).length, list = data.filter(s => inTab(s, tab));
+    const pages = Math.max(1, Math.ceil(list.length / N)); if(pg >= pages) pg = pages - 1;
+    const tabs = [['open', 'Not merged yet'], ['merged', 'Merged'], ['rejected', 'Not related']];
+    const open = box.querySelector('details') ? box.querySelector('details').open : false;
+    box.innerHTML = `<details class="panel"${open ? ' open' : ''}><summary class="panel-head" style="cursor:pointer"><h3 style="display:inline">Related estimates: ${cnt('merged')} merged, ${cnt('open')} waiting</h3></summary><div class="panel-body" style="font-size:13px">
+      Older estimates that look like pieces of one project (split bids): the headings name each other, or the store, GC and bid date match. Merging puts them under one project (the lowest estimate number): the amount is the total, every PDF and file is filed on the project, and the other estimates stay one click away on the project page. Nothing is deleted and each set can be undone below.
+      <div style="margin:10px 0"><button class="btn primary" id="setMerge" type="button">Merge all related estimates</button> <span id="setMsg" style="margin-left:8px;color:var(--text-dim)"></span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">${tabs.map(([k, l]) => `<button class="btn small ${tab === k ? 'primary' : ''}" data-st="${k}" type="button">${l} <span style="opacity:.7">${cnt(k)}</span></button>`).join('')}</div>
+      ${list.slice(pg * N, pg * N + N).map(s => `<div style="border:1px solid var(--line,#ddd);border-radius:10px;padding:10px 12px;margin:8px 0" data-set="${esc(s.key)}">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc([s.city, s.state].filter(Boolean).join(', ') || 'Unknown location')}</b><span style="color:var(--text-dim)">${esc(s.customer)}</span>${s.strong ? '<span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#e6f4ea;color:#1b6e2d">Headings refer to each other</span>' : '<span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#fff3d6;color:#7a5d00">Same store, GC and date</span>'}${s.mixed ? '<span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#fde3e1;color:#a1241a">Different stores or GCs: check</span>' : ''}</div>
+        ${s.members.map(m => `<label style="display:flex;gap:10px;align-items:center;padding:5px 0;border-top:1px solid var(--line,#eee);margin-top:5px"><input type="checkbox" data-m="${esc(m.legacy)}" ${m.included ? 'checked' : ''}><span style="flex:1"><a href="#" data-open="${m.id}">${esc(m.name)}</a> <span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#e8eefc;color:#013CAE">${esc(m.scope || '—')}</span><br><span style="color:var(--text-faint);font-size:11.5px">${esc(m.code)} (legacy #${esc(m.legacy)}) · ${money(m.amount)}${m.submitted ? ' · bid ' + fmtDate(m.submitted) : ''} · ${esc(stLabel(m.status))}</span></span></label>`).join('')}
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${s.decision === 'merged' ? '<button class="btn small" data-undo="1" type="button">Undo this merge</button>' : (s.decision !== 'rejected' ? '<button class="btn small" data-do="rejected" type="button">Not related</button>' : '') + (s.decision === 'rejected' ? '<button class="btn small ghost" data-do="open" type="button">Back to the list</button>' : '')}</div></div>`).join('') || '<div style="padding:10px 0;color:var(--text-dim)">Nothing here.</div>'}
+      ${list.length > N ? `<div style="display:flex;gap:10px;align-items:center;justify-content:center;padding:8px"><button class="btn small" id="setPrev" type="button"${pg === 0 ? ' disabled' : ''}>◀ Prev</button><span>${pg * N + 1}–${Math.min(list.length, pg * N + N)} of ${list.length}</span><button class="btn small" id="setNext" type="button"${pg >= pages - 1 ? ' disabled' : ''}>Next ▶</button></div>` : ''}</div></details>`;
+    box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { tab = b.dataset.st; pg = 0; draw(); });
+    const pv = $('#setPrev'), nx = $('#setNext'); if(pv) pv.onclick = () => { pg--; draw(); }; if(nx) nx.onclick = () => { pg++; draw(); };
+    box.querySelectorAll('[data-open]').forEach(a => a.onclick = ev => { ev.preventDefault(); openBid(Number(a.dataset.open), BIDS_ARCH); });
+    const mg = $('#setMerge'); if(mg) mg.onclick = async () => { const m = $('#setMsg'); m.textContent = 'Checking…'; mg.disabled = true;
+      try{ const pv = await api('POST', '/legacy-sets/merge', { dryRun: true }); if(!pv.sets){ m.textContent = 'Nothing left to merge.'; mg.disabled = false; return; }
+        if(!confirm('Merge ' + pv.sets + ' sets? ' + pv.bids + ' estimates become ' + pv.sets + ' projects (' + pv.hidden + ' tucked under them). Nothing is deleted and each set can be undone.')){ m.textContent = ''; mg.disabled = false; return; }
+        m.textContent = 'Merging…'; const r = await api('POST', '/legacy-sets/merge', {}); await refresh(); ARCH_LOADED = false; await loadArch(); data = (await api('GET', '/legacy-sets')).sets; showToast({ text: 'Merged ' + r.sets + ' sets; ' + r.filesLinked + ' files filed on the projects.', ms: 6000 }); tab = 'merged'; draw(); const a = document.querySelector('#bidTable'); if(a && FILTER === 'archived') showArchived(el, true);
+      }catch(e){ m.textContent = 'Could not merge: ' + (e.message || e); mg.disabled = false; } };
+    box.querySelectorAll('[data-m]').forEach(cb => { const c = cb.closest('[data-set]'), st = data.find(x => x.key === c.dataset.set); if(st.decision === 'merged'){ cb.disabled = true; return; }
+      cb.onchange = async () => { const members = [...c.querySelectorAll('[data-m]')].filter(x => x.checked).map(x => x.dataset.m); try{ await api('POST', '/legacy-sets/' + st.key, { status: st.decision === 'rejected' ? 'rejected' : 'open', members }); st.members.forEach(m => { m.included = members.includes(m.legacy); }); }catch(e){ showToast('Could not save: ' + (e.message || e)); cb.checked = !cb.checked; } }; });
+    box.querySelectorAll('[data-undo]').forEach(b => b.onclick = async () => { const key = b.closest('[data-set]').dataset.set; if(!confirm('Undo this merge? The estimates come back as separate bids.')) return; try{ await api('POST', '/legacy-sets/' + key + '/undo', {}); await refresh(); ARCH_LOADED = false; await loadArch(); data = (await api('GET', '/legacy-sets')).sets; draw(); showArchived(el, true); }catch(e){ showToast('Could not undo: ' + (e.message || e)); } });
+    box.querySelectorAll('[data-do]').forEach(b => b.onclick = async () => { const c = b.closest('[data-set]'), key = c.dataset.set, members = [...c.querySelectorAll('[data-m]')].filter(x => x.checked).map(x => x.dataset.m);
+            try{ await api('POST', '/legacy-sets/' + key, { status: b.dataset.do, members }); }catch(e){ showToast('Could not save: ' + (e.message || e)); return; }
+      const s = data.find(x => x.key === key); s.decision = b.dataset.do; s.members.forEach(m => { m.included = members.includes(m.legacy); }); draw(); });
+  }
+  load();
+}
 // Builder-only: copy everything in the Google Drive project folders into each older bid's Media & Documents.
 async function driveCard(el){
   if(!(ME && ME.role === 'builder')) return;
@@ -1278,60 +1318,6 @@ async function driveCard(el){
   draw();
 }
 
-async function attachCard(el){
-  if(!(ME && ME.role === 'builder')) return;
-  if(!el.isConnected || $('#attachBox')) return;
-  if(!BIDS_ARCH.some(b => b.legacyNumber)) return;
-  const box = document.createElement('div'); box.id = 'attachBox'; box.style.margin = '0 0 16px';
-  const first = Array.from(el.children).find(c => c.classList && c.classList.contains('panel')); if(first) el.insertBefore(box, first); else el.appendChild(box);
-  box.innerHTML = `<details class="panel"><summary class="panel-head" style="cursor:pointer"><h3 style="display:inline">Attach the original PDFs to older bids</h3></summary><div class="panel-body" style="font-size:13px">
-    Choose the folder you downloaded from Drive (or select the PDF files). Each PDF is filed under the older bid with the same estimate number, in its Media &amp; Documents as “Bid documents”. Earlier revisions of a bid are attached too. Files that mention VOID are skipped, and anything already attached is left alone. Only you see this.
-    <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label class="btn" style="cursor:pointer">Choose a folder<input id="attDir" type="file" webkitdirectory multiple style="display:none"></label><label class="btn" style="cursor:pointer">Choose files<input id="attFiles" type="file" accept="application/pdf,.pdf" multiple style="display:none"></label><span id="attMsg" style="color:var(--text-dim)"></span></div>
-    <div id="attLog" style="margin-top:8px;font-size:12px;color:var(--text-dim);max-height:160px;overflow:auto"></div></div></details>`;
-  const msg = t => { const m = $('#attMsg'); if(m) m.textContent = t; };
-  const hex = async buf => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf))).map(x => x.toString(16).padStart(2, '0')).join('');
-  async function run(fl){
-    const files = Array.from(fl).filter(f => /\.pdf$/i.test(f.name));
-    if(!files.length){ msg('No PDF files in that choice.'); return; }
-    const items = [], skipped = []; msg('Reading ' + files.length + ' files…');
-    for(const f of files){
-      if(/void/i.test(f.name)){ skipped.push(f.name + ' (void)'); continue; }
-      const m = f.name.match(/estimate[\s_#\-]*(\d{3,5})/i) || f.name.match(/(?:^|[^\d])(\d{4})(?:[^\d]|$)/);
-      if(!m){ skipped.push(f.name + ' (no estimate number in the name)'); continue; }
-      items.push({ f, legacy: m[1], sha: await hex(await f.arrayBuffer()) });
-    }
-    let chk; try{ chk = await api('POST', '/import/historical-files/check', { items: items.map(i => ({ legacy: i.legacy, sha: i.sha })) }); }catch(e){ msg('Could not check the bids: ' + (e.message || 'error')); return; }
-    const have = new Set(chk.have || []); let done = 0, dup = 0, nomatch = 0, fail = 0;
-    for(let k = 0; k < items.length; k++){
-      const it = items[k], id = chk.bids[it.legacy];
-      if(!id){ nomatch++; skipped.push(it.f.name + ' (no older bid with #' + it.legacy + ')'); continue; }
-      if(have.has(id + ':' + it.sha)){ dup++; continue; }
-      msg('Attaching ' + (k + 1) + ' of ' + items.length + '…');
-      try{
-        const r = await fetch(GO_CONFIG.API + '/api/media?type=bid&id=' + id + '&kind=' + encodeURIComponent('Bid documents') + '&name=' + encodeURIComponent(it.f.name), { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/pdf' }, TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}), body: it.f });
-        if(!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
-        have.add(id + ':' + it.sha); done++;
-      }catch(e){ fail++; skipped.push(it.f.name + ' (' + (e.message || 'failed') + ')'); }
-    }
-    msg('Done: ' + done + ' attached, ' + dup + ' already there' + (nomatch ? ', ' + nomatch + ' with no matching bid' : '') + (fail ? ', ' + fail + ' failed' : '') + '.');
-    const lg = $('#attLog'); if(lg) lg.innerHTML = skipped.map(x => '<div>' + esc(x) + '</div>').join('');
-  }
-  $('#attDir').onchange = e => run(e.target.files); $('#attFiles').onchange = e => run(e.target.files);
-}
-async function histCard(el){
-  if(!(ME && ME.role === 'builder')) return;
-  let st; try{ st = await api('POST', '/import/historical', { dryRun: true }); }catch(e){ return; }
-  if(!el.isConnected) return;
-  let box = $('#histBox'); if(box) box.remove();
-  if(!st.toImport && !st.toUpdate && !st.toReassign) return;   // nothing to do: the box simply isn't there
-  box = document.createElement('div'); box.id = 'histBox'; box.style.margin = '0 0 16px';
-  const first = Array.from(el.children).find(c => c.classList && c.classList.contains('panel')); if(first) el.insertBefore(box, first); else el.appendChild(box);
-  const bits = []; if(st.toImport) bits.push(`bring in ${st.toImport} older bid${st.toImport === 1 ? '' : 's'}`); if(st.toUpdate) bits.push(`refresh ${st.toUpdate} bid${st.toUpdate === 1 ? '' : 's'} that came in without a PDF (contractor, address, dates and the real line wording are filled in from the PDFs; LI- numbers stay the same)`); if(st.toReassign) bits.push(`set ${st.toReassign} bid${st.toReassign === 1 ? '' : 's'} to estimator ${st.estimator || 'Mike'}`);
-  box.innerHTML = `<div class="panel"><div class="panel-head"><h3>Older bids from Joist</h3></div><div class="panel-body" style="font-size:13px">
-    Ready to ${bits.join(' and ')}. They stay in the Archive tab with the status “Legacy”, so they count in no analytics until you mark one Won or Lost. Only you see this box, and it goes away once everything is current.${st.lockedSkipped ? `<div style="margin-top:6px;color:var(--text-dim)">${st.lockedSkipped} already marked Won or Lost will not be touched.</div>` : ''}
-    <div style="margin-top:10px"><button class="btn primary" id="histGo" type="button">Update older bids</button><span id="histMsg" style="margin-left:10px;color:var(--text-dim)"></span></div></div></div>`;
-  const g = $('#histGo'); if(g) g.onclick = async () => { const m = $('#histMsg'); g.disabled = true; m.textContent = 'Working…'; try{ const r = await api('POST', '/import/historical', {}); await refresh(); ARCH_LOADED = false; render(); showToast && showToast({ text: 'Older bids: ' + (r.imported || 0) + ' added, ' + (r.updated || 0) + ' refreshed.', ms: 6000 }); }catch(e){ g.disabled = false; m.textContent = 'Could not update: ' + (e.message || 'error'); } };
-}
 function dashboard(el){
   const q = QUOTA, open = BIDS.filter(b => b.status === 'Draft' || b.status === 'Bidding');
   const openAmt = open.reduce((a, b) => a + b.amount, 0), todayS = iso(new Date());
@@ -1395,14 +1381,14 @@ const pageOf = list => { const pages = Math.max(1, Math.ceil(list.length / BPAGE
 const wirePager = (el, redraw) => { const pv = $('#bpPrev'), nx = $('#bpNext'); if(pv) pv.onclick = () => { BPAGE--; redraw(); window.scrollTo(0, 0); }; if(nx) nx.onclick = () => { BPAGE++; redraw(); window.scrollTo(0, 0); }; };
 function bids(el){
   const nAw = BIDS.filter(b => b.awaitingContract && !b.archived).length;
-  const live = BIDS.filter(b => !isShelved(b) && !b.deleted), cnt = f => f === 'all' ? live.length : f === 'drafts' ? live.filter(b => b.status === 'Draft').length : f === 'submitted' ? live.filter(b => b.status === 'Bidding').length : live.filter(b => b.status === 'Won').length;
+  const live = BIDS.filter(b => !isShelved(b) && !b.deleted && !b.mergedInto), cnt = f => f === 'all' ? live.length : f === 'drafts' ? live.filter(b => b.status === 'Draft').length : f === 'submitted' ? live.filter(b => b.status === 'Bidding').length : live.filter(b => b.status === 'Won').length;
   const filters = [['all', 'All'], ['drafts', 'Drafts'], ['submitted', 'Submitted'], ['Won', 'Won']];
-  const nArch = ARCH_LOADED ? BIDS_ARCH.filter(b => !b.deleted || canDelete()).length : null;
+  const nArch = ARCH_LOADED ? BIDS_ARCH.filter(b => !b.mergedInto && (!b.deleted || canDelete())).length : null;
   if(!ARCH_LOADED && !ARCH_STATE.loading){ ARCH_STATE.loading = true; loadArch().then(() => { ARCH_STATE.loading = false; if(VIEW === 'bids' && !OPEN_BID && $('#bidSearch') && FILTER !== 'archived') bids(el); }).catch(() => { ARCH_STATE.loading = false; }); }
   const q = SEARCH.trim().toLowerCase();
   // typing in the search box looks through every bid, including archived and lost ones
   if(q && !ARCH_LOADED && FILTER !== 'archived'){ loadArch().then(() => { if(!SEARCH.trim()) return; const pos = (document.activeElement && document.activeElement.id === 'bidSearch') ? document.activeElement.selectionStart : null; bids(el); if(pos !== null){ const n = $('#bidSearch'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} } }); }
-  const pool = q ? BIDS.concat(BIDS_ARCH.filter(a => !BIDS.some(b => b.id === a.id))) : BIDS.filter(b => !isShelved(b));
+  const pool = (q ? BIDS.concat(BIDS_ARCH.filter(a => !BIDS.some(b => b.id === a.id))) : BIDS.filter(b => !isShelved(b))).filter(b => !b.mergedInto);
   const list = pool.filter(b => q ? bidMatch(b, q) : (FILTER === 'all' || (FILTER === 'drafts' ? b.status === 'Draft' : FILTER === 'submitted' ? b.status === 'Bidding' : FILTER === 'open' ? (b.status === 'Draft' || b.status === 'Bidding') : FILTER === 'awaiting' ? !!b.awaitingContract : b.status === FILTER))).sort((a, b) => (a.bidDue || '9999').localeCompare(b.bidDue || '9999'));
   el.innerHTML = `<div class="page-head"><div><h2>Bids</h2></div>${canWrite() ? '<button class="btn primary" id="newBid">+ New bid</button>' : ''}</div>
   ${canWrite() ? '' : '<div class="ro-note">You can look at bids but not change them.</div>'}
@@ -1425,11 +1411,13 @@ const dateIn = 'border:1px solid var(--line);border-radius:6px;padding:4px 6px;f
 const canDelete = () => PERMS['admin.users'] === 'write';
 let SEL = new Set();
 const delOk = b => !b.projectId && !b.deleted;
+// Older bids carry their scope in the import note ("Scope: Steel."); showing it (with the amount and bid date) tells apart several estimates for the same store.
+const legacyScope = b => { if(!b.legacyNumber) return ''; const m = /Scope:\s*([^.\n]+)/.exec(b.notes || ''); return m ? m[1].trim() : ''; };
 function tableHtml(list){
   const rw = canWrite(), sel = canDelete(), ok = list.filter(delOk), allOn = ok.length > 0 && ok.every(b => SEL.has(b.id));
   return list.length ? `<div id="bulkBar"></div><table class="responsive-table"><thead><tr>${sel ? `<th style="width:32px"><input type="checkbox" id="selAll" aria-label="Select all bids shown" ${allOn ? 'checked' : ''} ${ok.length ? '' : 'disabled'}></th>` : ''}<th>Project</th><th>Location</th><th>Status</th><th>Due</th><th>Job Start</th><th>Estimator</th><th></th></tr></thead><tbody>
   ${list.map(b => { const live = rw && !b.archived && b.status !== 'Lost';
-  return `<tr>${sel ? `<td data-label="" style="width:32px"><input type="checkbox" data-sel="${b.id}" aria-label="Select ${esc(dispName(b))}" ${SEL.has(b.id) ? 'checked' : ''} ${b.deleted ? 'disabled title="Already deleted"' : delOk(b) ? '' : 'disabled title="Handed off to the Project Manager, so it cannot be deleted"'}></td>` : ''}<td><button class="project-title-link" data-edit="${b.id}" type="button">${esc(dispName(b))}</button><br><span style="color:var(--text-faint);font-size:11.5px">${b.code ? '<span class="mono bp-code" style="margin-left:0">' + esc(b.code) + '</span>' : ''}${b.legacyNumber ? ' <span title="Number from the older system">(legacy #' + esc(b.legacyNumber) + ')</span>' : ''}${b.code && b.customer ? ' · ' : ''}${esc(b.customer || '')}</span></td>
+  return `<tr>${sel ? `<td data-label="" style="width:32px"><input type="checkbox" data-sel="${b.id}" aria-label="Select ${esc(dispName(b))}" ${SEL.has(b.id) ? 'checked' : ''} ${b.deleted ? 'disabled title="Already deleted"' : delOk(b) ? '' : 'disabled title="Handed off to the Project Manager, so it cannot be deleted"'}></td>` : ''}<td><button class="project-title-link" data-edit="${b.id}" type="button">${esc(dispName(b))}</button>${legacyScope(b) ? ` <span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#e8eefc;color:#013CAE;vertical-align:1px">${esc(legacyScope(b))}</span>` : ''}<br><span style="color:var(--text-faint);font-size:11.5px">${b.code ? '<span class="mono bp-code" style="margin-left:0">' + esc(b.code) + '</span>' : ''}${b.legacyNumber ? ' <span title="Number from the older system">(legacy #' + esc(b.legacyNumber) + ')</span>' : ''}${b.code && b.customer ? ' · ' : ''}${esc(b.customer || '')}${b.legacyNumber && b.amount ? ' · <b style="color:var(--text-dim)">' + money(b.amount) + '</b>' : ''}${b.legacyNumber && b.bidSubmitted ? ' · bid ' + fmtDate(b.bidSubmitted) : ''}</span></td>
     <td data-label="Location">${esc([b.city, b.state].filter(Boolean).join(', ')) || '—'}</td>
     <td data-label="Status">${rw && (!isShelved(b) || b.status === 'Legacy') && !b.deleted ? `<select class="status-select" data-status="${b.id}"style="background:${STATUS_COL[b.status]}22;color:${STATUS_COL[b.status]};border:1px solid ${STATUS_COL[b.status]}55;border-radius:8px;padding:4px 8px;font-weight:700">${(b.status === 'Legacy' ? ['Legacy', 'Won', 'Lost'] : STATUSES.filter(x => x !== 'Legacy')).map(s => `<option value="${s}" ${s === b.status ? 'selected' : ''}>${stLabel(s)}</option>`).join('')}</select>` : statusTag(b)}</td>
     <td data-label="Due">${live ? `<input type="date" value="${esc(b.bidDue || '')}" data-date="bidDue" data-id="${b.id}" style="${dateIn}">` : fmtDate(b.bidDue)}</td>
@@ -1497,16 +1485,15 @@ function wireTable(el){
 async function loadArch(){ const r = await api('GET', '/bids?archived=1'); BIDS_ARCH = r.bids.filter(isShelved); ARCH_LOADED = true; return BIDS_ARCH; }
 async function showArchived(el, again){
   if(!again) await loadArch();
-  { const ab = document.querySelector('[data-f="archived"]'); if(ab && !ab.querySelector('span')) ab.insertAdjacentHTML('beforeend', ' <span style="opacity:.7">' + BIDS_ARCH.filter(b => !b.deleted || canDelete()).length + '</span>'); }
-  const q = SEARCH.trim().toLowerCase(), vis = BIDS_ARCH.filter(b => !b.deleted || canDelete()), shown = (q ? vis.filter(b => bidMatch(b, q)) : vis).slice().sort((a, b) => (b.decidedOn || b.bidDue || '').localeCompare(a.decidedOn || a.bidDue || ''));
+  { const ab = document.querySelector('[data-f="archived"]'); if(ab && !ab.querySelector('span')) ab.insertAdjacentHTML('beforeend', ' <span style="opacity:.7">' + BIDS_ARCH.filter(b => !b.mergedInto && (!b.deleted || canDelete())).length + '</span>'); }
+  const q = SEARCH.trim().toLowerCase(), vis = BIDS_ARCH.filter(b => !b.mergedInto && (!b.deleted || canDelete())), shown = (q ? vis.filter(b => bidMatch(b, q)) : vis).slice().sort((a, b) => (b.decidedOn || b.bidDue || '').localeCompare(a.decidedOn || a.bidDue || ''));
   $('#bidTable').innerHTML = shown.length ? tableHtml(pageOf(shown)) + pagerHtml(shown.length) : '<div class="empty" style="padding:30px">' + (BIDS_ARCH.length ? 'No archived bids match that search.' : 'Nothing here yet. Lost and timed-out bids land here automatically, and you can archive any bid from its row. Nothing is ever deleted.') + '</div>'; wireTable(el);
   wireTable(el);   // Clone / Restore buttons on the archived rows
   el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openBid(Number(b.dataset.edit), BIDS_ARCH));
   wireSelect(el); wirePager(el, () => showArchived(el, true));
   if(again) return;
-  histCard(el);
-  attachCard(el);
   driveCard(el);
+  setsCard(el);
 }
 let BIDS_ARCH = [], ARCH_LOADED = false;
 
@@ -1547,10 +1534,15 @@ function bidPage(el){
   el.innerHTML = `<div class="bp-top"><button class="btn small ghost" id="bpBack" type="button">← All bids</button>
     <div class="bp-title"><h2 id="bpTitle">${esc(d.name || 'New bid')}</h2>${b ? tag(b.status) + `<span class="bp-amt">${money(b.amount)}</span>` + (b.code ? '<span class="bp-codes"><span class="bp-code" id="bpCode">' + esc(b.code) + '</span>' + (b.legacyNumber ? '<small class="bp-legacy">Legacy estimate #' + esc(b.legacyNumber) + '</small>' : '') + '</span>' : '') + (b.ownerName ? '<span class="bp-sub" id="bpOwner">Estimator: ' + esc(b.ownerName) + '</span>' : '') : ''}${b && b.archived ? '<span class="bp-sub">Archived</span>' : ''}</div>
     <span class="sp" style="flex:1"></span></div>
+    <div id="bpPieces"></div>
     ${b ? `<div class="bp-tabs"><button type="button" data-tab="estimate" class="${BID_TAB === 'estimate' ? 'on' : ''}">Estimate</button><button type="button" data-tab="overview" class="${BID_TAB === 'overview' ? 'on' : ''}">Overview &amp; Files</button><button type="button" data-tab="sow" class="${BID_TAB === 'sow' ? 'on' : ''}">Scope of Work<span class="sw-dot" id="swDot"></span></button></div>` : ''}
     <div class="bp-bar" id="bpBar" style="display:none"><span>You have unsaved changes</span><span id="fe" style="color:#FFB4A9"></span><span style="flex:1"></span><button class="btn small" id="bpDiscard" type="button">Discard</button><button class="btn small primary" id="bpSave" type="button">Save changes</button></div>
     <div class="bp-grid" id="bpGrid">${order.map(k => cards[k]).join('')}</div>`;
   $('#bpBack').onclick = closeBid;
+  if(b && b.legacyNumber) api('GET', '/bids/' + b.id + '/pieces').then(r => { const box = $('#bpPieces'); if(!box || !r.pieces.length) return; box.innerHTML = `<div style="margin:8px 0 12px;padding:10px 12px;border:1px solid var(--line,#dde);border-radius:10px;background:var(--panel-2,#f6f8fc);font-size:12.5px"><b>${r.pieces.length} estimates in this project</b> <span style="color:var(--text-dim)">· total ${money(r.total)}</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${r.pieces.map(x => `<button class="btn small ${x.id === b.id ? 'primary' : ''}" data-piece="${x.id}" type="button" title="${esc(x.name)}">#${esc(x.legacy)} ${esc(x.scope || '')} <span style="opacity:.75">${money(x.amount)}</span></button>`).join('')}</div>
+      ${b.mergedInto ? '<div style="margin-top:6px;color:var(--text-dim)">This estimate is one piece of the project above. Its PDFs are also filed on the project.</div>' : ''}</div>`;
+    box.querySelectorAll('[data-piece]').forEach(x => x.onclick = async () => { const id = Number(x.dataset.piece); if(id === b.id) return; if(!BIDS_ARCH.some(a => a.id === id)) await loadArch(); openBid(id, BIDS_ARCH.concat(BIDS).filter((v, i, a) => a.findIndex(z => z.id === v.id) === i)); }); }).catch(() => {});
   el.querySelectorAll('.bp-tabs [data-tab]').forEach(t => t.onclick = () => { BID_TAB = t.dataset.tab; bidPage(el); });
   if(b && BID_TAB !== 'sow') api('GET', '/bids/' + b.id + '/sow').then(r => { const d = $('#swDot'); if(d) d.className = 'sw-dot' + (r.complete && r.tasks.length ? ' ok' : ''); }).catch(() => {});   // the tab's dot: red until the Scope of Work is complete
   if(b && BID_TAB === 'estimate'){ $('#bpGrid').outerHTML = '<div id="esPane"></div>'; return estimatePane($('#esPane'), b, ro || !!b.projectId || estLocked(b)); }
