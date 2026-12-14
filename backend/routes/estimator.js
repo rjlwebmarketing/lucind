@@ -412,7 +412,22 @@ router.post('/import/historical', W, builderOnly, wrap(async (req, res) => {
   const [have] = await pool.query('SELECT legacy_number FROM est_bids WHERE legacy_number IS NOT NULL AND deleted_at IS NULL');
   const done = new Set(have.map(r => String(r.legacy_number)));
   const todo = list.filter(h => !done.has(String(h.legacy)));
-  if(dry) return res.json({ ok: true, dryRun: true, total: list.length, toImport: todo.length, alreadyThere: list.length - todo.length });
+  // Bids brought in earlier from the workbook alone (no PDF behind them: no contractor, no real wording) are refreshed from the PDFs, as long as they are still Legacy.
+  const [haveFull] = await pool.query('SELECT b.id, b.legacy_number, b.status, b.project_code, e.doc FROM est_bids b LEFT JOIN est_estimates e ON e.bid_id = b.id WHERE b.legacy_number IS NOT NULL AND b.deleted_at IS NULL');
+  const byLegacy = new Map(list.map(h => [String(h.legacy), h])), toUpdate = [];
+  let lockedSkipped = 0;
+  for(const r of haveFull){
+    const h = byLegacy.get(String(r.legacy_number)); if(!h || h.summaryOnly) continue;
+    let d = null; try{ d = r.doc ? JSON.parse(r.doc) : null; }catch(e){}
+    if(!d || !d.legacy || !d.legacy.summaryOnly) continue;
+    if(r.status !== 'Legacy'){ lockedSkipped++; continue; }
+    toUpdate.push({ r, h });
+  }
+  // every older bid is credited to Mike Lucas as the estimator
+  const [mk] = await pool.query("SELECT id, name, username FROM users WHERE status = 'active' AND (email LIKE 'mlucas@%' OR name LIKE 'Mike %') ORDER BY (email LIKE 'mlucas@%') DESC, id LIMIT 1");
+  const mike = mk.length ? mk[0] : null;
+  const [reown] = mike ? await pool.query('SELECT COUNT(*) AS n FROM est_bids WHERE legacy_number IS NOT NULL AND deleted_at IS NULL AND (owner_id IS NULL OR owner_id <> ?)', [mike.id]) : [[{ n: 0 }]];
+  if(dry) return res.json({ ok: true, dryRun: true, total: list.length, toImport: todo.length, alreadyThere: list.length - todo.length, toUpdate: toUpdate.length, lockedSkipped, toReassign: Number(reown[0].n), estimator: mike ? mike.name : null });
   // the contractors on these bids go into the CRM too (once each; a name already in the CRM is left alone)
   let crmAdded = 0; const known = await gcLib.list(true);
   for(const g of require('../data/historical-gcs.json')){
@@ -428,6 +443,10 @@ router.post('/import/historical', W, builderOnly, wrap(async (req, res) => {
   allIt.forEach(i => { const k = String(i.name).toLowerCase(); if(!itemId[k]) itemId[k] = i.id; });
   const genId = like => { const m = allIt.find(i => i.category === 'General' && like.test(i.name)); return m ? m.id : null; };
   const resolve = nm => !nm ? null : (nm === 'Mobilization Fee' ? genId(/^mobili/i) : nm === 'Equipment and Transport' ? genId(/^equipment/i) : (itemId[nm.toLowerCase()] || null));
+  const mkDoc = (h, number) => { const id = () => Math.random().toString(36).slice(2, 9); return { number, date: h.date || today(), preparedFor: h.preparedFor || { name: h.gc, lines: [] }, tax: h.tax || 0, notes: h.notes || [], legacy: { number: String(h.legacy), file: h.file || '', summaryOnly: !!h.summaryOnly, flags: h.flags || [] },
+      lines: (h.lines || []).map(l => { const m = l.map, o = { id: id(), title: l.title, amount: l.amount, scope: l.scope || undefined, skey: l.skey || undefined, source: 'import', reviewed: false, flags: h.summaryOnly ? ['summary only'] : [], rows: (l.rows || []).map(r => ({ id: id(), text: r.text, head: !!r.head })) };
+        if(m){ const iid = resolve(m.item); o.map = { header: m.hid, headerName: m.header, section: l.skey || '', itemId: iid, itemName: m.item || '', by: m.how, confidence: m.conf || '', needsReview: m.how !== 'workbook' || /low|review/i.test(m.conf || '') }; if(m.hid === 'G03') o.map.itemId = resolve('Forklift Rental'); if(m.hid === 'G04') o.map.itemId = resolve('Delivery & Pickup'); if(m.hid === 'G03') o.map.itemName = 'Forklift Rental'; if(m.hid === 'G04') o.map.itemName = 'Delivery & Pickup'; } else o.map = { header: '', needsReview: true, by: 'none' };
+        return o; }) }; };
   const cc = todo.length ? await codes.nextCodes(todo.length) : [];
   let n = 0;
   for(let i = 0; i < todo.length; i++){
@@ -439,20 +458,40 @@ router.post('/import/historical', W, builderOnly, wrap(async (req, res) => {
     row.amount = Math.max(0, num(h.subtotal) || 0); row.status = 'Legacy'; row.legacy_number = str(String(h.legacy), 40);
     row.bid_submitted = h.date || null; row.start_date = h.start || null; row.end_date = h.end || null;
     row.notes = str(['Imported from Joist (legacy estimate #' + h.legacy + ').', h.scope ? 'Scope: ' + h.scope + '.' : '', h.file ? 'Source: ' + h.file : ''].concat(h.flags || []).filter(Boolean).join('\n'), 20000);
-    row.owner_id = req.user.id; row.owner_name = req.user.name; row.owner_username = req.user.username || null; row.created_at = row.updated_at = now; row.project_code = cc[i];
+    const ow = mike || req.user; row.owner_id = ow.id; row.owner_name = ow.name; row.owner_username = ow.username || null; row.created_at = row.updated_at = now; row.project_code = cc[i];
     const cols = Object.keys(row);
     const [ins] = await pool.query('INSERT INTO est_bids (' + cols.join(', ') + ') VALUES (' + cols.map(() => '?').join(',') + ')', cols.map(c => row[c]));
-    const id = () => Math.random().toString(36).slice(2, 9);
-    const doc = { number: row.project_code, date: h.date || today(), preparedFor: h.preparedFor || { name: h.gc, lines: [] }, tax: h.tax || 0, notes: h.notes || [], legacy: { number: String(h.legacy), file: h.file || '', summaryOnly: !!h.summaryOnly, flags: h.flags || [] },
-      lines: (h.lines || []).map(l => { const m = l.map, o = { id: id(), title: l.title, amount: l.amount, scope: l.scope || undefined, skey: l.skey || undefined, source: 'import', reviewed: false, flags: h.summaryOnly ? ['summary only'] : [], rows: (l.rows || []).map(r => ({ id: id(), text: r.text, head: !!r.head })) };
-        if(m){ const iid = resolve(m.item); o.map = { header: m.hid, headerName: m.header, section: l.skey || '', itemId: iid, itemName: m.item || '', by: m.how, confidence: m.conf || '', needsReview: m.how !== 'workbook' || /low|review/i.test(m.conf || '') }; if(m.hid === 'G03') o.map.itemId = resolve('Forklift Rental'); if(m.hid === 'G04') o.map.itemId = resolve('Delivery & Pickup'); if(m.hid === 'G03') o.map.itemName = 'Forklift Rental'; if(m.hid === 'G04') o.map.itemName = 'Delivery & Pickup'; } else o.map = { header: '', needsReview: true, by: 'none' };
-        return o; }) };
+    const doc = mkDoc(h, row.project_code);
     await pool.query('INSERT INTO est_estimates (bid_id, doc, updated_at, updated_by) VALUES (?, ?, ?, ?)', [ins.insertId, JSON.stringify(doc), now, req.user.name]);
     await history(ins.insertId, req.user, 'create', { name: row.name, amount: row.amount, status: 'Legacy', imported: true, legacy: h.legacy });
     n++;
   }
-  await audit(req.user, 'import.historical', 'bid', 0, { imported: n, skipped: list.length - n, crm: crmAdded }, req.ip);
-  res.json({ ok: true, imported: n, skipped: list.length - n, crmAdded });
+  let updated = 0;
+  for(const { r, h } of toUpdate){
+    const st = normState(h.state) || h.state || '';
+    const notes = str(['Imported from Joist (legacy estimate #' + h.legacy + ').', h.scope ? 'Scope: ' + h.scope + '.' : '', h.file ? 'Source: ' + h.file : ''].concat(h.flags || []).filter(Boolean).join('\n'), 20000);
+    await pool.query('UPDATE est_bids SET customer = ?, address = ?, amount = ?, bid_submitted = ?, start_date = ?, end_date = ?, notes = ?, updated_at = ? WHERE id = ? AND status = ?',
+      [str(h.gc, 200), str(h.address, 255), Math.max(0, num(h.subtotal) || 0), h.date || null, h.start || null, h.end || null, notes, now, r.id, 'Legacy']);
+    await pool.query('UPDATE est_estimates SET doc = ?, updated_at = ?, updated_by = ? WHERE bid_id = ?', [JSON.stringify(mkDoc(h, r.project_code)), now, req.user.name, r.id]);
+    await history(r.id, req.user, 'update', { refreshedFromPdf: true, legacy: h.legacy, customer: h.gc });
+    updated++;
+  }
+  let reassigned = 0;
+  if(mike){ const [u] = await pool.query('UPDATE est_bids SET owner_id = ?, owner_name = ?, owner_username = ?, updated_at = ? WHERE legacy_number IS NOT NULL AND deleted_at IS NULL AND (owner_id IS NULL OR owner_id <> ?)', [mike.id, mike.name, mike.username || null, now, mike.id]); reassigned = u.affectedRows; }
+  await audit(req.user, 'import.historical', 'bid', 0, { imported: n, skipped: list.length - n, crm: crmAdded, updated, reassigned }, req.ip);
+  res.json({ ok: true, imported: n, skipped: list.length - n, crmAdded, updated, reassigned });
+}));
+
+// Builder-only helper for attaching the original estimate PDFs: given {items:[{legacy, sha}]} it says which bid each legacy number belongs to and which files that bid already holds, so a re-run never doubles anything up.
+router.post('/import/historical-files/check', W, builderOnly, wrap(async (req, res) => {
+  const items = Array.isArray(req.body && req.body.items) ? req.body.items.slice(0, 2000) : [];
+  const nums = [...new Set(items.map(i => String(i && i.legacy || '').slice(0, 40)).filter(Boolean))];
+  if(!nums.length) return res.json({ bids: {}, have: [] });
+  const [rows] = await pool.query(`SELECT id, legacy_number FROM est_bids WHERE deleted_at IS NULL AND legacy_number IN (${nums.map(() => '?').join(',')})`, nums);
+  const bids = {}; rows.forEach(r => { bids[String(r.legacy_number)] = Number(r.id); });
+  const ids = Object.values(bids); let have = [];
+  if(ids.length){ const [f] = await pool.query(`SELECT entity_id, sha256 FROM media_files WHERE entity_type = 'bid' AND entity_id IN (${ids.map(() => '?').join(',')})`, ids.map(String)); have = f.map(x => x.entity_id + ':' + x.sha256); }
+  res.json({ bids, have });
 }));
 
 router.get('/ai-review', R, builderOnly, wrap(async (req, res) => {

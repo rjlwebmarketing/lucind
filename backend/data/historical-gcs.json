@@ -1,7 +1,7 @@
 [
  {
   "name": "Span Construction & Engineering, Inc.",
-  "bids": 25,
+  "bids": 80,
   "address": "3353 Yeager Drive",
   "city": "Madera",
   "state": "CA",
@@ -10,7 +10,7 @@
  },
  {
   "name": "Berry Hutton",
-  "bids": 3,
+  "bids": 20,
   "address": "2525 Broad Street",
   "city": "Chattanooga",
   "state": "TN",
@@ -19,7 +19,7 @@
  },
  {
   "name": "Rick Shipman Construction Inc.",
-  "bids": 8,
+  "bids": 55,
   "address": "St Francis Dr.",
   "city": "Dexter",
   "state": "MO",
@@ -28,7 +28,7 @@
  },
  {
   "name": "FMGI",
-  "bids": 10,
+  "bids": 122,
   "address": "130 Arnold Mill Rd",
   "city": "Woodstock",
   "state": "GA",
@@ -37,7 +37,7 @@
  },
  {
   "name": "Crossland Construction",
-  "bids": 4,
+  "bids": 28,
   "address": "833 S. East Ave., P.O. Box 45",
   "city": "Columbus",
   "state": "KS",
@@ -46,7 +46,7 @@
  },
  {
   "name": "Place Services Inc.",
-  "bids": 3,
+  "bids": 11,
   "address": "4401 Gabriel Blvd, Suite 201",
   "city": "Woodstock",
   "state": "GA",
@@ -55,7 +55,7 @@
  },
  {
   "name": "ESI Construction",
-  "bids": 1,
+  "bids": 9,
   "address": "3330 E Louise Dr, STE 300",
   "city": "Meridian",
   "state": "ID",
@@ -64,7 +64,7 @@
  },
  {
   "name": "HGR Construction Inc.",
-  "bids": 3,
+  "bids": 64,
   "address": "499 Montgomery Place",
   "city": "Altamonte Springs",
   "state": "FL",
@@ -73,7 +73,7 @@
  },
  {
   "name": "DEEM, LLC.",
-  "bids": 1,
+  "bids": 9,
   "address": "11201 USA Parkway",
   "city": "Fishers",
   "state": "IN",
@@ -82,7 +82,7 @@
  },
  {
   "name": "UHC Construction Services",
-  "bids": 2,
+  "bids": 3,
   "address": "154 East Aurora Rd #155",
   "city": "Northfield",
   "state": "OH",
@@ -91,11 +91,164 @@
  },
  {
   "name": "MYCON General Contractors",
-  "bids": 5,
+  "bids": 30,
   "address": "17311 Dallas Pkwy, #300",
   "city": "Dallas",
   "state": "TX",
   "zip": "75248",
   "phone": "(979) 777-6161"
+ },
+ {
+  "name": "William A. Randolph, Inc.",
+  "bids": 10,
+  "address": "820 Lakeside Dr #3",
+  "city": "Gurnee",
+  "state": "IL",
+  "zip": "60031",
+  "phone": "(573) 421-1641"
+ },
+ {
+  "name": "Performance Indoor Training, LLC",
+  "bids": 1,
+  "address": "725 Cool Springs Blvd., STE 330",
+  "city": "Franklin",
+  "state": "TN",
+  "zip": "37067",
+  "phone": "(615) 218-4722"
+ },
+ {
+  "name": "Sonoco",
+  "bids": 1,
+  "address": "2629 General Mills Way",
+  "city": "Murfreesboro",
+  "state": "TN",
+  "zip": "37127",
+  "phone": "(615) 804-5964"
+ },
+ {
+  "name": "Newco Construction of America, Inc.",
+  "bids": 11,
+  "address": "1000 Northfield CT, STE 100",
+  "city": "Roswell",
+  "state": "GA",
+  "zip": "30076",
+  "phone": ""
+ },
+ {
+  "name": "SK Welding LLC",
+  "bids": 1,
+  "address": "",
+  "city": "Bremen",
+  "state": "GA",
+  "zip": "30110",
+  "phone": "(678) 216-5729"
+ },
+ {
+  "name": "White-Spunner Construction, Inc.",
+  "bids": 1,
+  "address": "2010 West Interstate 65 Service Rd S.",
+  "city": "Mobile",
+  "state": "AL",
+  "zip": "36693",
+  "phone": "(251) 300-3840"
+ },
+ {
+  "name": "Eaton Construction Services",
+  "bids": 1,
+  "address": "3145 Lakemoor View Rd.",
+  "city": "Knoxville",
+  "state": "TN",
+  "zip": "37920",
+  "phone": "(865) 246-4865"
+ },
+ {
+  "name": "Capitol Construction Solutions, Inc.",
+  "bids": 1,
+  "address": "300 Seaboard Ln #2",
+  "city": "Franklin",
+  "state": "TN",
+  "zip": "37067",
+  "phone": "(630) 717-8349"
+ },
+ {
+  "name": "Clearheart Construction Company, Inc.",
+  "bids": 2,
+  "address": "24 Stony Hill Rd #105",
+  "city": "Bethel",
+  "state": "CT",
+  "zip": "06801",
+  "phone": "(860) 662-6117"
+ },
+ {
+  "name": "Foxconn Industrial Internet (Fii/Fii USA Inc.)",
+  "bids": 4,
+  "address": "11210 County Line Rd",
+  "city": "Sturtevant",
+  "state": "WI",
+  "zip": "53177",
+  "phone": "(408) 420-4435"
+ },
+ {
+  "name": "Poettker Construction Company",
+  "bids": 4,
+  "address": "400 N Germantown Rd.",
+  "city": "Breese",
+  "state": "IL",
+  "zip": "62230",
+  "phone": "(618) 520-1650"
+ },
+ {
+  "name": "Colcon",
+  "bids": 1,
+  "address": "1179 Illinois 32",
+  "city": "Sullivan",
+  "state": "IL",
+  "zip": "61951",
+  "phone": "(217) 728-2313"
+ },
+ {
+  "name": "Bluestone Partners, LLC",
+  "bids": 2,
+  "address": "4708 N. FM 1417",
+  "city": "Sherman",
+  "state": "TX",
+  "zip": "75092",
+  "phone": "(469) 386-3711"
+ },
+ {
+  "name": "Harvey Cleary",
+  "bids": 6,
+  "address": "6710A Rockledge Drive, Suite 430",
+  "city": "Bethesda",
+  "state": "MD",
+  "zip": "20817",
+  "phone": "(240) 907-9538"
+ },
+ {
+  "name": "AsaCarlton Inc.",
+  "bids": 3,
+  "address": "100 Highpoint Park Way",
+  "city": "Braselton",
+  "state": "GA",
+  "zip": "30517",
+  "phone": "(404) 358-2944"
+ },
+ {
+  "name": "Empire Construction",
+  "bids": 3,
+  "address": "6391 De Zavala Road, Suite 112",
+  "city": "San Antonio",
+  "state": "TX",
+  "zip": "78249",
+  "phone": "(657) 550-6478"
+ },
+ {
+  "name": "Hilbers Inc.",
+  "bids": 3,
+  "address": "1227 Lakeview Drive, Suite 3",
+  "city": "Franklin",
+  "state": "TN",
+  "zip": "37067",
+  "phone": "(530) 845-3579"
  }
 ]

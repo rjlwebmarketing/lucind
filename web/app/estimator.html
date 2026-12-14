@@ -1215,26 +1215,61 @@ async function analyticsPanel(){
     h.addEventListener('mouseenter', on); h.addEventListener('focus', on); h.addEventListener('mouseleave', off); h.addEventListener('blur', off); });
 }
 // ---------- dashboard ----------
-// Builder only: put sample bids and catalog items in (clearly named DEMO) so people can click around, and tuck them away again before real work starts.
-async function demoCard(el){
-  let st; try{ st = await api('GET', '/demo-data'); }catch(e){ return; }
-  if(!el.isConnected || !st.canManage) return;
-  let box = $('#demoBox'); if(!box){ box = document.createElement('div'); box.id = 'demoBox'; box.style.marginTop = '20px'; el.appendChild(box); }
-  const loaded = st.bids > 0 || st.items > 0, live = st.liveBids > 0 || st.liveItems > 0;
-  box.innerHTML = `<div class="panel"><div class="panel-head"><h3>Demo data</h3></div><div class="panel-body" style="font-size:13px">
-    ${!loaded ? 'Adds 8 sample bids (Won, Lost, Bidding and Draft, three with full estimates) and 17 sample catalog items so people can look around. Every bid name starts with “DEMO ·”. Only you see this box.' : live ? `Demo data is loaded: ${st.liveBids} demo bid${st.liveBids === 1 ? '' : 's'} and ${st.liveItems} demo catalog item${st.liveItems === 1 ? '' : 's'}. When real work begins, archive it (nothing is deleted; archived bids stay under Archived).` : 'Demo data was loaded and is now archived.'}
-    <div style="margin-top:10px">${!loaded ? '<button class="btn primary" id="demoLoad" type="button">Load demo data</button>' : live ? '<button class="btn" id="demoArch" type="button">Archive demo data</button>' : ''}<span id="demoMsg" style="margin-left:10px;color:var(--text-dim)"></span></div></div></div>`;
-  const go = async (action, ask) => { if(ask && !confirm(ask)) return; const m = $('#demoMsg'); m.textContent = 'Working…'; try{ await api('POST', '/demo-data', { action }); await refresh(); render(); }catch(e){ m.textContent = e.error === 'already_loaded' ? 'Demo data was already loaded.' : 'Could not do that (' + (e.message || 'error') + ')' + (e.detail ? ': ' + e.detail : '') + '.'; } };
-  const l = $('#demoLoad'); if(l) l.onclick = () => go('load');
-  const a = $('#demoArch'); if(a) a.onclick = () => go('archive', 'Archive the demo bids and retire the demo catalog items? Nothing is deleted.');
+// Builder only: the older Joist bids. Shown at the top of the Archive tab, and only while there is something to bring in or refresh.
+// Builder-only: file the original estimate PDFs (downloaded from Drive) under the matching older bid, by the estimate number in the file name. Safe to repeat: a file already on a bid is skipped.
+async function attachCard(el){
+  if(!(ME && ME.role === 'builder')) return;
+  if(!el.isConnected || $('#attachBox')) return;
+  if(!BIDS_ARCH.some(b => b.legacyNumber)) return;
+  const box = document.createElement('div'); box.id = 'attachBox'; box.style.margin = '0 0 16px';
+  const first = Array.from(el.children).find(c => c.classList && c.classList.contains('panel')); if(first) el.insertBefore(box, first); else el.appendChild(box);
+  box.innerHTML = `<details class="panel"><summary class="panel-head" style="cursor:pointer"><h3 style="display:inline">Attach the original PDFs to older bids</h3></summary><div class="panel-body" style="font-size:13px">
+    Choose the folder you downloaded from Drive (or select the PDF files). Each PDF is filed under the older bid with the same estimate number, in its Media &amp; Documents as “Bid documents”. Earlier revisions of a bid are attached too. Files that mention VOID are skipped, and anything already attached is left alone. Only you see this.
+    <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label class="btn" style="cursor:pointer">Choose a folder<input id="attDir" type="file" webkitdirectory multiple style="display:none"></label><label class="btn" style="cursor:pointer">Choose files<input id="attFiles" type="file" accept="application/pdf,.pdf" multiple style="display:none"></label><span id="attMsg" style="color:var(--text-dim)"></span></div>
+    <div id="attLog" style="margin-top:8px;font-size:12px;color:var(--text-dim);max-height:160px;overflow:auto"></div></div></details>`;
+  const msg = t => { const m = $('#attMsg'); if(m) m.textContent = t; };
+  const hex = async buf => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf))).map(x => x.toString(16).padStart(2, '0')).join('');
+  async function run(fl){
+    const files = Array.from(fl).filter(f => /\.pdf$/i.test(f.name));
+    if(!files.length){ msg('No PDF files in that choice.'); return; }
+    const items = [], skipped = []; msg('Reading ' + files.length + ' files…');
+    for(const f of files){
+      if(/void/i.test(f.name)){ skipped.push(f.name + ' (void)'); continue; }
+      const m = f.name.match(/estimate[\s_#\-]*(\d{3,5})/i) || f.name.match(/(?:^|[^\d])(\d{4})(?:[^\d]|$)/);
+      if(!m){ skipped.push(f.name + ' (no estimate number in the name)'); continue; }
+      items.push({ f, legacy: m[1], sha: await hex(await f.arrayBuffer()) });
+    }
+    let chk; try{ chk = await api('POST', '/import/historical-files/check', { items: items.map(i => ({ legacy: i.legacy, sha: i.sha })) }); }catch(e){ msg('Could not check the bids: ' + (e.message || 'error')); return; }
+    const have = new Set(chk.have || []); let done = 0, dup = 0, nomatch = 0, fail = 0;
+    for(let k = 0; k < items.length; k++){
+      const it = items[k], id = chk.bids[it.legacy];
+      if(!id){ nomatch++; skipped.push(it.f.name + ' (no older bid with #' + it.legacy + ')'); continue; }
+      if(have.has(id + ':' + it.sha)){ dup++; continue; }
+      msg('Attaching ' + (k + 1) + ' of ' + items.length + '…');
+      try{
+        const r = await fetch(GO_CONFIG.API + '/api/media?type=bid&id=' + id + '&kind=' + encodeURIComponent('Bid documents') + '&name=' + encodeURIComponent(it.f.name), { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/pdf' }, TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}), body: it.f });
+        if(!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
+        have.add(id + ':' + it.sha); done++;
+      }catch(e){ fail++; skipped.push(it.f.name + ' (' + (e.message || 'failed') + ')'); }
+    }
+    msg('Done: ' + done + ' attached, ' + dup + ' already there' + (nomatch ? ', ' + nomatch + ' with no matching bid' : '') + (fail ? ', ' + fail + ' failed' : '') + '.');
+    const lg = $('#attLog'); if(lg) lg.innerHTML = skipped.map(x => '<div>' + esc(x) + '</div>').join('');
+  }
+  $('#attDir').onchange = e => run(e.target.files); $('#attFiles').onchange = e => run(e.target.files);
 }
 async function histCard(el){
+  if(!(ME && ME.role === 'builder')) return;
   let st; try{ st = await api('POST', '/import/historical', { dryRun: true }); }catch(e){ return; }
   if(!el.isConnected) return;
-  let box = $('#histBox'); if(!box){ box = document.createElement('div'); box.id = 'histBox'; box.style.marginTop = '20px'; el.appendChild(box); }
+  let box = $('#histBox'); if(box) box.remove();
+  if(!st.toImport && !st.toUpdate && !st.toReassign) return;   // nothing to do: the box simply isn't there
+  box = document.createElement('div'); box.id = 'histBox'; box.style.margin = '0 0 16px';
+  const first = Array.from(el.children).find(c => c.classList && c.classList.contains('panel')); if(first) el.insertBefore(box, first); else el.appendChild(box);
+  const bits = []; if(st.toImport) bits.push(`bring in ${st.toImport} older bid${st.toImport === 1 ? '' : 's'}`); if(st.toUpdate) bits.push(`refresh ${st.toUpdate} bid${st.toUpdate === 1 ? '' : 's'} that came in without a PDF (contractor, address, dates and the real line wording are filled in from the PDFs; LI- numbers stay the same)`); if(st.toReassign) bits.push(`set ${st.toReassign} bid${st.toReassign === 1 ? '' : 's'} to estimator ${st.estimator || 'Mike'}`);
   box.innerHTML = `<div class="panel"><div class="panel-head"><h3>Older bids from Joist</h3></div><div class="panel-body" style="font-size:13px">
-    ${st.toImport ? `${st.toImport} older bids are ready to bring in (${st.alreadyThere} already here). Each gets its own LI- number, keeps its old estimate # in small text under it, and goes to the Archive tab with the status “Legacy”, so it counts in no analytics until you mark it Won or Lost. Only you see this box.<div style="margin-top:10px"><button class="btn primary" id="histGo" type="button">Import ${st.toImport} older bids</button><span id="histMsg" style="margin-left:10px;color:var(--muted)"></span></div>` : `All ${st.total} older bids are in the Archive tab (status “Legacy”).`}</div></div>`;
-  const g = $('#histGo'); if(g) g.onclick = async () => { const m = $('#histMsg'); g.disabled = true; m.textContent = 'Importing…'; try{ const r = await api('POST', '/import/historical', {}); await refresh(); ARCH_LOADED = false; render(); }catch(e){ g.disabled = false; m.textContent = 'Could not import: ' + (e.message || 'error'); } };
+    Ready to ${bits.join(' and ')}. They stay in the Archive tab with the status “Legacy”, so they count in no analytics until you mark one Won or Lost. Only you see this box, and it goes away once everything is current.${st.lockedSkipped ? `<div style="margin-top:6px;color:var(--text-dim)">${st.lockedSkipped} already marked Won or Lost will not be touched.</div>` : ''}
+    <div style="margin-top:10px"><button class="btn primary" id="histGo" type="button">Update older bids</button><span id="histMsg" style="margin-left:10px;color:var(--text-dim)"></span></div></div></div>`;
+  const g = $('#histGo'); if(g) g.onclick = async () => { const m = $('#histMsg'); g.disabled = true; m.textContent = 'Working…'; try{ const r = await api('POST', '/import/historical', {}); await refresh(); ARCH_LOADED = false; render(); showToast && showToast({ text: 'Older bids: ' + (r.imported || 0) + ' added, ' + (r.updated || 0) + ' refreshed.', ms: 6000 }); }catch(e){ g.disabled = false; m.textContent = 'Could not update: ' + (e.message || 'error'); } };
 }
 function dashboard(el){
   const q = QUOTA, open = BIDS.filter(b => b.status === 'Draft' || b.status === 'Bidding');
@@ -1268,7 +1303,6 @@ function dashboard(el){
   const ao = $('#anOpen'); if(ao) ao.onclick = () => { VIEW = 'analytics'; OPEN_BID = null; render(); };
   tasksPanel(); analyticsPanel();
   if(has('admin.users')) teamQuota();
-  if(ME && ME.role === 'builder'){ demoCard(el); histCard(el); }
 }
 async function teamQuota(){
   let r; try{ r = await api('GET', '/quota/all'); }catch(e){ return; }
@@ -1400,6 +1434,8 @@ async function showArchived(el){
   wireTable(el);   // Clone / Restore buttons on the archived rows
   el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openBid(Number(b.dataset.edit), BIDS_ARCH));
   wireSelect(el);
+  histCard(el);
+  attachCard(el);
 }
 let BIDS_ARCH = [], ARCH_LOADED = false;
 
