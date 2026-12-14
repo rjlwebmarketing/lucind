@@ -182,6 +182,55 @@ function make({ pool, getSetting, setSetting, dir, fetchImpl, now, audit: auditF
     try{ await audit(user, 'import.gdrive', 'bid', 0, { files: s.total, copied: s.copied, linked: s.linked, failed: s.failed.length }); }catch(e){}
     return s;
   }
-  return { configured, cfg, scan, summary, loadScan, runImport, job, accessToken, gapi, statePath };
+
+  // ---- Quality check of what the import did (read-only): disk vs records vs Drive, odd matches, duplicates.
+  async function qc(){
+    const sc = await loadScan(); const out = { checkedAt: clock(), scanned: !!sc, problems: [], notes: [] };
+    await ensureTable();
+    const [gf] = await pool.query('SELECT drive_id, stored_name, sha256, size, name FROM gdrive_files');
+    const [mf] = await pool.query("SELECT m.id, m.entity_id, m.name, m.kind, m.size, m.sha256, m.caption, m.hidden, b.legacy_number FROM media_files m LEFT JOIN est_bids b ON b.id = m.entity_id WHERE m.entity_type = 'bid' AND m.caption LIKE 'From Google Drive:%'");
+    const byId = new Map(sc ? sc.items.map(i => [i.id, i]) : []);
+    let missing = [], zero = [], sizeBad = [], badPdf = [];
+    for(const f of gf){
+      const full = path.join(dir, path.basename(f.stored_name));
+      let st; try{ st = await fs.promises.stat(full); }catch(e){ missing.push(f.name); continue; }
+      if(!st.size) zero.push(f.name);
+      if(Number(f.size) !== st.size) sizeBad.push(f.name + ' (record ' + f.size + ', disk ' + st.size + ')');
+      const it = byId.get(f.drive_id);
+      if(it && it.size && !/google-apps/.test(it.mime) && it.size !== st.size) sizeBad.push(f.name + ' (Drive ' + it.size + ', copy ' + st.size + ')');
+      if(/\.pdf$/i.test(f.name) && st.size){ const fd = await fs.promises.open(full, 'r'); const b = Buffer.alloc(5); await fd.read(b, 0, 5, 0); await fd.close(); if(b.toString('latin1') !== '%PDF-') badPdf.push(f.name); }
+    }
+    const lim = a => a.slice(0, 50);
+    out.copied = gf.length; out.filed = mf.length;
+    out.expected = sc ? sc.items.length : 0; out.notCopiedYet = sc ? sc.items.filter(i => !gf.some(g => g.drive_id === i.id)).length : 0;
+    if(missing.length) out.problems.push({ what: 'Copied files missing from the server disk', count: missing.length, examples: lim(missing) });
+    if(zero.length) out.problems.push({ what: 'Empty (0-byte) files', count: zero.length, examples: lim(zero) });
+    if(sizeBad.length) out.problems.push({ what: 'Size differs from Drive or from the record', count: sizeBad.length, examples: lim(sizeBad) });
+    if(badPdf.length) out.problems.push({ what: 'Named .pdf but not a real PDF', count: badPdf.length, examples: lim(badPdf) });
+    // duplicates and spread
+    const perBid = new Map(), perSha = new Map(), kinds = {}, exts = {};
+    mf.forEach(m => { const k = m.entity_id; (perBid.get(k) || perBid.set(k, []).get(k)).push(m); const kk = k + ':' + m.sha256; perSha.set(kk, (perSha.get(kk) || 0) + 1); kinds[m.kind] = (kinds[m.kind] || 0) + 1; const e = (/\.([a-z0-9]+)$/i.exec(m.name) || [,'none'])[1].toLowerCase(); exts[e] = (exts[e] || 0) + 1; });
+    const dup = [...perSha].filter(x => x[1] > 1); if(dup.length) out.problems.push({ what: 'Same file filed twice under one bid', count: dup.length, examples: lim(dup.map(d => d[0])) });
+    out.kinds = kinds; out.types = exts; out.bidsWithFiles = perBid.size;
+    out.mostFiles = [...perBid].map(([id, a]) => ({ bid: a[0].legacy_number, files: a.length })).sort((a, b) => b.files - a.files).slice(0, 15);
+    // risky matches
+    if(sc){
+      const wide = sc.perFolder.filter(f => f.bids >= 4).sort((a, b) => b.bids - a.bids);
+      if(wide.length) out.problems.push({ what: 'Folders filed under 4 or more bids (check these are really one project)', count: wide.length, examples: wide.slice(0, 40).map(f => f.path + ' → ' + f.bids + ' bids, ' + f.files + ' files (' + f.how + ')') });
+      const weak = sc.perFolder.filter(f => /store number/.test(f.how || '') && f.bids >= 2);
+      if(weak.length) out.problems.push({ what: 'Matched only by store number, to more than one bid', count: weak.length, examples: weak.slice(0, 40).map(f => f.path + ' → ' + f.bids + ' bids') });
+      out.unmatchedFolders = sc.unmatched.length; out.unmatchedFiles = sc.unmatchedFiles;
+      out.unmatchedBig = sc.unmatched.slice().sort((a, b) => b.files - a.files).slice(0, 25);
+      const [all] = await pool.query('SELECT COUNT(*) AS n FROM est_bids WHERE legacy_number IS NOT NULL AND deleted_at IS NULL');
+      out.olderBids = Number(all[0].n); out.olderBidsWithoutDriveFiles = out.olderBids - perBid.size;
+    }
+    return out;
+  }
+  async function manifestCsv(){
+    const [rows] = await pool.query("SELECT b.legacy_number, b.store_number, b.city, b.state, m.name, m.kind, m.size, m.sha256, m.caption, m.hidden FROM media_files m LEFT JOIN est_bids b ON b.id = m.entity_id WHERE m.entity_type = 'bid' AND m.caption LIKE 'From Google Drive:%' ORDER BY b.legacy_number, m.name");
+    const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    return ['estimate,store,city,state,file,kind,bytes,sha256,drive_folder,hidden'].concat(rows.map(r => [r.legacy_number, r.store_number, r.city, r.state, r.name, r.kind, r.size, r.sha256, String(r.caption || '').replace(/^From Google Drive: /, ''), r.hidden].map(q).join(','))).join('\n');
+  }
+  return { qc, manifestCsv, configured, cfg, scan, summary, loadScan, runImport, job, accessToken, gapi, statePath };
 }
 module.exports = { make, idFromLink, parseFolderName, kindFor, normStore, EST_RE, cleanName };

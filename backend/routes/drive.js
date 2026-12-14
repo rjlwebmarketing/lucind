@@ -75,4 +75,6 @@ router.post('/import', wrap(async (req, res) => {
   drive.runImport(req.user, { skipPhotos: !!b.skipPhotos, maxMb: Number(b.maxMb) || 0 }).catch(e => { drive.job.imp.phase = 'error'; drive.job.imp.error = e.message; });
   res.json({ started: true });
 }));
+router.get('/qc', wrap(async (req, res) => { res.json(await drive.qc()); }));
+router.get('/manifest.csv', wrap(async (req, res) => { res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="drive-import-manifest.csv"' }); res.send(await drive.manifestCsv()); }));
 module.exports = router;
