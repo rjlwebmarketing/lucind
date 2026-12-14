@@ -844,7 +844,7 @@ function catClean(b, partial, cats){
   const o = {};
   const set = (k, col, v) => { if(!partial || b[k] !== undefined) o[col] = v; };
   set('category', 'category', cats.includes(b.category) ? b.category : (cats.includes('Materials') ? 'Materials' : cats[0]));
-  set('name', 'name', str(b.name, 200) || '');
+  set('name', 'name', require('../lib/catalogHistory').titleCase(str(b.name, 200) || ''));
   set('stockNo', 'stock_no', str(b.stockNo, 80) || null);
   set('description', 'description', str(b.description, 4000) || null);
   set('unit', 'unit', UNITS.includes(b.unit) ? b.unit : 'ea');
@@ -863,7 +863,18 @@ function catClean(b, partial, cats){
 }
 router.get('/catalog', PB_R, wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT c.*, i.updated_at AS image_at FROM est_catalog c LEFT JOIN est_catalog_images i ON i.item_id = c.id ORDER BY c.active DESC, c.category, c.name');
-  res.json({ items: rows.map(r => catShape(r, canCost(req))), categories: await catList(), units: UNITS, structure: require('../lib/structure').STRUCT });
+  const hist = await require('../lib/catalogHistory').statsMap(pool).catch(() => new Map());
+  res.json({ items: rows.map(r => Object.assign(catShape(r, canCost(req)), { history: hist.get(Number(r.id)) || null })), categories: await catList(), units: UNITS, structure: require('../lib/structure').STRUCT });
+}));
+// Catalog from history (Builder only): preview what every bid can teach the catalog, apply the ticked items, undo a run.
+const catHist = require('../lib/catalogHistory');
+router.get('/catalog/history', PB_R, builderOnly, wrap(async (req, res) => { res.json(Object.assign(await catHist.scan(pool), { runs: await catHist.runs(pool) })); }));
+router.post('/catalog/history', PB_W, builderOnly, wrap(async (req, res) => {
+  const keys = Array.isArray(req.body && req.body.keys) ? req.body.keys.map(String).slice(0, 5000) : [];
+  const r = await catHist.apply(pool, req.user, keys); await audit(req.user, 'catalog.history', 'catalog', 0, { added: r.added, prices: r.prices, titles: r.titles }, req.ip); res.json(r);
+}));
+router.post('/catalog/history/:id/undo', PB_W, builderOnly, wrap(async (req, res) => {
+  const r = await catHist.undo(pool, req.user, Number(req.params.id) || 0); if(!r.ok) return res.status(409).json(r); await audit(req.user, 'catalog.history_undo', 'catalog', 0, { run: Number(req.params.id) }, req.ip); res.json(r);
 }));
 router.post('/catalog', PB_W, wrap(async (req, res) => {
   const o = costFix(catClean(req.body || {}, false, await catList()), null);
@@ -990,6 +1001,16 @@ router.get('/gcs', R, wrap(async (req, res) => {
     out.push(Object.assign({}, g, { printLines: gcLib.printLines(g), stats: { bids: cnt.length, won: won.length, bidTotal: Math.round(cnt.reduce((a, b) => a + b.amount, 0) * 100) / 100, wonTotal: Math.round(won.reduce((a, b) => a + b.amount, 0) * 100) / 100, lastBid: (cnt[0] && (cnt[0].bidDue || cnt[0].startDate)) || '' }, bids: bs }));
   }
   res.json({ gcs: out, unlisted: Array.from(loose.values()).sort((a, b) => b.count - a.count).slice(0, 60), canEdit: !!(req.perms && lvl(req.perms['estimator.customers']) >= 2) });
+}));
+// CRM clean-up from the bids (Builder only): preview, apply the ticked items, undo a run.
+const crmClean = require('../lib/crmClean');
+router.get('/crm/cleanup', R, builderOnly, wrap(async (req, res) => { res.json(Object.assign(await crmClean.scan(pool), { runs: await crmClean.runs(pool) })); }));
+router.post('/crm/cleanup', GC_W, builderOnly, wrap(async (req, res) => {
+  const keys = Array.isArray(req.body && req.body.keys) ? req.body.keys.map(String).slice(0, 2000) : []; if(!keys.length) return res.status(400).json({ error: 'nothing_selected' });
+  const r = await crmClean.apply(pool, req.user, keys); await audit(req.user, 'crm.cleanup', 'gc', 0, { updated: r.updated, added: r.added }, req.ip); res.json(r);
+}));
+router.post('/crm/cleanup/:id/undo', GC_W, builderOnly, wrap(async (req, res) => {
+  const r = await crmClean.undo(pool, req.user, Number(req.params.id) || 0); if(!r.ok) return res.status(409).json(r); await audit(req.user, 'crm.cleanup_undo', 'gc', 0, { run: Number(req.params.id) }, req.ip); res.json(r);
 }));
 router.post('/gcs', GC_W, wrap(async (req, res) => {
   const o = gcClean(req.body || {});
