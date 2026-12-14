@@ -431,7 +431,7 @@ router.post('/legacy-sets/merge', W, builderOnly, wrap(async (req, res) => {
   const p = await legacySets.plan(pool, Array.isArray(req.body && req.body.keys) ? req.body.keys.map(String).slice(0, 500) : null);
   const preview = { sets: p.merge.length, bids: p.merge.reduce((t, m) => t + m.members.length, 0), hidden: p.merge.reduce((t, m) => t + m.members.length - 1, 0), skipped: p.skipped.length, skippedWhy: p.skipped.reduce((o, x) => { o[x.reason] = (o[x.reason] || 0) + 1; return o; }, {}) };
   if(req.body && req.body.dryRun) return res.json({ dryRun: true, ...preview });
-  const r = await legacySets.apply(pool, req.user, p);
+  const r = await legacySets.apply(pool, req.user, p); try{ r.splitsTagged = (await legacySets.tagSplits(pool, false)).tagged; await legacySets.rebuildSplitPdfs(pool, req.user, false); }catch(e){ console.error('[tag-splits]', e.message); }
   await audit(req.user, 'legacy_set.merge', 'bid', 0, { sets: r.sets, files: r.filesLinked }, req.ip);
   res.json({ ok: true, ...preview, ...r });
 }));
@@ -442,6 +442,10 @@ router.post('/legacy-sets/rebuild-estimates', W, builderOnly, wrap(async (req, r
 router.post('/legacy-sets/fix-tax', W, builderOnly, wrap(async (req, res) => {
   const dry = !!(req.body && req.body.dryRun), r = await legacySets.fixTax(pool, req.user, dry);
   if(!dry) await audit(req.user, 'legacy_set.fix_tax', 'bid', 0, { fixed: r.fixed }, req.ip); res.json({ ok: true, dryRun: dry, ...r });
+}));
+router.post('/legacy-sets/tag-splits', W, builderOnly, wrap(async (req, res) => {
+  const dry = !!(req.body && req.body.dryRun), r = await legacySets.tagSplits(pool, dry); const b = await legacySets.rebuildSplitPdfs(pool, req.user, dry);
+  if(!dry) await audit(req.user, 'legacy_set.tag_splits', 'bid', 0, { tagged: r.tagged, built: b.built }, req.ip); res.json({ ok: true, dryRun: dry, ...r, ...b });
 }));
 router.post('/legacy-sets/:key/undo', W, builderOnly, wrap(async (req, res) => {
   const r = await legacySets.undo(pool, req.user, String(req.params.key).slice(0, 20));
@@ -456,8 +460,11 @@ const scopeRows = async id => { const [r] = await pool.query('SELECT scope, stat
 async function scopeView(id){
   const [b] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [id]); if(!b.length) return null;
   const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [id]); let doc = null; try{ doc = e.length ? JSON.parse(e[0].doc) : null; }catch(x){}
-  const br = doc && Array.isArray(doc.lines) ? handoff.scopeBreak(doc) : [], st = await scopeRows(id);
-  const sections = br.map(x => ({ scope: x.scope, subtotal: x.subtotal, tax: x.tax, total: x.total, status: (st.get(x.scope) || {}).status || 'Open', decidedOn: (st.get(x.scope) || {}).decided_on || '' }));
+  const st = await scopeRows(id); let br = doc && Array.isArray(doc.lines) ? handoff.scopeBreak(doc) : [], labels = {};
+  // an older (legacy) project made of merged estimates: the results are asked per ESTIMATE (#2245, #2246 ...), not per section inside them
+  if(b[0].legacy_number){ try{ const [mg] = await pool.query('SELECT members FROM est_legacy_merges WHERE master_id = ?', [id]); const mem = mg.length ? JSON.parse(mg[0].members) : [];
+    if(mem.length > 1){ br = mem.map(x => { labels['est:' + x.legacy] = '#' + x.legacy + (x.scope ? ' ' + x.scope : ''); return { scope: 'est:' + x.legacy, subtotal: Number(x.amount) || 0, tax: 0, total: Number(x.amount) || 0 }; }); } }catch(e){} }
+  const sections = br.map(x => ({ scope: x.scope, label: labels[x.scope] || x.scope, subtotal: x.subtotal, tax: x.tax, total: x.total, status: (st.get(x.scope) || {}).status || 'Open', decidedOn: (st.get(x.scope) || {}).decided_on || '' }));
   return { bid: b[0], sections };
 }
 router.get('/bids/:id/scopes', R, wrap(async (req, res) => {
@@ -497,6 +504,30 @@ router.post('/bids/:id/scopes', W, wrap(async (req, res) => {
   await audit(req.user, 'bid.sections', 'bid', id, { sections: want }, req.ip);
   const nv = await scopeView(id); const [fb] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [id]);
   res.json({ ok: true, bid: shape(fb[0]), sections: nv.sections, partial: wonN.length > 0 && wonN.length < names.length });
+}));
+
+// Split Export: each piece of a split estimate is filed in the bid's Media & Documents under "Splits" as a real PDF (nothing is deleted; same file twice is filed once).
+router.post('/bids/:id/split-pdfs', W, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0, [b] = await pool.query('SELECT id, name FROM est_bids WHERE id = ?', [id]); if(!b.length) return res.status(404).json({ error: 'not_found' });
+  const pcs = Array.isArray(req.body && req.body.pieces) ? req.body.pieces.slice(0, 12) : []; if(!pcs.length) return res.status(400).json({ error: 'no_pieces' });
+  const fsx = require('fs'), pathx = require('path'), cryptox = require('crypto'), pdf = require('../lib/estimatePdf');
+  const DIR = process.env.FILES_DIR || pathx.join(__dirname, '..', 'data', 'files'); await fsx.promises.mkdir(DIR, { recursive: true });
+  const num = v => Math.round((Number(v) || 0) * 100) / 100, out = [];
+  for(const raw of pcs){
+    const piece = { number: String(raw.number || '').slice(0, 60), label: String(raw.label || '').slice(0, 80), date: String(raw.date || '').slice(0, 10), preparedFor: raw.preparedFor && typeof raw.preparedFor === 'object' ? { name: String(raw.preparedFor.name || '').slice(0, 120), lines: (Array.isArray(raw.preparedFor.lines) ? raw.preparedFor.lines : []).slice(0, 8).map(x => String(x).slice(0, 120)) } : {},
+      notes: (Array.isArray(raw.notes) ? raw.notes : []).slice(0, 60).map(x => String(x).slice(0, 600)), sub: num(raw.sub), tax: num(raw.tax), total: num(raw.total),
+      groups: (Array.isArray(raw.groups) ? raw.groups : []).slice(0, 12).map(g => ({ scope: String(g.scope || '').slice(0, 80), sub: num(g.sub), tax: num(g.tax), total: num(g.total),
+        lines: (Array.isArray(g.lines) ? g.lines : []).slice(0, 400).map(l => ({ title: String(l.title || '').slice(0, 400), amount: num(l.amount), rows: (Array.isArray(l.rows) ? l.rows : []).slice(0, 400).map(r => ({ text: String(r.text || '').slice(0, 1200), head: !!r.head, catalogId: r.catalogId || undefined, qty: r.qty })) })) })) };
+    const buf = await pdf.render(piece), sha = cryptox.createHash('sha256').update(buf).digest('hex');
+    const nm = ('Estimate ' + (piece.number || 'draft') + (piece.label ? ' - ' + piece.label : '') + '.pdf').replace(/[\\/\0]/g, '_').replace(/[^\w.\- ()&,#+]/g, '_').slice(0, 180);
+    const [dup] = await pool.query("SELECT id FROM media_files WHERE entity_type = 'bid' AND entity_id = ? AND sha256 = ? AND hidden = 0", [String(id), sha]); if(dup.length){ out.push({ name: nm, id: Number(dup[0].id), existing: true }); continue; }
+    const stored = Date.now().toString(36) + '-' + cryptox.randomBytes(8).toString('hex') + '.pdf'; await fsx.promises.writeFile(pathx.join(DIR, stored), buf, { flag: 'wx' });
+    const u = req.user, [r] = await pool.query('INSERT INTO media_files (entity_type, entity_id, name, stored_name, mime, size, sha256, kind, caption, uploaded_by, uploaded_by_name, uploaded_by_username, uploaded_at, hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
+      ['bid', String(id), nm, stored, 'application/pdf', buf.length, sha, 'Splits', ('Split Export ' + (piece.date || today())).slice(0, 500), u.id, u.name, u.username || null, Date.now()]);
+    out.push({ name: nm, id: Number(r.insertId) });
+  }
+  await audit(req.user, 'bid.split_pdfs', 'bid', id, { files: out.length }, req.ip);
+  res.json({ ok: true, files: out });
 }));
 
 router.get('/bids/:id/pieces', R, wrap(async (req, res) => {

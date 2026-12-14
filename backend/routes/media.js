@@ -67,9 +67,9 @@ async function thumbJpeg(f){
   });
 }
 const LINKS = new Map();   // short-lived download links: token -> { fileId, userId, exp }
-const KINDS = ['Drawings', 'Bid documents', 'Contracts', 'Pay applications', 'Photos', 'Reports', 'Other'];
+const KINDS = ['Drawings', 'Bid documents', 'Splits', 'Contracts', 'Pay applications', 'Photos', 'Reports', 'Other'];
 // Material we deliver while a sub does the work: the driver's bill of lading and the delivery photos belong to the job.
-const PROJECT_KINDS = ['Drawings', 'Bid documents', 'Contracts', 'Pay applications', 'Bill of Lading', 'Delivery Photos', 'Photos', 'Reports', 'Other'];
+const PROJECT_KINDS = ['Drawings', 'Bid documents', 'Splits', 'Contracts', 'Pay applications', 'Bill of Lading', 'Delivery Photos', 'Photos', 'Reports', 'Other'];
 // A crew member's / subcontractor's own folder (certificates of insurance, licenses, W-9s). These documents are replaced over time, so the old ones stay on record (hidden, never deleted).
 const PERSON_KINDS = ['Certificate of Insurance (COI)', 'Business License', 'W-9', 'Other'];
 const ALL_KINDS = PROJECT_KINDS.concat(PERSON_KINDS.filter(k => !PROJECT_KINDS.includes(k)));

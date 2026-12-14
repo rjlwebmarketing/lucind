@@ -147,4 +147,52 @@ async function undo(pool, user, key){
   await pool.query("UPDATE est_legacy_sets SET status = 'open', decided_by = ?, decided_at = ? WHERE set_key = ?", [user.name || '', now, key]);
   return { ok: true };
 }
-module.exports = { sets, ensure, plan, apply, undo, scopeOf, buildMasterDoc, buildFor, buildAll, fixTax };
+
+// The estimate PDF of each piece of a merged project goes under the kind "Splits" in Media & Documents (the bubble that lists every split, each downloadable).
+// A file counts when it is a PDF in Bid documents / Other whose name carries one of the project's estimate numbers. Nothing is hidden, moved or deleted: only its kind changes.
+async function tagSplits(pool, dry){
+  const [mg] = await pool.query('SELECT master_id, members FROM est_legacy_merges'); let n = 0; const ex = [];
+  for(const m of mg){ let mem = []; try{ mem = JSON.parse(m.members); }catch(e){} if(mem.length < 2) continue;
+    const ids = [...new Set([String(m.master_id), ...mem.map(x => String(x.id))])], nums = mem.map(x => String(x.legacy));
+    const [rows] = await pool.query("SELECT id, name, kind FROM media_files WHERE entity_type = 'bid' AND entity_id IN (" + ids.map(() => '?').join(',') + ") AND hidden = 0 AND kind IN ('Bid documents', 'Other') AND LOWER(name) LIKE '%.pdf'", ids);
+    const hit = rows.filter(r => nums.some(k => new RegExp('(^|[^0-9])' + k + '([^0-9]|$)').test(r.name)));
+    if(!hit.length) continue; n += hit.length; if(ex.length < 6) ex.push(hit[0].name);
+    if(!dry) await pool.query("UPDATE media_files SET kind = 'Splits' WHERE id IN (" + hit.map(() => '?').join(',') + ')', hit.map(r => r.id));
+  }
+  return { tagged: n, examples: ex };
+}
+
+
+// Legacy projects: an estimate PDF for every piece that has none filed under Splits yet, made from the estimate data the piece already carries.
+// These are marked "rebuilt" in the file name and caption, because they are not the original PDF that went to the customer. Nothing is replaced or deleted.
+function pieceFromDoc(doc, legacy, scope, fallbackDate){
+  const used = l => !l.skey || Number(l.amount) > 0 || (l.rows || []).some(r => !(r && r.catalogId && Number(r.qty) === 0) && String(r.text || '').trim());
+  const ls = (doc.lines || []).filter(used), names = [...new Set(ls.map(lnScope))], total = pieceTax(doc, legacy);
+  const subs = names.map(n => r2(ls.filter(l => lnScope(l) === n).reduce((a, l) => a + (Number(l.amount) || 0), 0))), allSub = subs.reduce((a, v) => a + v, 0);
+  let left = total; const groups = names.map((n, i) => { const t = names.length === 1 ? total : (doc.scopeTax && doc.scopeTax[n] != null ? r2(doc.scopeTax[n]) : (i === names.length - 1 ? r2(left) : r2(allSub ? total * subs[i] / allSub : 0))); left = r2(left - t);
+    return { scope: n, sub: subs[i], tax: t, total: r2(subs[i] + t), lines: ls.filter(l => lnScope(l) === n).map(l => ({ title: l.title || '', amount: Number(l.amount) || 0, rows: (l.rows || []).map(r => ({ text: r.text || '', head: !!r.head, catalogId: r.catalogId, qty: r.qty })) })) }; });
+  const sub = r2(allSub);
+  return { number: 'Legacy #' + legacy, label: scope || '', date: String(doc.date || fallbackDate || '').slice(0, 10), preparedFor: doc.preparedFor || {}, notes: Array.isArray(doc.notes) ? doc.notes : [], groups, sub, tax: r2(total), total: r2(sub + total) };
+}
+async function rebuildSplitPdfs(pool, user, dry){
+  await ensure(pool); const crypto = require('crypto'), pdf = require('./estimatePdf');
+  const DIR = process.env.FILES_DIR || path.join(__dirname, '..', 'data', 'files'); const [mg] = await pool.query('SELECT master_id, members, prev_doc FROM est_legacy_merges'); let n = 0; const ex = [];
+  for(const m of mg){ let mem = []; try{ mem = JSON.parse(m.members); }catch(e){} if(mem.length < 2) continue;
+    const [have] = await pool.query("SELECT name FROM media_files WHERE entity_type = 'bid' AND entity_id = ? AND hidden = 0 AND kind = 'Splits'", [String(m.master_id)]);
+    const [docs] = await pool.query('SELECT bid_id, doc FROM est_estimates WHERE bid_id IN (' + mem.map(() => '?').join(',') + ')', mem.map(x => x.id)); const dm = new Map(docs.map(d => [Number(d.bid_id), d.doc]));
+    const [bd] = await pool.query('SELECT id, bid_submitted FROM est_bids WHERE id IN (' + mem.map(() => '?').join(',') + ')', mem.map(x => x.id)); const sm = new Map(bd.map(b => [Number(b.id), b.bid_submitted]));
+    for(const x of mem){
+      if(have.some(h => new RegExp('(^|[^0-9])' + x.legacy + '([^0-9]|$)').test(h.name))) continue;
+      let raw = Number(x.id) === Number(m.master_id) && m.prev_doc ? m.prev_doc : dm.get(Number(x.id)), doc = null; try{ doc = JSON.parse(raw); }catch(e){} if(!doc || !Array.isArray(doc.lines) || !doc.lines.length) continue;
+      n++; if(ex.length < 6) ex.push('#' + x.legacy + (x.scope ? ' ' + x.scope : '')); if(dry) continue;
+      const buf = await pdf.render(pieceFromDoc(doc, x.legacy, x.scope, sm.get(Number(x.id)))), sha = crypto.createHash('sha256').update(buf).digest('hex');
+      await fs.promises.mkdir(DIR, { recursive: true }); const stored = Date.now().toString(36) + '-' + crypto.randomBytes(8).toString('hex') + '.pdf'; await fs.promises.writeFile(path.join(DIR, stored), buf, { flag: 'wx' });
+      const nm = ('Estimate #' + x.legacy + (x.scope ? ' - ' + x.scope : '') + ' (rebuilt).pdf').replace(/[^\w.\- ()&,#+]/g, '_').slice(0, 180);
+      await pool.query('INSERT INTO media_files (entity_type, entity_id, name, stored_name, mime, size, sha256, kind, caption, uploaded_by, uploaded_by_name, uploaded_by_username, uploaded_at, hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
+        ['bid', String(m.master_id), nm, stored, 'application/pdf', buf.length, sha, 'Splits', 'Rebuilt from the estimate data (the original PDF was not found)', user.id || null, user.name || '', user.username || null, Date.now()]);
+    }
+  }
+  return { built: n, builtExamples: ex };
+}
+
+module.exports = { sets, ensure, plan, apply, undo, scopeOf, buildMasterDoc, buildFor, buildAll, fixTax, tagSplits, rebuildSplitPdfs, pieceFromDoc };
