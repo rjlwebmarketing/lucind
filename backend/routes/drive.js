@@ -22,7 +22,7 @@ const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch
 const pub = express.Router();
 // Google sends the browser back here; no login token travels with it, so the signed state proves who started it.
 pub.get('/callback', wrap(async (req, res) => {
-  const back = APP_URL() + '/app/estimator.html?drive=';
+  const back = APP_URL() + '/estimator?drive=';
   try{
     const [uid, ts, sig] = String(req.query.state || '').split('.');
     if(!drive.configured() || !uid || sig !== sign(uid + '.' + ts) || Date.now() - Number(ts) > 15 * 60000) return res.redirect(back + 'bad_state');
