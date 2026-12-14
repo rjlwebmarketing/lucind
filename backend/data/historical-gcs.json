@@ -1,0 +1,101 @@
+[
+ {
+  "name": "Span Construction & Engineering, Inc.",
+  "bids": 25,
+  "address": "3353 Yeager Drive",
+  "city": "Madera",
+  "state": "CA",
+  "zip": "93637",
+  "phone": "(559) 661-1111"
+ },
+ {
+  "name": "Berry Hutton",
+  "bids": 3,
+  "address": "2525 Broad Street",
+  "city": "Chattanooga",
+  "state": "TN",
+  "zip": "37408",
+  "phone": "(865) 566-2186"
+ },
+ {
+  "name": "Rick Shipman Construction Inc.",
+  "bids": 8,
+  "address": "St Francis Dr.",
+  "city": "Dexter",
+  "state": "MO",
+  "zip": "63841",
+  "phone": "573-624-5065 ext. 103"
+ },
+ {
+  "name": "FMGI",
+  "bids": 10,
+  "address": "130 Arnold Mill Rd",
+  "city": "Woodstock",
+  "state": "GA",
+  "zip": "30188",
+  "phone": "(404) 858-7871"
+ },
+ {
+  "name": "Crossland Construction",
+  "bids": 4,
+  "address": "833 S. East Ave., P.O. Box 45",
+  "city": "Columbus",
+  "state": "KS",
+  "zip": "66725",
+  "phone": "(620) 387-9304"
+ },
+ {
+  "name": "Place Services Inc.",
+  "bids": 3,
+  "address": "4401 Gabriel Blvd, Suite 201",
+  "city": "Woodstock",
+  "state": "GA",
+  "zip": "30188",
+  "phone": "(678) 880-4777"
+ },
+ {
+  "name": "ESI Construction",
+  "bids": 1,
+  "address": "3330 E Louise Dr, STE 300",
+  "city": "Meridian",
+  "state": "ID",
+  "zip": "83642",
+  "phone": "(208) 362-3040"
+ },
+ {
+  "name": "HGR Construction Inc.",
+  "bids": 3,
+  "address": "499 Montgomery Place",
+  "city": "Altamonte Springs",
+  "state": "FL",
+  "zip": "32714",
+  "phone": "(407) 645-4447"
+ },
+ {
+  "name": "DEEM, LLC.",
+  "bids": 1,
+  "address": "11201 USA Parkway",
+  "city": "Fishers",
+  "state": "IN",
+  "zip": "46037",
+  "phone": "(317) 777-6451"
+ },
+ {
+  "name": "UHC Construction Services",
+  "bids": 2,
+  "address": "154 East Aurora Rd #155",
+  "city": "Northfield",
+  "state": "OH",
+  "zip": "44067",
+  "phone": "(407) 668-7417"
+ },
+ {
+  "name": "MYCON General Contractors",
+  "bids": 5,
+  "address": "17311 Dallas Pkwy, #300",
+  "city": "Dallas",
+  "state": "TX",
+  "zip": "75248",
+  "phone": "(979) 777-6161"
+ }
+]

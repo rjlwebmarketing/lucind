@@ -17,7 +17,7 @@ router.use(requireAuth, blockUntilPasswordChanged);
 const R = requirePerm('estimator.estimates', 'read'), W = requirePerm('estimator.estimates', 'write');
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { console.error('[estimator]', e); res.status(500).json({ error: 'server_error' }); });
 
-const STATUSES = ['Draft', 'Bidding', 'Won', 'Lost', 'No Bid'];
+const STATUSES = ['Draft', 'Bidding', 'Won', 'Lost', 'No Bid', 'Legacy'];   // Legacy = an older bid brought in from Joist: kept in Archive, counted in no analytics until it is marked Won or Lost
 const SUBMITTED = ['Bidding', 'Won', 'Lost'];          // counts toward "bid this month"
 const DEFAULT_QUOTA = { bidTarget: 2200000, convTarget: 12 };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -31,17 +31,23 @@ const shape = b => ({ id: Number(b.id), name: b.name, locationName: b.location_n
   lat: b.lat == null ? null : Number(b.lat), lon: b.lon == null ? null : Number(b.lon), amount: Number(b.amount), status: b.status,
   ownerId: b.owner_id == null ? null : Number(b.owner_id), ownerName: b.owner_name || '', ownerUsername: b.owner_username || '',
   bidDue: b.bid_due || '', bidSubmitted: b.bid_submitted || '', decidedOn: b.decided_on || '', startDate: b.start_date || '', endDate: b.end_date || '',
-  notes: b.notes || '', projectId: b.project_id || null, code: b.project_code || '', clonedFrom: b.cloned_from == null ? null : Number(b.cloned_from), archived: !!b.archived, deleted: !!b.deleted_at, deletedAt: b.deleted_at ? Number(b.deleted_at) : null, createdAt: Number(b.created_at), updatedAt: Number(b.updated_at) });
+  notes: b.notes || '', projectId: b.project_id || null, code: b.project_code || '', legacyNumber: b.legacy_number || '', clonedFrom: b.cloned_from == null ? null : Number(b.cloned_from), archived: !!b.archived, deleted: !!b.deleted_at, deletedAt: b.deleted_at ? Number(b.deleted_at) : null, createdAt: Number(b.created_at), updatedAt: Number(b.updated_at) });
 
 // field name in the API -> column, with a cleaner for each
 const FIELDS = {
-  name: ['name', v => str(v, 200)], locationName: ['location_name', v => str(v, 160)], storeNumber: ['store_number', v => str(v, 40)], customer: ['customer', v => str(v, 200)], address: ['address', v => str(v, 255)],
+  name: ['name', v => str(v, 200)], locationName: ['location_name', v => str(v, 160)], storeNumber: ['store_number', v => str(v, 40)], legacyNumber: ['legacy_number', v => str(v, 40)], customer: ['customer', v => str(v, 200)], address: ['address', v => str(v, 255)],
   city: ['city', v => str(v, 100)], state: ['state', v => { const t = str(v, 40); const c = normState(t); return c || (t ? t.trim() : t); }], lat: ['lat', num], lon: ['lon', num], amount: ['amount', v => Math.max(0, num(v) || 0)],
   bidDue: ['bid_due', v => v || null], bidSubmitted: ['bid_submitted', v => v || null], decidedOn: ['decided_on', v => v || null],
   startDate: ['start_date', v => v || null], endDate: ['end_date', v => v || null], notes: ['notes', v => str(v, 20000)]
 };
-// The project name is made, not typed: "<location name> - <store #>" ("Walmart - 5057-238"; no store number = just the location name).
-const composeName = (loc, store) => { const l = String(loc || '').trim(), s_ = String(store || '').trim().replace(/^#\s*/, ''); return l ? (s_ ? l + ' - ' + s_ : l) : ''; };
+// The project name is made, not typed, from the Overview fields: "<location> #<store> - <city>, <ST>". Every part but the location is optional, so a homeowner, a local business and a
+// big-box store all follow one rule: "Walmart #5057-238 - Murfreesboro, TN", "Acme Quarry - Dexter, MO", "John Smith - Nashville, TN", "Google Data Center".
+const composeName = (loc, store, city, state) => {
+  const l = String(loc || '').trim(), s_ = String(store || '').trim().replace(/^#\s*/, ''), c = String(city || '').trim(), t0 = String(state || '').trim(), t = normState(t0) || t0;
+  if(!l) return '';
+  const place = [c, t].filter(Boolean).join(', ');
+  return l + (s_ ? ' #' + s_ : '') + (place ? ' - ' + place : '');
+};
 const DATE_KEYS = ['bidDue', 'bidSubmitted', 'decidedOn', 'startDate', 'endDate'];
 
 async function history(bidId, user, action, changes){
@@ -75,7 +81,7 @@ router.get('/bids', R, wrap(async (req, res) => {
 
 router.post('/bids', W, wrap(async (req, res) => {
   const b = req.body || {};
-  if(String(b.locationName || '').trim()) b.name = composeName(b.locationName, b.storeNumber);
+  if(String(b.locationName || '').trim()) b.name = composeName(b.locationName, b.storeNumber, b.city, b.state);
   if(!b.name || !String(b.name).trim()) return res.status(400).json({ error: 'name_required' });
   if(DATE_KEYS.some(k => !dateOk(b[k]))) return res.status(400).json({ error: 'bad_date' });
   const status = b.status == null ? 'Draft' : b.status;
@@ -107,8 +113,8 @@ router.patch('/bids/:id', W, wrap(async (req, res) => {
   const cur = r[0], b = req.body || {};
   if(DATE_KEYS.some(k => !dateOk(b[k]))) return res.status(400).json({ error: 'bad_date' });
   if(b.status !== undefined && !STATUSES.includes(b.status)) return res.status(400).json({ error: 'bad_status' });
-  { const loc = b.locationName !== undefined ? b.locationName : cur.location_name, st = b.storeNumber !== undefined ? b.storeNumber : cur.store_number;
-    if(String(loc || '').trim() && (b.locationName !== undefined || b.storeNumber !== undefined)) b.name = composeName(loc, st); }
+  { const loc = b.locationName !== undefined ? b.locationName : cur.location_name, st = b.storeNumber !== undefined ? b.storeNumber : cur.store_number, ct = b.city !== undefined ? b.city : cur.city, sa = b.state !== undefined ? b.state : cur.state;
+    if(String(loc || '').trim() && (b.locationName !== undefined || b.storeNumber !== undefined || b.city !== undefined || b.state !== undefined)) b.name = composeName(loc, st, ct, sa); }
   if(b.name !== undefined && !String(b.name).trim()) return res.status(400).json({ error: 'name_required' });
   const next = {}, changes = {};
   for(const [k, [col, clean]] of Object.entries(FIELDS)){
@@ -116,7 +122,9 @@ router.patch('/bids/:id', W, wrap(async (req, res) => {
     const v = clean(b[k]);
     if(String(v == null ? '' : v) !== String(cur[col] == null ? '' : cur[col])){ next[col] = v; changes[k] = { from: cur[col] == null ? null : cur[col], to: v }; }
   }
-  if(b.status !== undefined && b.status !== cur.status){ next.status = b.status; changes.status = { from: cur.status, to: b.status }; const merged = Object.assign({ bid_submitted: cur.bid_submitted, decided_on: cur.decided_on }, next); statusDates(merged, b.status);
+  if(b.status !== undefined && b.status !== cur.status){ next.status = b.status; changes.status = { from: cur.status, to: b.status }; const merged = Object.assign({ bid_submitted: cur.bid_submitted, decided_on: cur.decided_on }, next);
+    if(cur.status === 'Legacy' && (b.status === 'Won' || b.status === 'Lost') && !merged.decided_on && cur.bid_submitted) merged.decided_on = cur.bid_submitted;   // an older bid is counted in the month it was bid, not the month somebody got round to marking it
+    statusDates(merged, b.status);
     for(const c of ['bid_submitted', 'decided_on']) if(merged[c] !== cur[c]){ next[c] = merged[c]; } }
   if(!Object.keys(next).length) return res.json({ bid: shape(cur), unchanged: true });
   next.updated_at = Date.now();
@@ -273,11 +281,16 @@ router.put('/bids/:id/estimate', W, wrap(async (req, res) => {
   const [b] = await pool.query('SELECT id, archived, status FROM est_bids WHERE id = ?', [id]);
   if(!b.length) return res.status(404).json({ error: 'not_found' });
   if(Number(b[0].archived)) return res.status(409).json({ error: 'archived' });
+  if(['Won', 'Legacy'].includes(b[0].status)) return res.status(409).json({ error: 'closed_clone_instead' });   // Won, Lost and Legacy bids stay exactly as they are; clone to revise
   if(b[0].status === 'Lost') return res.status(409).json({ error: 'lost_clone_instead' });   // a Lost bid is kept exactly as submitted; clone it to revise
   if(!est || !Array.isArray(est.lines) || est.lines.length > 400) return res.status(400).json({ error: 'bad_estimate' });
   const doc = JSON.stringify(est); if(doc.length > 2000000) return res.status(413).json({ error: 'too_large' });
   const [cur] = await pool.query('SELECT doc, updated_at FROM est_estimates WHERE bid_id = ?', [id]); const now = Date.now();
   let prev = null; if(cur.length){ try{ prev = JSON.parse(cur[0].doc); }catch(x){} }
+  if(b[0].status === 'Bidding' && prev){   // a Submitted bid is locked: recording what was sent is fine, changing the estimate is not (move it back to Draft, or clone it)
+    const strip = d => { const c = Object.assign({}, d); delete c.submissions; delete c.aiBase; delete c.aiRun; delete c.updatedAt; return c; };
+    if(estDiff(strip(prev), strip(est)).length) return res.status(409).json({ error: 'closed_clone_instead' });
+  }
   if(cur.length){
     if(req.body.updatedAt != null && Number(req.body.updatedAt) !== Number(cur[0].updated_at)) return res.status(409).json({ error: 'changed_elsewhere' });
     await pool.query('UPDATE est_estimates SET doc = ?, updated_at = ?, updated_by = ? WHERE bid_id = ?', [doc, now, req.user.name, id]);
@@ -393,6 +406,55 @@ router.post('/bids/:id/ai-adjust', W, wrap(async (req, res) => {
 
 const builderOnly = (req, res, next) => isBuilderUser(req.user) ? next() : res.status(403).json({ error: 'forbidden' });
 const RULE_SHAPE = r => ({ id: r.id, scope: r.scope, customer: r.customer || '', text: r.text, topic: r.topic || '', response: r.response || '', active: !!Number(r.active), createdBy: r.created_by || '', createdAt: Number(r.created_at) });
+// One-time (safe to repeat) import of the older bids from Joist. Each becomes a Legacy-status bid in the Archive, with its legacy estimate number kept under the new LI- number.
+router.post('/import/historical', W, builderOnly, wrap(async (req, res) => {
+  const list = require('../data/historical-bids.json'), dry = !!(req.body && req.body.dryRun), now = Date.now();
+  const [have] = await pool.query('SELECT legacy_number FROM est_bids WHERE legacy_number IS NOT NULL AND deleted_at IS NULL');
+  const done = new Set(have.map(r => String(r.legacy_number)));
+  const todo = list.filter(h => !done.has(String(h.legacy)));
+  if(dry) return res.json({ ok: true, dryRun: true, total: list.length, toImport: todo.length, alreadyThere: list.length - todo.length });
+  // the contractors on these bids go into the CRM too (once each; a name already in the CRM is left alone)
+  let crmAdded = 0; const known = await gcLib.list(true);
+  for(const g of require('../data/historical-gcs.json')){
+    if(gcLib.match(known, g.name)) continue;
+    const [ins] = await pool.query('INSERT INTO est_gcs (name, phone, address, city, state, zip, notes, kind, active, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)', [str(g.name, 200), str(g.phone, 60) || null, str(g.address, 255) || null, str(g.city, 100) || null, str(g.state, 40) || null, str(g.zip, 20) || null, 'Added from the older Joist bids (' + g.bids + ' bid' + (g.bids === 1 ? '' : 's') + ').', 'gc', now, now, req.user.name]);
+    known.push({ id: ins.insertId, name: g.name, aka: '' }); crmAdded++;
+    await gcHistory(ins.insertId, req.user, 'create', { name: g.name, imported: true });
+  }
+  // every historical line points at the standard outline section and catalog item it belongs to (workbook header IDs first, wording rules for the rest)
+  const need = [['Forklift Rental', 'Transport', 'Forklift rental'], ['Delivery & Pickup', 'Transport', 'Rental or material delivery and pickup']];
+  for(const [nm, cat, ds] of need){ const [x] = await pool.query('SELECT id FROM est_catalog WHERE LOWER(name) = LOWER(?) LIMIT 1', [nm]); if(!x.length) await pool.query('INSERT INTO est_catalog (category, name, stock_no, description, unit, unit_price, taxable, notes, source, icon, active, created_at, updated_at, updated_by) VALUES (?, ?, NULL, ?, ?, NULL, 1, NULL, ?, NULL, 1, ?, ?, ?)', [cat, nm, ds, 'ea', 'Historical bids', now, now, 'System']); }
+  const [allIt] = await pool.query('SELECT id, name, category FROM est_catalog WHERE active = 1 ORDER BY id'), itemId = {};
+  allIt.forEach(i => { const k = String(i.name).toLowerCase(); if(!itemId[k]) itemId[k] = i.id; });
+  const genId = like => { const m = allIt.find(i => i.category === 'General' && like.test(i.name)); return m ? m.id : null; };
+  const resolve = nm => !nm ? null : (nm === 'Mobilization Fee' ? genId(/^mobili/i) : nm === 'Equipment and Transport' ? genId(/^equipment/i) : (itemId[nm.toLowerCase()] || null));
+  const cc = todo.length ? await codes.nextCodes(todo.length) : [];
+  let n = 0;
+  for(let i = 0; i < todo.length; i++){
+    const h = todo[i], row = {};
+    const st = normState(h.state) || h.state || '';
+    row.name = str(composeName(h.locationName, h.storeNumber, h.city, st) || ('Estimate ' + h.legacy), 200);
+    row.location_name = str(h.locationName, 200); row.store_number = str(h.storeNumber, 40); row.city = str(h.city, 100); row.state = str(st, 40);
+    row.customer = str(h.gc, 200); row.address = str(h.address, 255);
+    row.amount = Math.max(0, num(h.subtotal) || 0); row.status = 'Legacy'; row.legacy_number = str(String(h.legacy), 40);
+    row.bid_submitted = h.date || null; row.start_date = h.start || null; row.end_date = h.end || null;
+    row.notes = str(['Imported from Joist (legacy estimate #' + h.legacy + ').', h.scope ? 'Scope: ' + h.scope + '.' : '', h.file ? 'Source: ' + h.file : ''].concat(h.flags || []).filter(Boolean).join('\n'), 20000);
+    row.owner_id = req.user.id; row.owner_name = req.user.name; row.owner_username = req.user.username || null; row.created_at = row.updated_at = now; row.project_code = cc[i];
+    const cols = Object.keys(row);
+    const [ins] = await pool.query('INSERT INTO est_bids (' + cols.join(', ') + ') VALUES (' + cols.map(() => '?').join(',') + ')', cols.map(c => row[c]));
+    const id = () => Math.random().toString(36).slice(2, 9);
+    const doc = { number: row.project_code, date: h.date || today(), preparedFor: h.preparedFor || { name: h.gc, lines: [] }, tax: h.tax || 0, notes: h.notes || [], legacy: { number: String(h.legacy), file: h.file || '', summaryOnly: !!h.summaryOnly, flags: h.flags || [] },
+      lines: (h.lines || []).map(l => { const m = l.map, o = { id: id(), title: l.title, amount: l.amount, scope: l.scope || undefined, skey: l.skey || undefined, source: 'import', reviewed: false, flags: h.summaryOnly ? ['summary only'] : [], rows: (l.rows || []).map(r => ({ id: id(), text: r.text, head: !!r.head })) };
+        if(m){ const iid = resolve(m.item); o.map = { header: m.hid, headerName: m.header, section: l.skey || '', itemId: iid, itemName: m.item || '', by: m.how, confidence: m.conf || '', needsReview: m.how !== 'workbook' || /low|review/i.test(m.conf || '') }; if(m.hid === 'G03') o.map.itemId = resolve('Forklift Rental'); if(m.hid === 'G04') o.map.itemId = resolve('Delivery & Pickup'); if(m.hid === 'G03') o.map.itemName = 'Forklift Rental'; if(m.hid === 'G04') o.map.itemName = 'Delivery & Pickup'; } else o.map = { header: '', needsReview: true, by: 'none' };
+        return o; }) };
+    await pool.query('INSERT INTO est_estimates (bid_id, doc, updated_at, updated_by) VALUES (?, ?, ?, ?)', [ins.insertId, JSON.stringify(doc), now, req.user.name]);
+    await history(ins.insertId, req.user, 'create', { name: row.name, amount: row.amount, status: 'Legacy', imported: true, legacy: h.legacy });
+    n++;
+  }
+  await audit(req.user, 'import.historical', 'bid', 0, { imported: n, skipped: list.length - n, crm: crmAdded }, req.ip);
+  res.json({ ok: true, imported: n, skipped: list.length - n, crmAdded });
+}));
+
 router.get('/ai-review', R, builderOnly, wrap(async (req, res) => {
   const { getSetting } = require('../lib/schema');
   const [rows] = await pool.query('SELECT * FROM est_ai_learn ORDER BY id DESC LIMIT 5000');
@@ -636,7 +698,7 @@ router.delete('/tasks/:id', W, wrap(async (req, res) => {
 // Tax Watch: contracted (Won) work per state and calendar year, by start date, against the tax threshold (see lib/taxwatch.js). Company-wide for every Estimator, Owner and Builder.
 // The value of a bid is its estimate subtotal BEFORE tax (alternate lines left out); a bid with no estimate yet uses its typed bid amount (source "bid").
 router.get('/tax-watch', R, wrap(async (req, res) => {
-  const [rows] = await pool.query('SELECT b.id, b.name, b.state, b.status, b.start_date, b.amount, b.archived, e.doc FROM est_bids b LEFT JOIN est_estimates e ON e.bid_id = b.id WHERE b.deleted_at IS NULL');
+  const [rows] = await pool.query('SELECT b.id, b.name, b.state, b.status, b.start_date, b.amount, b.archived, e.doc FROM est_bids b LEFT JOIN est_estimates e ON e.bid_id = b.id WHERE b.deleted_at IS NULL AND b.status <> \'Legacy\'');
   const bids = rows.map(r => {
     let value = null;
     if(r.doc){ try{ const d = JSON.parse(r.doc); if(d && Array.isArray(d.lines)) value = d.lines.filter(l => !l.alt).reduce((a, l) => a + (Number(l.amount) || 0), 0); }catch(e){} }
@@ -662,7 +724,7 @@ const UNITS = ['ea', 'ft', 'lb', 'hr', 'day', 'ls', 'sf', 'ton', 'mi'];
 const ICONS = ['steel', 'bolt', 'tool', 'wrench', 'truck', 'bed', 'fuel', 'paint', 'forklift', 'crane', 'doc', 'box'];   // built-in pictograms (the screen draws them) for items with no photo
 const CATS = ['General', 'Materials', 'Consumables', 'Fabrication', 'Installation', 'Transport', 'Coatings', 'Other'];
 const catOne = async id => { const [x] = await pool.query('SELECT c.*, i.updated_at AS image_at FROM est_catalog c LEFT JOIN est_catalog_images i ON i.item_id = c.id WHERE c.id = ?', [id]); return x[0]; };
-const catShape = (r, canCost) => ({ costMode: !!Number(r.cost_mode), ...(canCost ? { materialCost: r.material_cost == null ? null : Number(r.material_cost), laborCost: r.labor_cost == null ? null : Number(r.labor_cost), markupPct: r.markup_pct == null ? null : Number(r.markup_pct) } : {}), id: Number(r.id), category: r.category, name: r.name, stockNo: r.stock_no || '', description: r.description || '', unit: r.unit, unitPrice: r.unit_price == null ? null : Number(r.unit_price),
+const catShape = (r, canCost) => ({ costMode: !!Number(r.cost_mode), ...(canCost ? { materialCost: r.material_cost == null ? null : Number(r.material_cost), laborCost: r.labor_cost == null ? null : Number(r.labor_cost), markupPct: r.markup_pct == null ? null : Number(r.markup_pct) } : {}), sections: String(r.sections || '').split('|').filter(Boolean), id: Number(r.id), category: r.category, name: r.name, stockNo: r.stock_no || '', description: r.description || '', unit: r.unit, unitPrice: r.unit_price == null ? null : Number(r.unit_price),
   taxable: !!Number(r.taxable), notes: r.notes || '', source: r.source || '', icon: r.icon || '', imageAt: r.image_at ? Number(r.image_at) : null, active: !!Number(r.active), updatedAt: Number(r.updated_at), updatedBy: r.updated_by || '' });
 // Categories (the filter bubbles on the Catalog pane) live in est_catalog_cats; the first read seeds the standard set plus any category an item already uses.
 async function catList(){
@@ -695,6 +757,7 @@ function catClean(b, partial, cats){
   set('taxable', 'taxable', b.taxable === false || b.taxable === 0 ? 0 : 1);
   set('notes', 'notes', str(b.notes, 2000) || null);
   set('source', 'source', str(b.source, 120) || null);
+  set('sections', 'sections', Array.isArray(b.sections) ? (b.sections.filter(k => require('../lib/structure').KEYS.includes(k)).join('|') || null) : null);
   set('icon', 'icon', ICONS.includes(b.icon) ? b.icon : null);
   set('costMode', 'cost_mode', b.costMode ? 1 : 0);
   const money0 = v => v === '' || v == null ? null : Math.max(0, Math.round((num(v) || 0) * 100) / 100);
@@ -705,7 +768,7 @@ function catClean(b, partial, cats){
 }
 router.get('/catalog', PB_R, wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT c.*, i.updated_at AS image_at FROM est_catalog c LEFT JOIN est_catalog_images i ON i.item_id = c.id ORDER BY c.active DESC, c.category, c.name');
-  res.json({ items: rows.map(r => catShape(r, canCost(req))), categories: await catList(), units: UNITS });
+  res.json({ items: rows.map(r => catShape(r, canCost(req))), categories: await catList(), units: UNITS, structure: require('../lib/structure').STRUCT });
 }));
 router.post('/catalog', PB_W, wrap(async (req, res) => {
   const o = costFix(catClean(req.body || {}, false, await catList()), null);
@@ -828,8 +891,8 @@ router.get('/gcs', R, wrap(async (req, res) => {
       for(const r of ds){ let doc = null; try{ doc = JSON.parse(r.doc); }catch(x){} const f = doc && gcLib.fromEstimate(doc); if(f && Object.values(f).some(Boolean)){ e.pre = f; break; } } }catch(x){}
   }
   for(const g of gcs){
-    const bs = byGc.get(g.id).sort((a, b) => String(b.bidDue || b.startDate || '').localeCompare(String(a.bidDue || a.startDate || '')) || b.id - a.id), won = bs.filter(b => b.status === 'Won');
-    out.push(Object.assign({}, g, { printLines: gcLib.printLines(g), stats: { bids: bs.length, won: won.length, bidTotal: Math.round(bs.reduce((a, b) => a + b.amount, 0) * 100) / 100, wonTotal: Math.round(won.reduce((a, b) => a + b.amount, 0) * 100) / 100, lastBid: (bs[0] && (bs[0].bidDue || bs[0].startDate)) || '' }, bids: bs }));
+    const bs = byGc.get(g.id).sort((a, b) => String(b.bidDue || b.startDate || '').localeCompare(String(a.bidDue || a.startDate || '')) || b.id - a.id), won = bs.filter(b => b.status === 'Won'), cnt = bs.filter(b => b.status !== 'Legacy');   // Joist bids are listed but counted nowhere
+    out.push(Object.assign({}, g, { printLines: gcLib.printLines(g), stats: { bids: cnt.length, won: won.length, bidTotal: Math.round(cnt.reduce((a, b) => a + b.amount, 0) * 100) / 100, wonTotal: Math.round(won.reduce((a, b) => a + b.amount, 0) * 100) / 100, lastBid: (cnt[0] && (cnt[0].bidDue || cnt[0].startDate)) || '' }, bids: bs }));
   }
   res.json({ gcs: out, unlisted: Array.from(loose.values()).sort((a, b) => b.count - a.count).slice(0, 60), canEdit: !!(req.perms && lvl(req.perms['estimator.customers']) >= 2) });
 }));

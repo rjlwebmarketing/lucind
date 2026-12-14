@@ -421,6 +421,28 @@ async function upgradeCatalogGeneral(){
   await setSetting('catalog_general_v1015', String(now));
 }
 
+// v10.16: every catalog item can say which estimate sections it typically goes in (est_catalog.sections, keys from lib/structure.js). Runs once: tags the five General items,
+// then files one catalog item per bullet of the standard outline (no price until the Estimator sets one), under a Structural Steel or Roofing bubble.
+async function upgradeCatalogStructure(){
+  if(await getSetting('catalog_structure_v1016', '')) return;
+  const { STRUCT, GENERAL } = require('./structure'), now = Date.now();
+  const [cc] = await pool.query('SELECT COUNT(*) AS n FROM est_catalog_cats');
+  if(Number(cc[0].n) > 0) for(const c of ['Structural Steel', 'Roofing']) await pool.query('INSERT IGNORE INTO est_catalog_cats (name, sort_no, created_at, created_by) VALUES (?, ?, ?, ?)', [c, 50, now, 'System']);
+  const tag = async (id, key) => { const [r] = await pool.query('SELECT sections FROM est_catalog WHERE id = ?', [id]); const have = String((r[0] && r[0].sections) || '').split('|').filter(Boolean); if(!have.includes(key)){ have.push(key); await pool.query('UPDATE est_catalog SET sections = ? WHERE id = ?', [have.join('|'), id]); } };
+  const gen = [['Mobilization%'], ['Regional Fuel%', 'Fuel%', 'Diesel%'], ['Lodging%'], ['Equipment%'], ['Admin%']];
+  for(const likes of gen) for(const like of likes){ const [r] = await pool.query("SELECT id FROM est_catalog WHERE name LIKE ? AND category = 'General' ORDER BY active DESC, id LIMIT 1", [like]); if(r[0]){ await tag(r[0].id, GENERAL); break; } }
+  for(const sec of STRUCT){
+    for(const name of sec.items){
+      if(sec.key === GENERAL && !/engineering/i.test(name)) continue;   // the other four General bullets are the items already there
+      const [r] = await pool.query('SELECT id FROM est_catalog WHERE LOWER(name) = LOWER(?) ORDER BY active DESC, id LIMIT 1', [name]);
+      let id = r[0] && r[0].id;
+      if(!id){ const [ins] = await pool.query('INSERT INTO est_catalog (category, name, stock_no, description, unit, unit_price, taxable, notes, source, icon, active, created_at, updated_at, updated_by) VALUES (?, ?, NULL, ?, ?, NULL, 1, NULL, ?, NULL, 1, ?, ?, ?)', [sec.scope === 'General' ? 'General' : sec.scope, name, name, 'ea', 'Standard estimate outline', now, now, 'System']); id = ins.insertId; }
+      await tag(id, sec.key);
+    }
+  }
+  await setSetting('catalog_structure_v1016', String(now));
+}
+
 async function seedRoles(){
   const [have] = await pool.query('SELECT role_key FROM roles');
   const haveSet = new Set(have.map(r => r.role_key));
@@ -536,6 +558,7 @@ async function ensureSchema(){
   try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN icon VARCHAR(24) NULL'); }catch(e){ /* already there */ }
   // the project name is made from a location name + store # (v10.13)
   try{ await pool.query('ALTER TABLE est_bids ADD COLUMN location_name VARCHAR(160) NULL'); }catch(e){ /* already there */ }
+  try{ await pool.query('ALTER TABLE est_bids ADD COLUMN legacy_number VARCHAR(40) NULL'); }catch(e){ /* already there */ }
   // CRM entries can be general contractors or direct customers (v10.13)
   try{ await pool.query("ALTER TABLE est_gcs ADD COLUMN kind VARCHAR(12) NOT NULL DEFAULT 'gc'"); }catch(e){ /* already there */ }
   // cost pricing (v10.12): an item can be priced from material cost + labor cost + markup instead of one firm number
@@ -549,6 +572,8 @@ async function ensureSchema(){
   try{ await require('./codes').backfillBidCodes(); }catch(e){ console.error('bid code backfill failed', e); }
   await migrateUsernames();
   try{ await upgradeCatalogGeneral(); }catch(e){ console.error('catalog General upgrade failed', e); }
+  try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN sections VARCHAR(600) NULL'); }catch(e){}
+  try{ await upgradeCatalogStructure(); }catch(e){ console.error('catalog structure upgrade failed', e); }
   await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeTemplatesV1012(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder();
 }
 module.exports = { ensureSchema, getSetting, setSetting, USERNAME_RE, usernameFromEmail, freeUsername };

@@ -32,7 +32,7 @@
   @media print{.bar{display:none}.pg{padding:0}}`;
   function html(piece){
     const multi = piece.groups.length > 1, pf = piece.preparedFor || {};
-    const lineHtml = l => `<div class="ln"><div class="lh"><span>${esc(l.title)}</span><span>${usd(l.amount)}</span></div>${(l.rows || []).map(r => `<div class="rw ${r.head ? 'h' : ''}">${esc(r.text)}</div>`).join('')}</div>`;
+    const lineHtml = l => `<div class="ln"><div class="lh"><span>${esc(l.title)}</span><span>${usd(l.amount)}</span></div>${(l.rows || []).filter(r => !(r.catalogId && Number(r.qty) === 0)).map(r => `<div class="rw ${r.head ? 'h' : ''}">${esc(r.text)}</div>`).join('')}</div>`;
     const body = piece.groups.map(g => (multi ? `<div class="sc">${esc(g.scope)}</div>` : '') + g.lines.map(lineHtml).join('') + (multi ? `<div class="tot" style="margin-top:6px"><div class="s"><span>${esc(g.scope)} subtotal</span><span>${usd(g.sub)}</span></div><div><span>State &amp; Local Tax</span><span>${usd(g.tax)}</span></div><div><span>${esc(g.scope)} total</span><span>${usd(g.total)}</span></div></div>` : '')).join('');
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Estimate ${esc(piece.number || '')}${piece.label ? ' - ' + esc(piece.label) : ''}</title><style>${CSS}</style></head><body>
     <div class="bar"><span>Estimate ${esc(piece.number || '')}${piece.label ? ' &middot; ' + esc(piece.label) : ''}: choose “Save as PDF” as the printer to make the file.</span><button onclick="window.print()">Print / Save as PDF</button></div>

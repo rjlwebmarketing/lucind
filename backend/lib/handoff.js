@@ -14,10 +14,13 @@ const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const rid = p => p + '_' + crypto.randomBytes(4).toString('hex');
 
 const DEF_SCOPE = 'Structural Steel';
+// an outline section nobody used (header only, no price, only quantity-0 catalog rows) is not part of the contract
+const rowLive = r => !(r && r.catalogId && Number(r.qty) === 0);
+const usedLine = l => !l.skey || Number(l.amount) > 0 || (l.rows || []).some(r => rowLive(r) && String(r.text || '').trim());
 const lineScope = l => String(l.scope || DEF_SCOPE).slice(0, 80);
 // Pure: the estimate's scopes of work, each with its own subtotal and tax. One scope: the estimate tax is that scope's tax.
 function scopeBreak(doc){
-  const ls = Array.isArray(doc.lines) ? doc.lines : [], names = [...new Set(ls.map(lineScope))], multi = names.length > 1;
+  const ls = (Array.isArray(doc.lines) ? doc.lines : []).filter(usedLine), names = [...new Set(ls.map(lineScope))], multi = names.length > 1;
   return names.map(name => {
     const sub = r2(ls.filter(l => lineScope(l) === name).reduce((a, l) => a + (Number(l.amount) || 0), 0));
     const tax = multi ? r2((doc.scopeTax || {})[name]) : r2(doc.tax);
@@ -30,8 +33,8 @@ function scopeBreak(doc){
 function contractFrom(bid, doc, who, now, scopes){
   const all = scopeBreak(doc), pick = Array.isArray(scopes) && scopes.length ? all.filter(x => scopes.includes(x.scope)) : all;
   const keep = new Set(pick.map(x => x.scope)), multi = all.length > 1;
-  const lines = (doc.lines || []).filter(l => keep.has(lineScope(l))).map((l, i) => {
-    const o = { id: rid('cl'), estLineId: String(l.id || ''), no: i + 1, title: String(l.title || '').slice(0, 400), amount: r2(l.amount), rows: (l.rows || []).map(r => ({ text: String(r.text || '').slice(0, 600), head: !!r.head })) };
+  const lines = (doc.lines || []).filter(l => usedLine(l) && keep.has(lineScope(l))).map((l, i) => {
+    const o = { id: rid('cl'), estLineId: String(l.id || ''), no: i + 1, title: String(l.title || '').slice(0, 400), amount: r2(l.amount), rows: (l.rows || []).filter(rowLive).map(r => ({ text: String(r.text || '').slice(0, 600), head: !!r.head })) };
     o.payAppTitle = o.title;   // what the pay app calls it; the PM-side wording can be shortened later without touching the estimate wording
     if(multi) o.scope = lineScope(l);
     if(l.alt) o.label = String(l.alt).slice(0, 80);
