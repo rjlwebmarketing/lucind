@@ -1253,7 +1253,7 @@ async function driveCard(el){
       }
     }
     if(st.connected){
-      h += '<hr style="margin:12px 0;border:0;border-top:1px solid var(--border,#ddd)"><p style="font-size:13px;margin:0 0 6px"><b>Quality check</b>: compares what was copied with the server disk and with Drive, and flags odd matches. Read-only.</p><p><button class="btn" id="drvQc">Check the import</button> <button class="btn" id="drvCsv">Download the file list (CSV)</button></p><div id="drvQcOut" style="font-size:12px"></div>';
+      h += '<hr style="margin:12px 0;border:0;border-top:1px solid var(--border,#ddd)"><p style="font-size:13px;margin:0 0 6px"><b>Quality check</b>: compares what was copied with the server disk and with Drive, and flags odd matches. Read-only.</p><p><button class="btn" id="drvQc">Check the import</button> <button class="btn" id="drvCsv">Download the file list (CSV)</button></p><div id="drvQcOut" style="font-size:12px"></div>' + '<p style="font-size:13px;margin:12px 0 6px"><b>Tidy-up</b>: hides company-wide documents (safety manual, fall protection, silica plan, W-9, blank forms) that were filed under every project, and sorts pay applications into their own category. Nothing is deleted; hidden files can be restored.</p><p><button class="btn" id="drvTidy">Preview the tidy-up</button> <button class="btn" id="drvPhotos">Prepare phone photos (HEIC) for viewing</button></p><div id="drvTidyOut" style="font-size:12px"></div>';
     }
     box.innerHTML = '<details class="panel"' + (open ? ' open' : '') + '><summary class="panel-head" style="cursor:pointer"><h3 style="display:inline">Import files from Google Drive</h3></summary><div class="panel-body">' + h + '</div></details>';
     const on = (id, f) => { const b = $('#' + id); if(b) b.onclick = f; };
@@ -1266,6 +1266,11 @@ async function driveCard(el){
         + (r.problems.length ? r.problems.map(p => '<details open><summary style="color:var(--danger,#b00)"><b>' + esc(p.what) + ': ' + p.count + '</b></summary><ul style="max-height:140px;overflow:auto;margin:4px 0">' + li(p.examples) + '</ul></details>').join('') : '<div style="color:green"><b>No problems found.</b></div>')
         + '<details><summary>By kind / type</summary><div>' + esc(JSON.stringify(r.kinds)) + '<br>' + esc(JSON.stringify(r.types)) + '</div></details>'
         + '<details><summary>Biggest unmatched folders (' + (r.unmatchedFolders || 0) + ' total, ' + (r.unmatchedFiles || 0) + ' files)</summary><ul style="max-height:140px;overflow:auto">' + li((r.unmatchedBig || []).map(u => u.path + ' — ' + u.files + ' files')) + '</ul></details>'; }catch(e){ o.textContent = 'Could not check: ' + (e.message || e); } });
+    on('drvTidy', async () => { const o = $('#drvTidyOut'); o.textContent = 'Checking…'; try{ const r = await api('POST', '/drive/tidy', { apply: false });
+      o.innerHTML = '<div>Would hide <b>' + r.companyWide + '</b> company-wide filings and move <b>' + r.payApps + '</b> files to “Pay applications”.</div><ul style="max-height:140px;overflow:auto;margin:4px 0">' + r.companyWideFiles.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><button class="btn primary" id="drvTidyGo">Apply the tidy-up</button>';
+      $('#drvTidyGo').onclick = async () => { try{ const a = await api('POST', '/drive/tidy', { apply: true }); o.innerHTML = '<b>Done:</b> ' + a.companyWide + ' hidden, ' + a.payApps + ' moved to Pay applications.'; }catch(e){ o.textContent = 'Could not apply: ' + (e.message || e); } }; }catch(e){ o.textContent = 'Could not check: ' + (e.message || e); } });
+    on('drvPhotos', async () => { const o = $('#drvTidyOut'); try{ await fetch(GO_CONFIG.API + '/api/media/convert-photos', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN } }); }catch(e){}
+      const tick = async () => { try{ const r = await (await fetch(GO_CONFIG.API + '/api/media/convert-photos', { headers: { Authorization: 'Bearer ' + TOKEN } })).json(); o.innerHTML = 'Photos: ' + r.done + ' of ' + r.total + (r.failed ? ' · ' + r.failed + ' could not be converted' : '') + (r.phase === 'done' ? ' · <b>done</b>' : ''); if(r.phase === 'running' && o.isConnected) setTimeout(tick, 4000); }catch(e){} }; tick(); });
     on('drvCsv', async () => { try{ const r = await fetch(GO_CONFIG.API + '/api/estimator/drive/manifest.csv', { headers: { Authorization: 'Bearer ' + TOKEN } }); if(!r.ok) throw new Error(r.status); const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'drive-import-manifest.csv'; a.click(); }catch(e){ showToast('Could not download: ' + (e.message || e)); } });
     clearInterval(timer);
     if(sc.phase === 'scanning' || im.phase === 'running') timer = setInterval(draw, 3000);
@@ -1384,9 +1389,16 @@ const dispName = b => { let n = b.name || ''; if(b.city){ const t = n.replace(ne
 // Submitted, Won, Lost, Legacy and archived bids are read-only: to change one, clone it (the clone is a new Draft).
 const estLocked = b => !!b && (['Bidding', 'Won', 'Lost', 'Legacy'].includes(b.status) || !!b.archived);
 const isShelved = b => !!b.archived || b.status === 'Lost' || b.status === 'Legacy';   // Legacy = older bids brought in from Joist; they wait in Archive, outside every number, until marked Won or Lost
+let BPAGE = 0; const BPAGE_N = 50, ARCH_STATE = { loading: false };
+const pagerHtml = n => n > BPAGE_N ? `<div id="bidPager" style="display:flex;gap:10px;align-items:center;justify-content:center;padding:14px;font-size:13px"><button class="btn small" id="bpPrev" type="button"${BPAGE === 0 ? ' disabled' : ''}>◀ Prev</button><span>${BPAGE * BPAGE_N + 1}–${Math.min(n, BPAGE * BPAGE_N + BPAGE_N)} of ${n}</span><button class="btn small" id="bpNext" type="button"${(BPAGE + 1) * BPAGE_N >= n ? ' disabled' : ''}>Next ▶</button></div>` : '';
+const pageOf = list => { const pages = Math.max(1, Math.ceil(list.length / BPAGE_N)); if(BPAGE >= pages) BPAGE = pages - 1; return list.slice(BPAGE * BPAGE_N, BPAGE * BPAGE_N + BPAGE_N); };
+const wirePager = (el, redraw) => { const pv = $('#bpPrev'), nx = $('#bpNext'); if(pv) pv.onclick = () => { BPAGE--; redraw(); window.scrollTo(0, 0); }; if(nx) nx.onclick = () => { BPAGE++; redraw(); window.scrollTo(0, 0); }; };
 function bids(el){
   const nAw = BIDS.filter(b => b.awaitingContract && !b.archived).length;
-  const filters = [['all', 'All'], ['drafts', 'Drafts'], ['submitted', 'Submitted'], ['Won', 'Won' + (nAw ? ' (' + nAw + ' need contract)' : '')]];
+  const live = BIDS.filter(b => !isShelved(b) && !b.deleted), cnt = f => f === 'all' ? live.length : f === 'drafts' ? live.filter(b => b.status === 'Draft').length : f === 'submitted' ? live.filter(b => b.status === 'Bidding').length : live.filter(b => b.status === 'Won').length;
+  const filters = [['all', 'All'], ['drafts', 'Drafts'], ['submitted', 'Submitted'], ['Won', 'Won']];
+  const nArch = ARCH_LOADED ? BIDS_ARCH.filter(b => !b.deleted || canDelete()).length : null;
+  if(!ARCH_LOADED && !ARCH_STATE.loading){ ARCH_STATE.loading = true; loadArch().then(() => { ARCH_STATE.loading = false; if(VIEW === 'bids' && !OPEN_BID && $('#bidSearch') && FILTER !== 'archived') bids(el); }).catch(() => { ARCH_STATE.loading = false; }); }
   const q = SEARCH.trim().toLowerCase();
   // typing in the search box looks through every bid, including archived and lost ones
   if(q && !ARCH_LOADED && FILTER !== 'archived'){ loadArch().then(() => { if(!SEARCH.trim()) return; const pos = (document.activeElement && document.activeElement.id === 'bidSearch') ? document.activeElement.selectionStart : null; bids(el); if(pos !== null){ const n = $('#bidSearch'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} } }); }
@@ -1394,18 +1406,18 @@ function bids(el){
   const list = pool.filter(b => q ? bidMatch(b, q) : (FILTER === 'all' || (FILTER === 'drafts' ? b.status === 'Draft' : FILTER === 'submitted' ? b.status === 'Bidding' : FILTER === 'open' ? (b.status === 'Draft' || b.status === 'Bidding') : FILTER === 'awaiting' ? !!b.awaitingContract : b.status === FILTER))).sort((a, b) => (a.bidDue || '9999').localeCompare(b.bidDue || '9999'));
   el.innerHTML = `<div class="page-head"><div><h2>Bids</h2></div>${canWrite() ? '<button class="btn primary" id="newBid">+ New bid</button>' : ''}</div>
   ${canWrite() ? '' : '<div class="ro-note">You can look at bids but not change them.</div>'}
-  <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">${filters.map(([k, l]) => `<button class="btn small ${FILTER === k ? 'primary' : ''}" data-f="${k}">${l}</button>`).join('')}<button class="btn small ${FILTER === 'archived' ? 'primary' : ''}" data-f="archived">Archive</button>
+  <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">${filters.map(([k, l]) => `<button class="btn small ${FILTER === k ? 'primary' : ''}" data-f="${k}">${l} <span style="opacity:.7">${cnt(k)}</span>${k === 'Won' && nAw ? ` <span style="opacity:.7">· ${nAw} need contract</span>` : ''}</button>`).join('')}<button class="btn small ${FILTER === 'archived' ? 'primary' : ''}" data-f="archived">Archive${nArch != null ? ` <span style="opacity:.7">${nArch}</span>` : ''}</button>
     <input id="bidSearch" type="search" placeholder="Search bids (name, store #, project #, customer, city…)" value="${esc(SEARCH)}" aria-label="Search bids" style="flex:1;min-width:220px;max-width:420px;margin-left:auto;padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px"></div>
   ${q && FILTER !== 'archived' ? `<div class="hint" style="margin:-8px 0 12px;font-size:12px;color:var(--text-dim)">Searching every bid, including lost and archived · ${list.length} found · <a href="#" id="bidSearchClr">clear search</a></div>` : ''}
   <div class="panel"><div class="panel-body" style="padding:0"><div id="bidTable"></div></div></div>`;
   const si = $('#bidSearch');
-  si.oninput = () => { SEARCH = si.value; const pos = si.selectionStart; bids(el); const n = $('#bidSearch'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} };
-  const sc = $('#bidSearchClr'); if(sc) sc.onclick = e => { e.preventDefault(); SEARCH = ''; bids(el); };
+  si.oninput = () => { SEARCH = si.value; BPAGE = 0; const pos = si.selectionStart; bids(el); const n = $('#bidSearch'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} };
+  const sc = $('#bidSearchClr'); if(sc) sc.onclick = e => { e.preventDefault(); SEARCH = ''; BPAGE = 0; bids(el); };
   const nb = $('#newBid'); if(nb) nb.onclick = newBidDialog;
-  el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { FILTER = b.dataset.f; SEARCH = ''; bids(el); });
+  el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { FILTER = b.dataset.f; SEARCH = ''; BPAGE = 0; bids(el); });
   if(FILTER === 'archived') return showArchived(el);
-  $('#bidTable').innerHTML = tableHtml(list);
-  wireTable(el); wireSelect(el);
+  $('#bidTable').innerHTML = tableHtml(pageOf(list)) + pagerHtml(list.length);
+  wireTable(el); wireSelect(el); wirePager(el, () => bids(el));
 }
 const dateIn = 'border:1px solid var(--line);border-radius:6px;padding:4px 6px;font-size:12px;font-family:inherit;';
 // Project > Location > Status > Due > Job Start > Estimator (same order as the PM branch)
@@ -1483,13 +1495,15 @@ function wireTable(el){
   el.querySelectorAll('[data-unarch]').forEach(b => b.onclick = async () => { await api('POST', '/bids/' + b.dataset.unarch + '/unarchive'); ARCH_LOADED = false; FILTER = 'all'; await refresh(); });
 }
 async function loadArch(){ const r = await api('GET', '/bids?archived=1'); BIDS_ARCH = r.bids.filter(isShelved); ARCH_LOADED = true; return BIDS_ARCH; }
-async function showArchived(el){
-  await loadArch();
+async function showArchived(el, again){
+  if(!again) await loadArch();
+  { const ab = document.querySelector('[data-f="archived"]'); if(ab && !ab.querySelector('span')) ab.insertAdjacentHTML('beforeend', ' <span style="opacity:.7">' + BIDS_ARCH.filter(b => !b.deleted || canDelete()).length + '</span>'); }
   const q = SEARCH.trim().toLowerCase(), vis = BIDS_ARCH.filter(b => !b.deleted || canDelete()), shown = (q ? vis.filter(b => bidMatch(b, q)) : vis).slice().sort((a, b) => (b.decidedOn || b.bidDue || '').localeCompare(a.decidedOn || a.bidDue || ''));
-  $('#bidTable').innerHTML = shown.length ? tableHtml(shown) : '<div class="empty" style="padding:30px">' + (BIDS_ARCH.length ? 'No archived bids match that search.' : 'Nothing here yet. Lost and timed-out bids land here automatically, and you can archive any bid from its row. Nothing is ever deleted.') + '</div>'; wireTable(el);
+  $('#bidTable').innerHTML = shown.length ? tableHtml(pageOf(shown)) + pagerHtml(shown.length) : '<div class="empty" style="padding:30px">' + (BIDS_ARCH.length ? 'No archived bids match that search.' : 'Nothing here yet. Lost and timed-out bids land here automatically, and you can archive any bid from its row. Nothing is ever deleted.') + '</div>'; wireTable(el);
   wireTable(el);   // Clone / Restore buttons on the archived rows
   el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openBid(Number(b.dataset.edit), BIDS_ARCH));
-  wireSelect(el);
+  wireSelect(el); wirePager(el, () => showArchived(el, true));
+  if(again) return;
   histCard(el);
   attachCard(el);
   driveCard(el);
@@ -1506,8 +1520,8 @@ function openBid(id, pool){ BID_TAB = id ? 'estimate' : 'overview'; if(!id) STAG
 function closeBid(){ OPEN_BID = null; render(); }
 const LAYOUT_KEY = 'estBidLayout2', DEFAULT_ORDER = ['details', 'media', 'history'];
 let _layout = null;
-const getOrder = () => { if(_layout) return _layout.slice(); try{ const o = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); if(Array.isArray(o) && DEFAULT_ORDER.every(k => o.includes(k))) return o.filter(k => DEFAULT_ORDER.includes(k)); }catch(e){} return DEFAULT_ORDER.slice(); };
-const setOrder = o => { _layout = o.slice(); try{ localStorage.setItem(LAYOUT_KEY, JSON.stringify(o)); }catch(e){} };
+const getOrder = () => { return DEFAULT_ORDER.slice(); try{ const o = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); if(Array.isArray(o) && DEFAULT_ORDER.every(k => o.includes(k))) return o.filter(k => DEFAULT_ORDER.includes(k)); }catch(e){} return DEFAULT_ORDER.slice(); };
+const setOrder = o => {};   // sections stay where they are; nobody can rearrange them
 // the project name is made from the Overview fields (same rule as the server): "<location> #<store> - <city>, <ST>"; every part but the location is optional
 const composeNameC = (loc, st, city, state) => { const l = String(loc || '').trim(), s_ = String(st || '').trim().replace(/^#\s*/, ''), c = String(city || '').trim(), t = normStateC(state || ''), place = [c, String(t || '').trim()].filter(Boolean).join(', '); return l ? l + (s_ ? ' #' + s_ : '') + (place ? ' - ' + place : '') : ''; };
 function bidPage(el){
@@ -1517,7 +1531,7 @@ function bidPage(el){
   const ro = !canWrite() || (b && b.archived);
   const d = b || { name: '', locationName: '', storeNumber: '', customer: '', address: '', city: '', state: '', lat: null, lon: null, amount: 0, status: 'Draft', bidDue: '', bidSubmitted: '', decidedOn: '', startDate: '', endDate: '', notes: '' };
   const f = (lbl, idn, val, extra, cls) => `<div class="field ${cls || ''}"><label>${lbl}</label><input id="${idn}" value="${esc(val == null ? '' : val)}" ${ro ? 'disabled' : ''} ${extra || ''}></div>`;
-  const card = (key, title, inner, extra) => `<section class="bp-card bp-${key}" data-card="${key}" ${ro && key !== 'media' ? '' : ''}><div class="bp-head"><span class="bp-grip" draggable="true" title="Drag to move this section (swap sides)">⠿</span><h3>${title}</h3>${extra || ''}</div><div class="bp-body">${inner}</div></section>`;
+  const card = (key, title, inner, extra) => `<section class="bp-card bp-${key}" data-card="${key}" ${ro && key !== 'media' ? '' : ''}><div class="bp-head"><h3>${title}</h3>${extra || ''}</div><div class="bp-body">${inner}</div></section>`;
   const sec = t => `<div class="bp-sec">${t}</div>`;
   const cards = {
     details: card('details', 'Project Details', `${sec('Project')}<div class="row2">${f('Location name', 'f_loc', d.locationName, 'placeholder="e.g. Walmart, Costco, John\'s Hardware" autocomplete="off"')}${f('Store # (if it has one)', 'f_store', d.storeNumber)}</div>
@@ -1532,27 +1546,18 @@ function bidPage(el){
   const order = getOrder();
   el.innerHTML = `<div class="bp-top"><button class="btn small ghost" id="bpBack" type="button">← All bids</button>
     <div class="bp-title"><h2 id="bpTitle">${esc(d.name || 'New bid')}</h2>${b ? tag(b.status) + `<span class="bp-amt">${money(b.amount)}</span>` + (b.code ? '<span class="bp-codes"><span class="bp-code" id="bpCode">' + esc(b.code) + '</span>' + (b.legacyNumber ? '<small class="bp-legacy">Legacy estimate #' + esc(b.legacyNumber) + '</small>' : '') + '</span>' : '') + (b.ownerName ? '<span class="bp-sub" id="bpOwner">Estimator: ' + esc(b.ownerName) + '</span>' : '') : ''}${b && b.archived ? '<span class="bp-sub">Archived</span>' : ''}</div>
-    <span class="sp" style="flex:1"></span><button class="btn small ghost" id="bpReset" type="button" title="Put the sections back in the default order">Reset layout</button></div>
+    <span class="sp" style="flex:1"></span></div>
     ${b ? `<div class="bp-tabs"><button type="button" data-tab="estimate" class="${BID_TAB === 'estimate' ? 'on' : ''}">Estimate</button><button type="button" data-tab="overview" class="${BID_TAB === 'overview' ? 'on' : ''}">Overview &amp; Files</button><button type="button" data-tab="sow" class="${BID_TAB === 'sow' ? 'on' : ''}">Scope of Work<span class="sw-dot" id="swDot"></span></button></div>` : ''}
     <div class="bp-bar" id="bpBar" style="display:none"><span>You have unsaved changes</span><span id="fe" style="color:#FFB4A9"></span><span style="flex:1"></span><button class="btn small" id="bpDiscard" type="button">Discard</button><button class="btn small primary" id="bpSave" type="button">Save changes</button></div>
     <div class="bp-grid" id="bpGrid">${order.map(k => cards[k]).join('')}</div>`;
   $('#bpBack').onclick = closeBid;
   el.querySelectorAll('.bp-tabs [data-tab]').forEach(t => t.onclick = () => { BID_TAB = t.dataset.tab; bidPage(el); });
   if(b && BID_TAB !== 'sow') api('GET', '/bids/' + b.id + '/sow').then(r => { const d = $('#swDot'); if(d) d.className = 'sw-dot' + (r.complete && r.tasks.length ? ' ok' : ''); }).catch(() => {});   // the tab's dot: red until the Scope of Work is complete
-  if(b && BID_TAB === 'estimate'){ $('#bpReset').style.display = 'none'; $('#bpGrid').outerHTML = '<div id="esPane"></div>'; return estimatePane($('#esPane'), b, ro || !!b.projectId || estLocked(b)); }
-  if(b && BID_TAB === 'sow'){ $('#bpReset').style.display = 'none'; $('#bpGrid').outerHTML = '<div id="sowPane"></div>'; return sowPane($('#sowPane'), b, ro || !!b.projectId || b.status === 'Lost'); }
-  $('#bpReset').onclick = () => { setOrder(DEFAULT_ORDER); bidPage(el); };
-  if(b && window.MediaPanel) { const pend = PENDING_FILES; PENDING_FILES = null; MediaPanel.mount($('#bidMedia'), { type: 'bid', id: b.id, api: GO_CONFIG.API, token: () => TOKEN, me: () => ME && ME.id, pending: pend, onUploaded: pend && AI_AFTER === b.id ? aiAfterUpload : null }); }
+  if(b && BID_TAB === 'estimate'){ $('#bpGrid').outerHTML = '<div id="esPane"></div>'; return estimatePane($('#esPane'), b, ro || !!b.projectId || estLocked(b)); }
+  if(b && BID_TAB === 'sow'){ $('#bpGrid').outerHTML = '<div id="sowPane"></div>'; return sowPane($('#sowPane'), b, ro || !!b.projectId || b.status === 'Lost'); }
+  if(b && window.MediaPanel) { const pend = PENDING_FILES; PENDING_FILES = null; MediaPanel.mount($('#bidMedia'), { type: 'bid', id: b.id, legacy: b.legacyNumber || null, api: GO_CONFIG.API, token: () => TOKEN, me: () => ME && ME.id, pending: pend, onUploaded: pend && AI_AFTER === b.id ? aiAfterUpload : null }); }
   if(!b && $('#stDrop')) stagedFiles();
   if(b) api('GET', '/bids/' + b.id + '/history').then(r => { const h = $('#hist'); if(!h) return; h.innerHTML = r.history.length ? r.history.map(histRow).join('') : 'No changes yet.'; const sm = $('#histSum'); if(sm){ const n = r.history.length, x = r.history[0]; sm.textContent = n ? 'Show change history (' + n + ' entr' + (n === 1 ? 'y' : 'ies') + ', latest ' + new Date(x.at).toLocaleDateString() + ' by ' + (x.name || 'System') + ')' : 'Show change history (nothing yet)'; } }).catch(() => {});
-  // drag sections into any order
-  const grid = $('#bpGrid'); let dragKey = null;
-  grid.querySelectorAll('.bp-grip').forEach(g => { const c = g.closest('.bp-card'); g.ondragstart = e => { dragKey = c.dataset.card; e.dataTransfer.effectAllowed = 'move'; try{ e.dataTransfer.setData('text/plain', dragKey); e.dataTransfer.setDragImage(c, 20, 20); }catch(x){} setTimeout(() => c.classList.add('dragging'), 0); }; g.ondragend = () => { dragKey = null; grid.querySelectorAll('.bp-card').forEach(x => x.classList.remove('dragging', 'over')); }; });
-  grid.querySelectorAll('.bp-card').forEach(c => {
-    c.ondragover = e => { if(!dragKey || dragKey === c.dataset.card) return; e.preventDefault(); c.classList.add('over'); };
-    c.ondragleave = () => c.classList.remove('over');
-    c.ondrop = e => { if(!dragKey) return; e.preventDefault(); const from = grid.querySelector(`[data-card="${dragKey}"]`); if(from && from !== c){ const r = c.getBoundingClientRect(), after = (e.clientX - r.left) > r.width / 2; grid.insertBefore(from, after ? c.nextSibling : c); setOrder([...grid.querySelectorAll('.bp-card')].map(x => x.dataset.card)); } grid.querySelectorAll('.bp-card').forEach(x => x.classList.remove('dragging', 'over')); dragKey = null; };
-  });
   if(ro) return;
   const bar = $('#bpBar'), dirty = () => { bar.style.display = 'flex'; }; el.querySelectorAll('input, select, textarea').forEach(i => { if(!i.closest('#bidMedia')) { i.addEventListener('input', dirty); i.addEventListener('change', dirty); } });
   if(!b) dirty();
