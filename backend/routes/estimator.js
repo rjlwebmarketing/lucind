@@ -76,7 +76,8 @@ router.get('/bids', R, wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT * FROM est_bids' + (req.query.archived === '1' ? '' : ' WHERE archived = 0') + ' ORDER BY id DESC');   // deleted bids are archived too, so they show only under Archived (flagged "deleted")
   // Won + handed off but no GC contract on file yet -> awaitingContract (drives the "Awaiting Contract" bubble and the Add Contract button)
   const have = new Set((await pool.query('SELECT project_id FROM est_contracts'))[0].map(x => String(x.project_id)));
-  res.json({ statuses: STATUSES, bids: rows.map(r => Object.assign(shape(r), { awaitingContract: r.status === 'Won' && !!r.project_id && !have.has(String(r.project_id)) })) });
+  const splitN = new Map((await pool.query('SELECT merged_into, COUNT(*) AS c FROM est_bids WHERE merged_into IS NOT NULL GROUP BY merged_into'))[0].map(x => [Number(x.merged_into), Number(x.c) + 1]));   // a project known to be split: the master plus the estimates merged into it
+  res.json({ statuses: STATUSES, bids: rows.map(r => Object.assign(shape(r), { splitCount: splitN.get(Number(r.id)) || 0, awaitingContract: r.status === 'Won' && !!r.project_id && !have.has(String(r.project_id)) })) });
 }));
 
 router.post('/bids', W, wrap(async (req, res) => {
@@ -434,11 +435,70 @@ router.post('/legacy-sets/merge', W, builderOnly, wrap(async (req, res) => {
   await audit(req.user, 'legacy_set.merge', 'bid', 0, { sets: r.sets, files: r.filesLinked }, req.ip);
   res.json({ ok: true, ...preview, ...r });
 }));
+// Rebuild the project's own estimate (all pieces' lines, tagged by estimate) for sets merged before this existed. Safe to repeat.
+router.post('/legacy-sets/rebuild-estimates', W, builderOnly, wrap(async (req, res) => {
+  const r = await legacySets.buildAll(pool, req.user); await audit(req.user, 'legacy_set.rebuild', 'bid', 0, { built: r.built, failed: r.failed.length }, req.ip); res.json({ ok: true, ...r });
+}));
+router.post('/legacy-sets/fix-tax', W, builderOnly, wrap(async (req, res) => {
+  const dry = !!(req.body && req.body.dryRun), r = await legacySets.fixTax(pool, req.user, dry);
+  if(!dry) await audit(req.user, 'legacy_set.fix_tax', 'bid', 0, { fixed: r.fixed }, req.ip); res.json({ ok: true, dryRun: dry, ...r });
+}));
 router.post('/legacy-sets/:key/undo', W, builderOnly, wrap(async (req, res) => {
   const r = await legacySets.undo(pool, req.user, String(req.params.key).slice(0, 20));
   if(!r.ok) return res.status(404).json(r);
   await audit(req.user, 'legacy_set.undo', 'bid', 0, { key: req.params.key }, req.ip); res.json(r);
 }));
+// ---- Won / Lost by section (v10.25) ----
+// A master estimate with several sections (scopes) can be won in parts: each section is Open, Won or Lost.
+// The bid's own status follows: any section Won -> Won (only the won sections are counted, in amount), every section Lost -> Lost.
+// A section that is not decided stays Open. Nothing is deleted; the full amount is kept in full_amount so every change can be undone.
+const scopeRows = async id => { const [r] = await pool.query('SELECT scope, status, decided_on FROM est_scope_status WHERE bid_id = ?', [id]); return new Map(r.map(x => [x.scope, x])); };
+async function scopeView(id){
+  const [b] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [id]); if(!b.length) return null;
+  const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [id]); let doc = null; try{ doc = e.length ? JSON.parse(e[0].doc) : null; }catch(x){}
+  const br = doc && Array.isArray(doc.lines) ? handoff.scopeBreak(doc) : [], st = await scopeRows(id);
+  const sections = br.map(x => ({ scope: x.scope, subtotal: x.subtotal, tax: x.tax, total: x.total, status: (st.get(x.scope) || {}).status || 'Open', decidedOn: (st.get(x.scope) || {}).decided_on || '' }));
+  return { bid: b[0], sections };
+}
+router.get('/bids/:id/scopes', R, wrap(async (req, res) => {
+  const v = await scopeView(Number(req.params.id) || 0); if(!v) return res.status(404).json({ error: 'not_found' });
+  const full = Number(v.bid.full_amount) || Number(v.bid.amount) || 0, won = v.sections.filter(s => s.status === 'Won');
+  res.json({ sections: v.sections, fullAmount: full, countedAmount: Number(v.bid.amount) || 0, partial: won.length > 0 && won.length < v.sections.length, projectId: v.bid.project_id || null });
+}));
+router.post('/bids/:id/scopes', W, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0, v = await scopeView(id); if(!v) return res.status(404).json({ error: 'not_found' });
+  const cur = v.bid, body = req.body || {};
+  if(v.sections.length < 2) return res.status(409).json({ error: 'one_section', message: 'This estimate has one section, so use the bid status.' });
+  if(cur.project_id) return res.status(409).json({ error: 'handed_off', message: 'Already handed off to the Project Manager; the results can no longer be changed here.' });
+  if(!['Legacy', 'Bidding', 'Won', 'Lost'].includes(cur.status)) return res.status(409).json({ error: 'not_submitted', message: 'Submit the bid first; results are set after it goes out.' });
+  const OK = ['Open', 'Won', 'Lost'], names = v.sections.map(s => s.scope), want = {};
+  if(OK.includes(body.all)) names.forEach(n => want[n] = body.all);
+  if(body.sections && typeof body.sections === 'object') Object.entries(body.sections).forEach(([k, val]) => { if(names.includes(k) && OK.includes(val)) want[k] = val; });
+  if(!Object.keys(want).length) return res.status(400).json({ error: 'nothing_to_set' });
+  const now = Date.now(), day = today(), before = Object.fromEntries(v.sections.map(s => [s.scope, s.status]));
+  for(const [k, val] of Object.entries(want)){
+    if(val === 'Open') await pool.query('DELETE FROM est_scope_status WHERE bid_id = ? AND scope = ?', [id, k]);
+    else await pool.query('INSERT INTO est_scope_status (bid_id, scope, status, decided_on, set_by, set_at) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status = VALUES(status), decided_on = VALUES(decided_on), set_by = VALUES(set_by), set_at = VALUES(set_at)',
+      [id, k, val, (cur.decided_on && before[k] === val) ? cur.decided_on : day, req.user.name, now]);
+  }
+  const st = await scopeRows(id), stat = n => (st.get(n) || {}).status || 'Open', wonN = names.filter(n => stat(n) === 'Won'), lostN = names.filter(n => stat(n) === 'Lost');
+  const full = Number(cur.full_amount) || Number(cur.amount) || 0, allSub = v.sections.reduce((a, s) => a + s.subtotal, 0), wonSub = v.sections.filter(s => stat(s.scope) === 'Won').reduce((a, s) => a + s.subtotal, 0);
+  const next = {}; let status = cur.status, amount = full;
+  if(wonN.length){ status = 'Won'; amount = wonN.length === names.length || !allSub ? full : Math.round(full * wonSub / allSub * 100) / 100; }
+  else if(lostN.length === names.length) status = 'Lost';
+  else if(cur.status === 'Won' || cur.status === 'Lost') status = cur.legacy_number ? 'Legacy' : 'Bidding';   // everything was put back to Open
+  if(status !== cur.status){ next.status = status; const m = { bid_submitted: cur.bid_submitted, decided_on: cur.decided_on }; if(status === 'Legacy' || status === 'Bidding'){ next.decided_on = null; } else { if(!m.decided_on) m.decided_on = cur.bid_submitted && cur.status === 'Legacy' ? cur.bid_submitted : day; next.decided_on = m.decided_on; } }
+  if(Math.abs(amount - (Number(cur.amount) || 0)) > 0.004){ next.amount = amount; }
+  if(!Number(cur.full_amount) && wonN.length && wonN.length < names.length) next.full_amount = full;
+  if(wonN.length === names.length || !wonN.length) next.full_amount = null;
+  next.updated_at = now;
+  const cols = Object.keys(next); await pool.query('UPDATE est_bids SET ' + cols.map(c => c + ' = ?').join(', ') + ' WHERE id = ?', cols.map(c => next[c]).concat([id]));
+  await history(id, req.user, 'sections', { sections: want, before, status: status !== cur.status ? { from: cur.status, to: status } : undefined, amount: next.amount !== undefined ? { from: Number(cur.amount) || 0, to: next.amount } : undefined });
+  await audit(req.user, 'bid.sections', 'bid', id, { sections: want }, req.ip);
+  const nv = await scopeView(id); const [fb] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [id]);
+  res.json({ ok: true, bid: shape(fb[0]), sections: nv.sections, partial: wonN.length > 0 && wonN.length < names.length });
+}));
+
 router.get('/bids/:id/pieces', R, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0; await ensureSets();
   const [me] = await pool.query('SELECT id, merged_into FROM est_bids WHERE id = ?', [id]); if(!me.length) return res.status(404).json({ error: 'not_found' });
@@ -640,6 +700,7 @@ router.post('/bids/:id/handoff', W, wrap(async (req, res) => {
   const now = Date.now();
   const names = handoff.scopeBreak(doc).map(x => x.scope);
   const want = Array.isArray(req.body && req.body.scopes) ? req.body.scopes.map(String).filter(x => names.includes(x)) : [];
+  if(!(Array.isArray(req.body && req.body.scopes) && req.body.scopes.length)){ const st = await scopeRows(id), wonS = names.filter(n => (st.get(n) || {}).status === 'Won'); if(wonS.length && wonS.length < names.length) want.push(...wonS); }   // a partial award hands off only the won sections
   if(Array.isArray(req.body && req.body.scopes) && req.body.scopes.length && !want.length) return res.status(400).json({ error: 'bad_scopes', message: 'None of those scopes are on the estimate.' });
   const contract = handoff.contractFrom(bid, doc, req.user.name, now, want.length ? want : null);
   const project = handoff.withSow(handoff.projectFrom(bid, contract, now), sow, req.user.name, now);

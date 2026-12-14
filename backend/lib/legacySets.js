@@ -11,7 +11,72 @@ async function ensure(pool){
   await pool.query('CREATE TABLE IF NOT EXISTS est_legacy_sets (set_key VARCHAR(20) NOT NULL PRIMARY KEY, status VARCHAR(12) NOT NULL, members TEXT NULL, decided_by VARCHAR(120) NULL, decided_at BIGINT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
   await pool.query('CREATE TABLE IF NOT EXISTS est_legacy_merges (set_key VARCHAR(20) NOT NULL PRIMARY KEY, master_id BIGINT NOT NULL, members TEXT NOT NULL, prev_amount DECIMAL(14,2) NOT NULL, prev_notes MEDIUMTEXT NULL, linked TEXT NULL, merged_by VARCHAR(120) NULL, merged_at BIGINT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
   try{ await pool.query('ALTER TABLE est_bids ADD COLUMN merged_into BIGINT NULL'); }catch(e){ /* already there */ }
+  try{ await pool.query('ALTER TABLE est_legacy_merges ADD COLUMN prev_doc LONGTEXT NULL'); }catch(e){ /* already there */ }
+  try{ await pool.query('ALTER TABLE est_legacy_merges ADD COLUMN doc_built TINYINT NOT NULL DEFAULT 0'); }catch(e){ /* already there */ }
   ready = true;
+}
+// ---- the project's own estimate: every piece's lines side by side, each tagged with the estimate it came from ----
+const ALIAS = { Forklift: 'Machine' }, DEF = 'Structural Steel';
+const lnScope = l => { const sc = l.scope || DEF; return ALIAS[sc] || sc; };
+const r2 = n => Math.round(n * 100) / 100;
+let taxTable = null; const legacyTax = n => { if(!taxTable){ try{ taxTable = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'legacy-tax.json'), 'utf8')); }catch(e){ taxTable = {}; } } return Number(taxTable[String(n)]) || 0; };
+const pieceTax = (doc, legacy) => { const st = doc.scopeTax ? Object.values(doc.scopeTax).reduce((a, v) => a + (Number(v) || 0), 0) : (Number(doc.tax) || 0); return st > 0 ? r2(st) : legacyTax(legacy); };
+function buildMasterDoc(parts){   // parts: [{ legacy, scope, doc }] master first
+  const base = JSON.parse(JSON.stringify(parts[0].doc)), used = new Set(), lines = [], scopeTax = {}; let tax = 0;
+  const nid = () => { let i; do{ i = Math.random().toString(36).slice(2, 9); }while(used.has(i)); used.add(i); return i; };
+  for(const pt of parts){
+    const d = JSON.parse(JSON.stringify(pt.doc)), t = pieceTax(d, pt.legacy), ls = (d.lines || []).filter(l => !l.fromEstimate || l.fromEstimate === pt.legacy);
+    const by = {}; ls.forEach(l => { const k = lnScope(l); by[k] = (by[k] || 0) + (Number(l.amount) || 0); });
+    const keys = Object.keys(by), all = keys.reduce((a, k) => a + by[k], 0); let left = t;
+    keys.forEach((k, i) => { const v = i === keys.length - 1 ? r2(left) : r2(all ? t * by[k] / all : 0); scopeTax[k] = r2((scopeTax[k] || 0) + v); left = r2(left - v); });
+    tax = r2(tax + t);
+    ls.forEach(l => { l.fromEstimate = pt.legacy; l.id = used.has(l.id) || !l.id ? nid() : (used.add(l.id), l.id); (l.rows || []).forEach(r => { if(!r.id || used.has(r.id)){ r.id = nid(); } else used.add(r.id); }); lines.push(l); });
+  }
+  base.lines = lines; base.scopeTax = scopeTax; base.tax = tax;
+  base.legacy = Object.assign({}, base.legacy, { mergedFrom: parts.map(x => ({ number: String(x.legacy), scope: x.scope || '' })) });
+  return base;
+}
+// ~50 older bids came in without their tax (the PDF total is higher than the lines add up to). Put the PDF's tax back on the estimate.
+function spreadTax(doc, t){
+  const by = {}; (doc.lines || []).forEach(l => { const k = lnScope(l); by[k] = (by[k] || 0) + (Number(l.amount) || 0); });
+  const keys = Object.keys(by), all = keys.reduce((a, k) => a + by[k], 0); let left = t; const st = {};
+  keys.forEach((k, i) => { const v = i === keys.length - 1 ? r2(left) : r2(all ? t * by[k] / all : 0); st[k] = v; left = r2(left - v); });
+  doc.tax = r2(t); if(keys.length > 1) doc.scopeTax = st; else delete doc.scopeTax;
+}
+async function fixTax(pool, user, dry){
+  await ensure(pool);
+  let table = {}; try{ table = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'legacy-tax.json'), 'utf8')); }catch(e){}
+  const nums = Object.keys(table).filter(k => Number(table[k]) > 0); if(!nums.length) return { fixed: 0, checked: 0 };
+  const [bids] = await pool.query(`SELECT id, legacy_number FROM est_bids WHERE legacy_number IN (${nums.map(() => '?').join(',')})`, nums);
+  const [docs] = bids.length ? await pool.query(`SELECT bid_id, doc FROM est_estimates WHERE bid_id IN (${bids.map(() => '?').join(',')})`, bids.map(b => Number(b.id))) : [[]];
+  const dm = new Map(docs.map(d => [Number(d.bid_id), d.doc])); let fixed = 0; const ex = [];
+  for(const b of bids){
+    let d = null; try{ d = JSON.parse(dm.get(Number(b.id))); }catch(e){} if(!d || !Array.isArray(d.lines) || (d.legacy && d.legacy.mergedFrom)) continue;
+    const cur = d.scopeTax ? Object.values(d.scopeTax).reduce((a, v) => a + (Number(v) || 0), 0) : (Number(d.tax) || 0); if(cur > 0) continue;
+    fixed++; if(ex.length < 8) ex.push('#' + b.legacy_number + ' +$' + table[String(b.legacy_number)]);
+    if(!dry){ spreadTax(d, Number(table[String(b.legacy_number)])); await pool.query('UPDATE est_estimates SET doc = ?, updated_at = ? WHERE bid_id = ?', [JSON.stringify(d), Date.now(), b.id]); await hist(pool, Number(b.id), user, 'estimate', { what: ['Tax from the original PDF added back'], tax: table[String(b.legacy_number)] }); }
+  }
+  return { fixed, checked: bids.length, examples: ex };
+}
+async function buildFor(pool, user, key, force){
+  const [r] = await pool.query('SELECT * FROM est_legacy_merges WHERE set_key = ?', [key]); if(!r.length) return { ok: false, error: 'not_merged' };
+  const m = r[0], mem = JSON.parse(m.members); if(Number(m.doc_built) && !force) return { ok: true, skipped: true };
+  const [docs] = await pool.query(`SELECT bid_id, doc FROM est_estimates WHERE bid_id IN (${mem.map(() => '?').join(',')})`, mem.map(x => x.id));
+  const dm = new Map(docs.map(d => [Number(d.bid_id), d.doc])); const parts = [];
+  const order = mem.slice().sort((a, b) => (a.id === Number(m.master_id) ? -1 : b.id === Number(m.master_id) ? 1 : Number(a.legacy) - Number(b.legacy)));
+  for(const x of order){ let doc = null; try{ doc = JSON.parse(dm.get(x.id)); }catch(e){} if(!doc || !Array.isArray(doc.lines)) return { ok: false, error: 'no_estimate_for_' + x.legacy }; parts.push({ legacy: x.legacy, scope: x.scope, doc }); }
+  if(parts.length < 2) return { ok: false, error: 'too_few' };
+  const master = buildMasterDoc(parts), now = Date.now();
+  if(!m.prev_doc) await pool.query('UPDATE est_legacy_merges SET prev_doc = ? WHERE set_key = ?', [dm.get(Number(m.master_id)), key]);
+  await pool.query('UPDATE est_estimates SET doc = ?, updated_at = ? WHERE bid_id = ?', [JSON.stringify(master), now, m.master_id]);
+  await pool.query('UPDATE est_legacy_merges SET doc_built = 1 WHERE set_key = ?', [key]);
+  await hist(pool, Number(m.master_id), user, 'estimate', { what: ['Estimate rebuilt from ' + parts.length + ' merged estimates'], lines: master.lines.length });
+  return { ok: true, lines: master.lines.length };
+}
+async function buildAll(pool, user){
+  await ensure(pool); const [ms] = await pool.query('SELECT set_key FROM est_legacy_merges WHERE doc_built = 0'); let built = 0; const failed = [];
+  for(const m of ms){ const r = await buildFor(pool, user, m.set_key); if(r.ok && !r.skipped) built++; else if(!r.ok) failed.push({ key: m.set_key, error: r.error }); }
+  return { built, failed, pending: ms.length };
 }
 const scopeOf = n => (/Scope:\s*([^.\n]+)/.exec(n || '') || [, ''])[1].trim();
 
@@ -63,6 +128,7 @@ async function apply(pool, user, p){
     await pool.query('INSERT INTO est_legacy_merges (set_key, master_id, members, prev_amount, prev_notes, linked, merged_by, merged_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE master_id = VALUES(master_id), members = VALUES(members), prev_amount = VALUES(prev_amount), prev_notes = VALUES(prev_notes), linked = VALUES(linked), merged_by = VALUES(merged_by), merged_at = VALUES(merged_at)',
       [m.key, m.master, JSON.stringify(m.members), m.prevAmount, prevNotes, JSON.stringify(linked), user.name || '', now]);
     await pool.query("INSERT INTO est_legacy_sets (set_key, status, members, decided_by, decided_at) VALUES (?, 'merged', ?, ?, ?) ON DUPLICATE KEY UPDATE status = 'merged', decided_by = VALUES(decided_by), decided_at = VALUES(decided_at)", [m.key, JSON.stringify(m.members.map(x => x.legacy)), user.name || '', now]);
+    await buildFor(pool, user, m.key).catch(e => console.error('[legacySets] build', m.key, e.message));
     done++;
   }
   return { sets: done, filesLinked };
@@ -73,6 +139,7 @@ async function undo(pool, user, key){
   const m = r[0], mem = JSON.parse(m.members), now = Date.now();
   for(const x of mem){ if(x.id === Number(m.master_id)) continue; await pool.query('UPDATE est_bids SET merged_into = NULL, archived = 0, deleted_at = NULL, updated_at = ? WHERE id = ?', [now, x.id]); await hist(pool, x.id, user, 'unmerged', null); }
   await pool.query('UPDATE est_bids SET amount = ?, notes = ?, updated_at = ? WHERE id = ?', [m.prev_amount, m.prev_notes || '', now, m.master_id]);
+  if(m.prev_doc) await pool.query('UPDATE est_estimates SET doc = ?, updated_at = ? WHERE bid_id = ?', [m.prev_doc, now, m.master_id]);
   const linked = JSON.parse(m.linked || '[]');
   if(linked.length) await pool.query("UPDATE media_files SET hidden = 1, hidden_by_name = ?, hidden_at = ?, hidden_reason = 'Merge undone' WHERE id IN (?)", [user.name || '', now, linked]);
   await hist(pool, Number(m.master_id), user, 'unmerge', null);
@@ -80,4 +147,4 @@ async function undo(pool, user, key){
   await pool.query("UPDATE est_legacy_sets SET status = 'open', decided_by = ?, decided_at = ? WHERE set_key = ?", [user.name || '', now, key]);
   return { ok: true };
 }
-module.exports = { sets, ensure, plan, apply, undo, scopeOf };
+module.exports = { sets, ensure, plan, apply, undo, scopeOf, buildMasterDoc, buildFor, buildAll, fixTax };

@@ -568,6 +568,9 @@ async function ensureSchema(){
   try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN markup_pct DECIMAL(7,2) NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE est_bids ADD COLUMN deleted_at BIGINT NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE est_bids ADD COLUMN merged_into BIGINT NULL'); }catch(e){ /* already there */ }
+  // won or lost by section (v10.25): the master bid keeps its full amount here while only the won sections are counted
+  try{ await pool.query('ALTER TABLE est_bids ADD COLUMN full_amount DECIMAL(14,2) NULL'); }catch(e){ /* already there */ }
+  try{ await pool.query('CREATE TABLE IF NOT EXISTS est_scope_status (bid_id BIGINT NOT NULL, scope VARCHAR(80) NOT NULL, status VARCHAR(8) NOT NULL, decided_on VARCHAR(10) NULL, set_by VARCHAR(80) NULL, set_at BIGINT NOT NULL, PRIMARY KEY (bid_id, scope))'); }catch(e){ console.error('est_scope_status', e.message); }
   try{ await pool.query('ALTER TABLE media_files ADD COLUMN share_ok TINYINT NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE audit_log ADD COLUMN user_username VARCHAR(40) NULL'); }catch(e){ /* already there */ }
   try{ await require('./codes').backfillBidCodes(); }catch(e){ console.error('bid code backfill failed', e); }
