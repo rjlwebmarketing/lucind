@@ -443,6 +443,7 @@ router.post('/import/historical', W, builderOnly, wrap(async (req, res) => {
   allIt.forEach(i => { const k = String(i.name).toLowerCase(); if(!itemId[k]) itemId[k] = i.id; });
   const genId = like => { const m = allIt.find(i => i.category === 'General' && like.test(i.name)); return m ? m.id : null; };
   const resolve = nm => !nm ? null : (nm === 'Mobilization Fee' ? genId(/^mobili/i) : nm === 'Equipment and Transport' ? genId(/^equipment/i) : (itemId[nm.toLowerCase()] || null));
+  const okDate = v => (v && /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && !isNaN(new Date(v + 'T00:00:00Z').getTime())) ? v : null;
   const mkDoc = (h, number) => { const id = () => Math.random().toString(36).slice(2, 9); return { number, date: h.date || today(), preparedFor: h.preparedFor || { name: h.gc, lines: [] }, tax: h.tax || 0, notes: h.notes || [], legacy: { number: String(h.legacy), file: h.file || '', summaryOnly: !!h.summaryOnly, flags: h.flags || [] },
       lines: (h.lines || []).map(l => { const m = l.map, o = { id: id(), title: l.title, amount: l.amount, scope: l.scope || undefined, skey: l.skey || undefined, source: 'import', reviewed: false, flags: h.summaryOnly ? ['summary only'] : [], rows: (l.rows || []).map(r => ({ id: id(), text: r.text, head: !!r.head })) };
         if(m){ const iid = resolve(m.item); o.map = { header: m.hid, headerName: m.header, section: l.skey || '', itemId: iid, itemName: m.item || '', by: m.how, confidence: m.conf || '', needsReview: m.how !== 'workbook' || /low|review/i.test(m.conf || '') }; if(m.hid === 'G03') o.map.itemId = resolve('Forklift Rental'); if(m.hid === 'G04') o.map.itemId = resolve('Delivery & Pickup'); if(m.hid === 'G03') o.map.itemName = 'Forklift Rental'; if(m.hid === 'G04') o.map.itemName = 'Delivery & Pickup'; } else o.map = { header: '', needsReview: true, by: 'none' };
@@ -456,7 +457,8 @@ router.post('/import/historical', W, builderOnly, wrap(async (req, res) => {
     row.location_name = str(h.locationName, 200); row.store_number = str(h.storeNumber, 40); row.city = str(h.city, 100); row.state = str(st, 40);
     row.customer = str(h.gc, 200); row.address = str(h.address, 255);
     row.amount = Math.max(0, num(h.subtotal) || 0); row.status = 'Legacy'; row.legacy_number = str(String(h.legacy), 40);
-    row.bid_submitted = h.date || null; row.start_date = h.start || null; row.end_date = h.end || null;
+    const okD = v => (v && /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && !isNaN(new Date(v + 'T00:00:00Z').getTime())) ? v : null;
+    row.bid_submitted = okD(h.date); row.start_date = okD(h.start); row.end_date = okD(h.end);
     row.notes = str(['Imported from Joist (legacy estimate #' + h.legacy + ').', h.scope ? 'Scope: ' + h.scope + '.' : '', h.file ? 'Source: ' + h.file : ''].concat(h.flags || []).filter(Boolean).join('\n'), 20000);
     const ow = mike || req.user; row.owner_id = ow.id; row.owner_name = ow.name; row.owner_username = ow.username || null; row.created_at = row.updated_at = now; row.project_code = cc[i];
     const cols = Object.keys(row);
@@ -471,7 +473,7 @@ router.post('/import/historical', W, builderOnly, wrap(async (req, res) => {
     const st = normState(h.state) || h.state || '';
     const notes = str(['Imported from Joist (legacy estimate #' + h.legacy + ').', h.scope ? 'Scope: ' + h.scope + '.' : '', h.file ? 'Source: ' + h.file : ''].concat(h.flags || []).filter(Boolean).join('\n'), 20000);
     await pool.query('UPDATE est_bids SET customer = ?, address = ?, amount = ?, bid_submitted = ?, start_date = ?, end_date = ?, notes = ?, updated_at = ? WHERE id = ? AND status = ?',
-      [str(h.gc, 200), str(h.address, 255), Math.max(0, num(h.subtotal) || 0), h.date || null, h.start || null, h.end || null, notes, now, r.id, 'Legacy']);
+      [str(h.gc, 200), str(h.address, 255), Math.max(0, num(h.subtotal) || 0), okDate(h.date), okDate(h.start), okDate(h.end), notes, now, r.id, 'Legacy']);
     await pool.query('UPDATE est_estimates SET doc = ?, updated_at = ?, updated_by = ? WHERE bid_id = ?', [JSON.stringify(mkDoc(h, r.project_code)), now, req.user.name, r.id]);
     await history(r.id, req.user, 'update', { refreshedFromPdf: true, legacy: h.legacy, customer: h.gc });
     updated++;
