@@ -366,17 +366,6 @@ router.get('/:id/thumb', wrap(async (req, res) => {
   let t; try{ t = await thumbJpeg(f); }catch(e){ console.error('[media] thumb', e.message); return res.status(415).json({ error: 'cannot_preview' }); }
   res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' }); fs.createReadStream(t).pipe(res);
 }));
-// Builder: convert every phone photo ahead of time (previews and thumbnails) so nobody waits the first time.
-const conv = { phase: 'idle', total: 0, done: 0, failed: 0, bad: [] };
-router.get('/convert-photos', wrap(async (req, res) => { if(!isBuilder(req.user)) return res.status(403).json({ error: 'forbidden' }); res.json(conv); }));
-router.post('/convert-photos', wrap(async (req, res) => {
-  if(!isBuilder(req.user)) return res.status(403).json({ error: 'forbidden' });
-  if(conv.phase === 'running') return res.status(409).json({ error: 'already_running' });
-  const [rows] = await pool.query("SELECT DISTINCT stored_name, MIN(name) AS name FROM media_files WHERE LOWER(name) REGEXP '[.](heic|heif)$' GROUP BY stored_name");
-  Object.assign(conv, { phase: 'running', total: rows.length, done: 0, failed: 0, bad: [] });
-  res.json({ started: true, total: rows.length });
-  (async () => { for(const f of rows){ try{ if(await has(path.join(DIR, path.basename(f.stored_name)))) await thumbJpeg(f); else throw new Error('missing'); }catch(e){ conv.failed++; if(conv.bad.length < 50) conv.bad.push(f.name + ' (' + e.message.slice(0, 60) + ')'); } conv.done++; } conv.phase = 'done'; })().catch(e => { conv.phase = 'error'; console.error('[media] convert', e); });
-}));
 router.get('/:id/file', wrap(async (req, res) => {
   const f = await load(req, res); if(!f) return;
   const ext = extOf(f.name), inline = !!INLINE[ext] && !req.query.download;

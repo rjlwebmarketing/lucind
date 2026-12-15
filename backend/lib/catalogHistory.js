@@ -34,6 +34,32 @@ const STRUCT = require('./structure').STRUCT;
 const SCOPE_OF_KEY = Object.fromEntries(STRUCT.map(s => [s.key, s.scope]));
 const cleanTitle = t => String(t || '').replace(/\s*[-–]\s*(qty|supply only|no coatings?).*$/i, '').replace(/\s*\*{2,}.*$/, '').replace(/\s+/g, ' ').trim();
 
+
+// Everything the bids say about one catalog item: where it was used, at what price, and how those bids turned out.
+async function itemUses(pool, id){
+  const [[it]] = [await pool.query('SELECT * FROM est_catalog WHERE id = ?', [id]).then(r => r[0])]; if(!it) return null;
+  const nm = norm(it.name), sk = it.stock_no ? norm(it.stock_no) : '';
+  const [built] = await pool.query('SELECT master_id FROM est_legacy_merges WHERE doc_built = 1').catch(() => [[]]);
+  const [mgp] = await pool.query('SELECT id, merged_into FROM est_bids WHERE merged_into IS NOT NULL').catch(() => [[]]);
+  const bset = new Set(built.map(x => Number(x.master_id))), skip = new Set(mgp.filter(p => bset.has(Number(p.merged_into))).map(p => Number(p.id)));
+  const [docs] = await pool.query('SELECT b.id, b.name, b.customer, b.status, b.bid_submitted, b.decided_on, b.bid_due, b.created_at, e.doc FROM est_bids b JOIN est_estimates e ON e.bid_id = b.id WHERE b.deleted_at IS NULL OR b.merged_into IS NOT NULL');
+  const uses = [];
+  for(const b of docs){
+    if(skip.has(Number(b.id))) continue; let doc = null; try{ doc = JSON.parse(b.doc); }catch(e){} if(!doc || !Array.isArray(doc.lines)) continue;
+    const d = String(b.bid_submitted || b.decided_on || b.bid_due || (b.created_at ? new Date(Number(b.created_at)).toISOString().slice(0, 10) : '') || '').slice(0, 10);
+    for(const l of doc.lines){
+      const rows = (l.rows || []).filter(r => r && String(r.text || '').trim()), amt = Number(l.amount) || 0, m = l.map || {};
+      let hit = null;
+      for(const r of rows){ if(Number(r.catalogId) === Number(id) && Number(r.price) > 0){ hit = { p: Number(r.price), q: Number(r.qty) || null, kind: 'unit' }; break; } }
+      if(!hit && m.item && norm(m.item) === nm && amt > 0) hit = { p: amt, q: null, kind: 'line' };
+      if(!hit){ const sr = rows.map(r => STOCK_RE.exec(r.text)).filter(Boolean); if(sr.length === 1 && sk && norm(sr[0][1]) === sk && amt > 0) hit = { p: amt, q: null, kind: 'line' }; }
+      if(hit) uses.push({ bidId: b.id, bid: b.name, customer: b.customer || '', status: b.status, date: d, price: hit.p, qty: hit.q, kind: hit.kind });
+    }
+  }
+  uses.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  return { uses };
+}
+
 async function gather(pool){
   const [items] = await pool.query('SELECT * FROM est_catalog');
   let built = new Set(); try{ const [mg] = await pool.query('SELECT master_id FROM est_legacy_merges WHERE doc_built = 1'); built = new Set(mg.map(x => Number(x.master_id))); }catch(e){}
@@ -114,4 +140,4 @@ async function undo(pool, user, id){
   await pool.query('UPDATE est_catalog_runs SET undone_at = ? WHERE id = ?', [now, id]); return { ok: true, restored: ch.length };
 }
 async function statsMap(pool){ await ensure(pool); const [r] = await pool.query('SELECT * FROM est_catalog_stats'); return new Map(r.map(x => [Number(x.item_id), { n: Number(x.n), min: Number(x.min_p), median: Number(x.median), p25: Number(x.p25), p75: Number(x.p75), max: Number(x.max_p), last: Number(x.last_p), lastDate: x.last_date || '', recent: x.recent_median == null ? null : Number(x.recent_median), basis: x.basis || '' }])); }
-module.exports = { scan, apply, runs, undo, statsMap, titleCase, stats };
+module.exports = { itemUses, scan, apply, runs, undo, statsMap, titleCase, stats };

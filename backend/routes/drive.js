@@ -77,21 +77,4 @@ router.post('/import', wrap(async (req, res) => {
 }));
 // Tidy-up of what the import filed. Preview first (apply:false), then apply. Hides, never deletes.
 const COMPANY_WIDE = /safety manual|fall protection program|silica control plan|\bW-?9\b|blank change request|labor rate workbook - (?:blank|template)/i;
-router.post('/tidy', wrap(async (req, res) => {
-  const apply = !!(req.body && req.body.apply);
-  const [rows] = await pool.query("SELECT m.id, m.name, m.kind, m.caption, m.sha256, m.hidden, COALESCE(NULLIF(LOWER(b.store_number), ''), CONCAT(LOWER(b.city), b.state)) AS skey FROM media_files m LEFT JOIN est_bids b ON b.id = m.entity_id WHERE m.entity_type = 'bid' AND m.caption LIKE 'From Google Drive:%'");
-  const spread = new Map(); rows.forEach(r => { (spread.get(r.sha256) || spread.set(r.sha256, new Set()).get(r.sha256)).add(r.skey); });
-  const cw = rows.filter(r => !r.hidden && (COMPANY_WIDE.test(r.name) || spread.get(r.sha256).size >= 4));
-  const pa = rows.filter(r => r.kind === 'Other' && /pay\s*app/i.test(r.name + ' ' + String(r.caption || '')));
-  const names = new Map(); cw.forEach(r => names.set(r.name, (names.get(r.name) || 0) + 1));
-  const out = { applied: apply, companyWide: cw.length, companyWideFiles: [...names].sort((a, b) => b[1] - a[1]).slice(0, 25).map(x => x[0] + ' (' + x[1] + ')'), payApps: pa.length };
-  if(apply){
-    for(let i = 0; i < cw.length; i += 500) await pool.query('UPDATE media_files SET hidden = 1, hidden_by_name = ?, hidden_at = ?, hidden_reason = ? WHERE id IN (?)', [req.user.name, Date.now(), 'Company-wide document, not specific to this project', cw.slice(i, i + 500).map(r => r.id)]);
-    for(let i = 0; i < pa.length; i += 500) await pool.query("UPDATE media_files SET kind = 'Pay applications' WHERE id IN (?)", [pa.slice(i, i + 500).map(r => r.id)]);
-    await audit(req.user, 'drive.tidy', 'media', 'gdrive', { hidden: cw.length, payApps: pa.length }, req.ip);
-  }
-  res.json(out);
-}));
-router.get('/qc', wrap(async (req, res) => { res.json(await drive.qc()); }));
-router.get('/manifest.csv', wrap(async (req, res) => { res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="drive-import-manifest.csv"' }); res.send(await drive.manifestCsv()); }));
 module.exports = router;

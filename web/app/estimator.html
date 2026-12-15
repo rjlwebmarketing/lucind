@@ -909,7 +909,7 @@
   .cat-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
   .cat-card{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface,#fff);font-size:13px;min-width:0}
   .cat-card{padding:0;overflow:hidden}.cat-card>*:not(.cc-img){margin-left:14px;margin-right:14px}.cat-card>.cc-top{margin-top:2px}.cat-card>.act{margin-bottom:12px}.cat-card>.cc-m{margin-bottom:2px}
-  .cc-img{position:relative;aspect-ratio:4/3;background:linear-gradient(135deg,#f3f6f6,#e2eaea);display:flex;align-items:center;justify-content:center;color:#8aa0a1;overflow:hidden;margin:0}
+  .cc-img{position:relative;aspect-ratio:11/7;background:linear-gradient(135deg,#f3f6f6,#e2eaea);display:flex;align-items:center;justify-content:center;color:#8aa0a1;overflow:hidden;margin:0}
   .cc-img svg{width:44%;height:auto;max-height:70%}.cc-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   .cat-card.off .cc-img{filter:grayscale(1)}
   .cat-pic{border:2px dashed var(--line);border-radius:12px;background:var(--bg);margin-bottom:14px;overflow:hidden}.cat-pic.over{border-color:var(--accent);background:#e8eefc}
@@ -1022,7 +1022,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.28.2"></script>
+<script src="/app/media.js?v=10.30.0"></script>
 <script src="/app/estimate-print.js?v=10.16.0"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -1030,7 +1030,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const V = (new URLSearchParams(location.search)).get('v') || '0';   // build number passed by the main page, so updated files are never served from cache
 const MAPS_KEY = 'AIzaSyDPrYv0sBUSzIj7QEehLw5rG2un1vJPUks';
 let TOKEN = null; try{ TOKEN = sessionStorage.getItem('go_token') || localStorage.getItem('go_token'); }catch(e){}
-let ME = null, PERMS = {}, BIDS = [], STATUSES = [], QUOTA = null, JOBS = null, CREW = null, VIEW = 'dashboard', FILTER = 'drafts', SEARCH = '', CAL = new Date(), MAPSHOW = { bids: true, won: true, lost: false, jobs: true };
+let ME = null, PERMS = {}, BIDS = [], STATUSES = [], QUOTA = null, JOBS = null, CREW = null, VIEW = 'dashboard', FILTER = 'drafts', SEARCH = '', CAL = new Date(), MAPSHOW = { drafts: true, subs: true, won: true, lost: false, jobs: true };
 const canWrite = () => PERMS['estimator.estimates'] === 'write';
 const has = k => PERMS[k] && PERMS[k] !== 'none';
 async function api(method, path, body){
@@ -1090,7 +1090,7 @@ function render(){
   $('#mobileTopBarTitle').textContent = (NAV().find(n => n[0] === VIEW) || [0, ''])[1];
   quotaWidget();
   try{ const nm = (NAV().find(n => n[0] === VIEW) || [0, 'Estimator'])[1]; document.title = nm + ' | Lucas Industrial'; if(window.parent !== window) window.parent.postMessage({ type: 'title', page: 'Estimator · ' + nm }, location.origin); }catch(e){}
-  const m = $('#main'); m.classList.toggle('flush', VIEW === 'map'); m.style.padding = '';
+  const m = $('#main'); m.classList.toggle('flush', VIEW === 'map' || VIEW === 'calendar'); m.style.cssText = '';
   if(OPEN_BID && VIEW === 'bids') return bidPage(m);
   ({ dashboard, bids, analytics: analyticsView, crew, crm, map, calendar, catalog })[VIEW](m);
 }
@@ -1234,7 +1234,7 @@ async function setsCard(el){
     const open = box.querySelector('details') ? box.querySelector('details').open : false;
     box.innerHTML = `<details class="panel"${open ? ' open' : ''}><summary class="panel-head" style="cursor:pointer"><h3 style="display:inline">Related estimates: ${cnt('merged')} merged, ${cnt('open')} waiting</h3></summary><div class="panel-body" style="font-size:13px">
       Older estimates that look like pieces of one project (split bids): the headings name each other, or the store, GC and bid date match. Merging puts them under one project (the lowest estimate number): the amount is the total, every PDF and file is filed on the project, and the other estimates stay one click away on the project page. Nothing is deleted and each set can be undone below.
-      <div style="margin:10px 0"><button class="btn primary" id="setMerge" type="button">Merge all related estimates</button> ${cnt('merged') ? '<button class="btn" id="setRebuild" type="button" title="Gives each merged project its own combined estimate (all the pieces\' lines, tagged by estimate). Safe to repeat.">Build the combined estimates</button>' : ''} <button class="btn" id="setSplits" type="button" title="Files each piece's estimate PDF under the Splits bubble in Media &amp; Documents. Nothing is moved or deleted; only the category changes.">Sort the split PDFs</button> <button class="btn" id="setTax" type="button" title="About 50 older bids lost their tax when they were brought in. This puts the tax from the original PDF back on the estimate.">Fix missing tax</button> <span id="setMsg" style="margin-left:8px;color:var(--text-dim)"></span></div>
+      <div style="margin:10px 0"><button class="btn primary" id="setMerge" type="button">Merge all related estimates</button> <span id="setMsg" style="margin-left:8px;color:var(--text-dim)"></span></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">${tabs.map(([k, l]) => `<button class="btn small ${tab === k ? 'primary' : ''}" data-st="${k}" type="button">${l} <span style="opacity:.7">${cnt(k)}</span></button>`).join('')}</div>
       ${list.slice(pg * N, pg * N + N).map(s => `<div style="border:1px solid var(--line,#ddd);border-radius:10px;padding:10px 12px;margin:8px 0" data-set="${esc(s.key)}">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc([s.city, s.state].filter(Boolean).join(', ') || 'Unknown location')}</b><span style="color:var(--text-dim)">${esc(s.customer)}</span>${s.strong ? '<span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#e6f4ea;color:#1b6e2d">Headings refer to each other</span>' : '<span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#fff3d6;color:#7a5d00">Same store, GC and date</span>'}${s.mixed ? '<span style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#fde3e1;color:#a1241a">Different stores or GCs: check</span>' : ''}</div>
@@ -1244,13 +1244,6 @@ async function setsCard(el){
     box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { tab = b.dataset.st; pg = 0; draw(); });
     const pv = $('#setPrev'), nx = $('#setNext'); if(pv) pv.onclick = () => { pg--; draw(); }; if(nx) nx.onclick = () => { pg++; draw(); };
     box.querySelectorAll('[data-open]').forEach(a => a.onclick = ev => { ev.preventDefault(); openBid(Number(a.dataset.open), BIDS_ARCH); });
-    const sp = $('#setSplits'); if(sp) sp.onclick = async () => { const m = $('#setMsg'); m.textContent = 'Checking…'; sp.disabled = true; try{ const pv = await api('POST', '/legacy-sets/tag-splits', { dryRun: true }); if(!pv.tagged && !pv.built){ m.textContent = 'No split PDFs to sort.'; sp.disabled = false; return; }
-      if(!confirm((pv.tagged ? 'File ' + pv.tagged + ' original estimate PDFs under "Splits" (for example ' + pv.examples.slice(0, 3).join(', ') + '). ' : '') + (pv.built ? 'Make ' + pv.built + ' estimate PDFs that have no original on file, from the estimate data (for example ' + pv.builtExamples.slice(0, 3).join(', ') + '); their names say "rebuilt". ' : '') + 'Nothing is moved or deleted. Continue?')){ m.textContent = ''; sp.disabled = false; return; }
-      const r = await api('POST', '/legacy-sets/tag-splits', {}); m.textContent = r.tagged + ' original and ' + r.built + ' rebuilt split PDFs are now under Splits.'; }catch(e){ m.textContent = 'Could not sort them (' + (e && e.message || 'error') + ').'; } sp.disabled = false; };
-    const tx = $('#setTax'); if(tx) tx.onclick = async () => { const m = $('#setMsg'); m.textContent = 'Checking…'; tx.disabled = true; try{ const pv = await api('POST', '/legacy-sets/fix-tax', { dryRun: true }); if(!pv.fixed){ m.textContent = 'No bids are missing tax.'; tx.disabled = false; return; }
-      if(!confirm(pv.fixed + ' older bids are missing the tax shown on their original PDF (for example ' + (pv.examples || []).slice(0, 3).join(', ') + '). Add it back?')){ m.textContent = ''; tx.disabled = false; return; }
-      const r = await api('POST', '/legacy-sets/fix-tax', {}); m.textContent = r.fixed + ' bids fixed.'; }catch(e){ m.textContent = 'Could not fix: ' + (e.message || e); } tx.disabled = false; };
-    const rb = $('#setRebuild'); if(rb) rb.onclick = async () => { const m = $('#setMsg'); m.textContent = 'Building…'; rb.disabled = true; try{ const r = await api('POST', '/legacy-sets/rebuild-estimates', {}); m.textContent = r.built + ' project estimates built' + (r.failed.length ? ', ' + r.failed.length + ' could not be built (' + r.failed.slice(0, 3).map(f => f.key + ': ' + f.error).join('; ') + ')' : '') + '.'; }catch(e){ m.textContent = 'Could not build: ' + (e.message || e); } rb.disabled = false; };
     const mg = $('#setMerge'); if(mg) mg.onclick = async () => { const m = $('#setMsg'); m.textContent = 'Checking…'; mg.disabled = true;
       try{ const pv = await api('POST', '/legacy-sets/merge', { dryRun: true }); if(!pv.sets){ m.textContent = 'Nothing left to merge.'; mg.disabled = false; return; }
         if(!confirm('Merge ' + pv.sets + ' sets? ' + pv.bids + ' estimates become ' + pv.sets + ' projects (' + pv.hidden + ' tucked under them). Nothing is deleted and each set can be undone.')){ m.textContent = ''; mg.disabled = false; return; }
@@ -1300,7 +1293,6 @@ async function driveCard(el){
       }
     }
     if(st.connected){
-      h += '<hr style="margin:12px 0;border:0;border-top:1px solid var(--border,#ddd)"><p style="font-size:13px;margin:0 0 6px"><b>Quality check</b>: compares what was copied with the server disk and with Drive, and flags odd matches. Read-only.</p><p><button class="btn" id="drvQc">Check the import</button> <button class="btn" id="drvCsv">Download the file list (CSV)</button></p><div id="drvQcOut" style="font-size:12px"></div>' + '<p style="font-size:13px;margin:12px 0 6px"><b>Tidy-up</b>: hides company-wide documents (safety manual, fall protection, silica plan, W-9, blank forms) that were filed under every project, and sorts pay applications into their own category. Nothing is deleted; hidden files can be restored.</p><p><button class="btn" id="drvTidy">Preview the tidy-up</button> <button class="btn" id="drvPhotos">Prepare phone photos (HEIC) for viewing</button></p><div id="drvTidyOut" style="font-size:12px"></div>';
     }
     box.innerHTML = '<details class="panel"' + (open ? ' open' : '') + '><summary class="panel-head" style="cursor:pointer"><h3 style="display:inline">Import files from Google Drive</h3></summary><div class="panel-body">' + h + '</div></details>';
     const on = (id, f) => { const b = $('#' + id); if(b) b.onclick = f; };
@@ -1308,17 +1300,6 @@ async function driveCard(el){
     on('drvDis', async ev => { ev.preventDefault(); if(!confirm('Disconnect Google Drive?')) return; await api('POST', '/drive/disconnect'); draw(); });
     on('drvScan', async () => { try{ await api('POST', '/drive/scan', { folders: $('#drvFolders').value }); }catch(e){ showToast('Could not scan: ' + (e.message || e)); } draw(); });
     on('drvImp', async () => { if(!confirm('Copy ' + last.matchedFiles + ' files into the older bids? Nothing is deleted, and you can run it again safely.')) return; try{ await api('POST', '/drive/import', { skipPhotos: !!($('#drvNoPhotos') || {}).checked }); }catch(e){ showToast('Could not start: ' + (e.message || e)); } draw(); });
-    on('drvQc', async () => { const o = $('#drvQcOut'); o.textContent = 'Checking… (can take a minute)'; try{ const r = await api('GET', '/drive/qc'); const li = a => (a || []).map(x => '<li>' + esc(typeof x === 'string' ? x : JSON.stringify(x)) + '</li>').join('');
-      o.innerHTML = '<div><b>' + r.copied + '</b> files copied · <b>' + r.filed + '</b> filed into bids · <b>' + r.bidsWithFiles + '</b> bids have Drive files' + (r.expected ? ' · ' + r.notCopiedYet + ' of ' + r.expected + ' still to copy' : '') + (r.olderBids ? ' · ' + r.olderBidsWithoutDriveFiles + ' older bids have none' : '') + '</div>'
-        + (r.problems.length ? r.problems.map(p => '<details open><summary style="color:var(--danger,#b00)"><b>' + esc(p.what) + ': ' + p.count + '</b></summary><ul style="max-height:140px;overflow:auto;margin:4px 0">' + li(p.examples) + '</ul></details>').join('') : '<div style="color:green"><b>No problems found.</b></div>')
-        + '<details><summary>By kind / type</summary><div>' + esc(JSON.stringify(r.kinds)) + '<br>' + esc(JSON.stringify(r.types)) + '</div></details>'
-        + '<details><summary>Biggest unmatched folders (' + (r.unmatchedFolders || 0) + ' total, ' + (r.unmatchedFiles || 0) + ' files)</summary><ul style="max-height:140px;overflow:auto">' + li((r.unmatchedBig || []).map(u => u.path + ' — ' + u.files + ' files')) + '</ul></details>'; }catch(e){ o.textContent = 'Could not check: ' + (e.message || e); } });
-    on('drvTidy', async () => { const o = $('#drvTidyOut'); o.textContent = 'Checking…'; try{ const r = await api('POST', '/drive/tidy', { apply: false });
-      o.innerHTML = '<div>Would hide <b>' + r.companyWide + '</b> company-wide filings and move <b>' + r.payApps + '</b> files to “Pay applications”.</div><ul style="max-height:140px;overflow:auto;margin:4px 0">' + r.companyWideFiles.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><button class="btn primary" id="drvTidyGo">Apply the tidy-up</button>';
-      $('#drvTidyGo').onclick = async () => { try{ const a = await api('POST', '/drive/tidy', { apply: true }); o.innerHTML = '<b>Done:</b> ' + a.companyWide + ' hidden, ' + a.payApps + ' moved to Pay applications.'; }catch(e){ o.textContent = 'Could not apply: ' + (e.message || e); } }; }catch(e){ o.textContent = 'Could not check: ' + (e.message || e); } });
-    on('drvPhotos', async () => { const o = $('#drvTidyOut'); try{ await fetch(GO_CONFIG.API + '/api/media/convert-photos', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN } }); }catch(e){}
-      const tick = async () => { try{ const r = await (await fetch(GO_CONFIG.API + '/api/media/convert-photos', { headers: { Authorization: 'Bearer ' + TOKEN } })).json(); o.innerHTML = 'Photos: ' + r.done + ' of ' + r.total + (r.failed ? ' · ' + r.failed + ' could not be converted' : '') + (r.phase === 'done' ? ' · <b>done</b>' : ''); if(r.phase === 'running' && o.isConnected) setTimeout(tick, 4000); }catch(e){} }; tick(); });
-    on('drvCsv', async () => { try{ const r = await fetch(GO_CONFIG.API + '/api/estimator/drive/manifest.csv', { headers: { Authorization: 'Bearer ' + TOKEN } }); if(!r.ok) throw new Error(r.status); const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'drive-import-manifest.csv'; a.click(); }catch(e){ showToast('Could not download: ' + (e.message || e)); } });
     clearInterval(timer);
     if(sc.phase === 'scanning' || im.phase === 'running') timer = setInterval(draw, 3000);
   }
@@ -1382,6 +1363,11 @@ const dispName = b => { let n = b.name || ''; if(b.city){ const t = n.replace(ne
 // Submitted, Won, Lost, Legacy and archived bids are read-only: to change one, clone it (the clone is a new Draft).
 const estLocked = b => !!b && (['Bidding', 'Won', 'Lost', 'Legacy'].includes(b.status) || !!b.archived);
 const isShelved = b => !!b.archived || b.status === 'Lost' || b.status === 'Legacy';   // Legacy = older bids brought in from Joist; they wait in Archive, outside every number, until marked Won or Lost
+let BSORT = { k: 'project', dir: 1 };
+const BSORT_KEYS = { project: b => dispName(b), location: b => [b.city, b.state].filter(Boolean).join(', '), status: b => b.status === 'Bidding' ? 'Submitted' : (b.status || ''), due: b => b.bidDue || '', start: b => b.startDate || '', estimator: b => b.ownerName || '' };
+const sortBids = list => { const f = BSORT_KEYS[BSORT.k] || BSORT_KEYS.project, d = BSORT.dir; return list.slice().sort((a, b) => { const x = String(f(a) || ''), y = String(f(b) || ''); if(!x !== !y) return !x ? 1 : -1; return d * x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }) || String(dispName(a)).localeCompare(String(dispName(b)), undefined, { numeric: true }); }); };
+const sortTh = (k, label, cur, dir, attr) => `<th class="sortable" ${attr || 'data-sort'}="${k}" style="cursor:pointer;user-select:none" tabindex="0" role="button" aria-label="Sort by ${esc(label)}">${label}${cur === k ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+const wireSortBids = (el, redraw) => el.querySelectorAll('th[data-sort]').forEach(th => { const go = () => { const k = th.dataset.sort; if(BSORT.k === k) BSORT.dir = -BSORT.dir; else BSORT = { k, dir: 1 }; BPAGE = 0; redraw(); }; th.onclick = go; th.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(); } }; });
 let BPAGE = 0; const BPAGE_N = 50, ARCH_STATE = { loading: false };
 const pagerHtml = n => n > BPAGE_N ? `<div id="bidPager" style="display:flex;gap:10px;align-items:center;justify-content:center;padding:14px;font-size:13px"><button class="btn small" id="bpPrev" type="button"${BPAGE === 0 ? ' disabled' : ''}>◀ Prev</button><span>${BPAGE * BPAGE_N + 1}–${Math.min(n, BPAGE * BPAGE_N + BPAGE_N)} of ${n}</span><button class="btn small" id="bpNext" type="button"${(BPAGE + 1) * BPAGE_N >= n ? ' disabled' : ''}>Next ▶</button></div>` : '';
 const pageOf = list => { const pages = Math.max(1, Math.ceil(list.length / BPAGE_N)); if(BPAGE >= pages) BPAGE = pages - 1; return list.slice(BPAGE * BPAGE_N, BPAGE * BPAGE_N + BPAGE_N); };
@@ -1396,7 +1382,8 @@ function bids(el){
   // typing in the search box looks through every bid, including archived and lost ones
   if(q && !ARCH_LOADED && FILTER !== 'archived'){ loadArch().then(() => { if(!SEARCH.trim()) return; const pos = (document.activeElement && document.activeElement.id === 'bidSearch') ? document.activeElement.selectionStart : null; bids(el); if(pos !== null){ const n = $('#bidSearch'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} } }); }
   const pool = (q ? BIDS.concat(BIDS_ARCH.filter(a => !BIDS.some(b => b.id === a.id))) : BIDS.filter(b => !isShelved(b))).filter(b => !b.mergedInto);
-  const list = pool.filter(b => q ? bidMatch(b, q) : (FILTER === 'all' || (FILTER === 'drafts' ? b.status === 'Draft' : FILTER === 'submitted' ? b.status === 'Bidding' : FILTER === 'open' ? (b.status === 'Draft' || b.status === 'Bidding') : FILTER === 'awaiting' ? !!b.awaitingContract : b.status === FILTER))).sort((a, b) => (a.bidDue || '9999').localeCompare(b.bidDue || '9999'));
+  const list = pool.filter(b => q ? bidMatch(b, q) : (FILTER === 'all' || (FILTER === 'drafts' ? b.status === 'Draft' : FILTER === 'submitted' ? b.status === 'Bidding' : FILTER === 'open' ? (b.status === 'Draft' || b.status === 'Bidding') : FILTER === 'awaiting' ? !!b.awaitingContract : b.status === FILTER)));
+  const listS = sortBids(list);
   el.innerHTML = `<div class="page-head"><div><h2>Bids</h2></div>${canWrite() ? '<button class="btn primary" id="newBid">+ New bid</button>' : ''}</div>
   ${canWrite() ? '' : '<div class="ro-note">You can look at bids but not change them.</div>'}
   <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">${filters.map(([k, l]) => `<button class="btn small ${FILTER === k ? 'primary' : ''}" data-f="${k}">${l} <span style="opacity:.7">${cnt(k)}</span>${k === 'Won' && nAw ? ` <span style="opacity:.7">· ${nAw} need contract</span>` : ''}</button>`).join('')}<button class="btn small ${FILTER === 'archived' ? 'primary' : ''}" data-f="archived">Archive${nArch != null ? ` <span style="opacity:.7">${nArch}</span>` : ''}</button>
@@ -1409,8 +1396,8 @@ function bids(el){
   const nb = $('#newBid'); if(nb) nb.onclick = newBidDialog;
   el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { FILTER = b.dataset.f; SEARCH = ''; BPAGE = 0; bids(el); });
   if(FILTER === 'archived') return showArchived(el);
-  $('#bidTable').innerHTML = tableHtml(pageOf(list)) + pagerHtml(list.length);
-  wireTable(el); wireSelect(el); wirePager(el, () => bids(el));
+  $('#bidTable').innerHTML = tableHtml(pageOf(listS)) + pagerHtml(listS.length);
+  wireTable(el); wireSelect(el); wirePager(el, () => bids(el)); wireSortBids(el, () => bids(el));
 }
 const dateIn = 'border:1px solid var(--line);border-radius:6px;padding:4px 6px;font-size:12px;font-family:inherit;';
 // Project > Location > Status > Due > Job Start > Estimator (same order as the PM branch)
@@ -1422,7 +1409,7 @@ const delOk = b => !b.projectId && !b.deleted;
 const legacyScope = b => { if(!b.legacyNumber) return ''; const m = /Scope:\s*([^.\n]+)/.exec(b.notes || ''); return m ? m[1].trim() : ''; };
 function tableHtml(list){
   const rw = canWrite(), sel = canDelete(), ok = list.filter(delOk), allOn = ok.length > 0 && ok.every(b => SEL.has(b.id));
-  return list.length ? `<div id="bulkBar"></div><table class="responsive-table"><thead><tr>${sel ? `<th style="width:32px"><input type="checkbox" id="selAll" aria-label="Select all bids shown" ${allOn ? 'checked' : ''} ${ok.length ? '' : 'disabled'}></th>` : ''}<th>Project</th><th>Location</th><th>Status</th><th>Due</th><th>Job Start</th><th>Estimator</th><th></th></tr></thead><tbody>
+  return list.length ? `<div id="bulkBar"></div><table class="responsive-table"><thead><tr>${sel ? `<th style="width:32px"><input type="checkbox" id="selAll" aria-label="Select all bids shown" ${allOn ? 'checked' : ''} ${ok.length ? '' : 'disabled'}></th>` : ''}${sortTh('project', 'Project', BSORT.k, BSORT.dir)}${sortTh('location', 'Location', BSORT.k, BSORT.dir)}${sortTh('status', 'Status', BSORT.k, BSORT.dir)}${sortTh('due', 'Due', BSORT.k, BSORT.dir)}${sortTh('start', 'Job Start', BSORT.k, BSORT.dir)}${sortTh('estimator', 'Estimator', BSORT.k, BSORT.dir)}<th></th></tr></thead><tbody>
   ${list.map(b => { const live = rw && !b.archived && b.status !== 'Lost';
   return `<tr>${sel ? `<td data-label="" style="width:32px"><input type="checkbox" data-sel="${b.id}" aria-label="Select ${esc(dispName(b))}" ${SEL.has(b.id) ? 'checked' : ''} ${b.deleted ? 'disabled title="Already deleted"' : delOk(b) ? '' : 'disabled title="Handed off to the Project Manager, so it cannot be deleted"'}></td>` : ''}<td><button class="project-title-link" data-edit="${b.id}" type="button">${esc(dispName(b))}</button>${b.splitCount > 1 ? ` <span title="Known to be split: ${b.splitCount} estimates in this project" style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#e8eefc;color:#013CAE;vertical-align:1px">Split</span>` : ''}<br><span style="color:var(--text-faint);font-size:11.5px">${b.code ? '<span class="mono bp-code" style="margin-left:0">' + esc(b.code) + '</span>' : ''}${b.legacyNumber ? ' <span title="Number from the older system">(legacy #' + esc(b.legacyNumber) + ')</span>' : ''}${b.code && b.customer ? ' · ' : ''}${esc(b.customer || '')}${b.legacyNumber && b.amount ? ' · <b style="color:var(--text-dim)">' + money(b.amount) + '</b>' : ''}${b.legacyNumber && b.bidSubmitted ? ' · bid ' + fmtDate(b.bidSubmitted) : ''}</span></td>
     <td data-label="Location">${esc([b.city, b.state].filter(Boolean).join(', ')) || '—'}</td>
@@ -1493,11 +1480,11 @@ async function loadArch(){ const r = await api('GET', '/bids?archived=1'); BIDS_
 async function showArchived(el, again){
   if(!again) await loadArch();
   { const ab = document.querySelector('[data-f="archived"]'); if(ab && !ab.querySelector('span')) ab.insertAdjacentHTML('beforeend', ' <span style="opacity:.7">' + BIDS_ARCH.filter(b => !b.mergedInto && (!b.deleted || canDelete())).length + '</span>'); }
-  const q = SEARCH.trim().toLowerCase(), vis = BIDS_ARCH.filter(b => !b.mergedInto && (!b.deleted || canDelete())), shown = (q ? vis.filter(b => bidMatch(b, q)) : vis).slice().sort((a, b) => (b.decidedOn || b.bidDue || '').localeCompare(a.decidedOn || a.bidDue || ''));
-  $('#bidTable').innerHTML = shown.length ? tableHtml(pageOf(shown)) + pagerHtml(shown.length) : '<div class="empty" style="padding:30px">' + (BIDS_ARCH.length ? 'No archived bids match that search.' : 'Nothing here yet. Lost and timed-out bids land here automatically, and you can archive any bid from its row. Nothing is ever deleted.') + '</div>'; wireTable(el);
+  const q = SEARCH.trim().toLowerCase(), vis = BIDS_ARCH.filter(b => !b.mergedInto && (!b.deleted || canDelete())), shown = (q ? vis.filter(b => bidMatch(b, q)) : vis).slice();
+  $('#bidTable').innerHTML = shown.length ? tableHtml(pageOf(sortBids(shown))) + pagerHtml(shown.length) : '<div class="empty" style="padding:30px">' + (BIDS_ARCH.length ? 'No archived bids match that search.' : 'Nothing here yet. Lost and timed-out bids land here automatically, and you can archive any bid from its row. Nothing is ever deleted.') + '</div>'; wireTable(el);
   wireTable(el);   // Clone / Restore buttons on the archived rows
   el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openBid(Number(b.dataset.edit), BIDS_ARCH));
-  wireSelect(el); wirePager(el, () => showArchived(el, true));
+  wireSelect(el); wirePager(el, () => showArchived(el, true)); wireSortBids(el, () => showArchived(el, true));
   if(again) return;
   driveCard(el);
   setsCard(el);
@@ -2149,7 +2136,11 @@ async function crm(el){
   el.innerHTML = '<div class="empty">Loading…</div>';
   await loadGcs(true);
   const ro = !GCS.canEdit; let q = '', seg = 'all', showOff = false, DETAIL = CRM_PRE && !(!GCS.canEdit) ? { id: 'new', pre: CRM_PRE } : null; CRM_PRE = null;
-  const sorted = list => list.slice().sort((a, b) => b.stats.won - a.stats.won || b.stats.bids - a.stats.bids || a.name.localeCompare(b.name));
+  let CS = { k: 'name', dir: 1 }, CSEL = new Set();
+  const CNUM = { bids: 1, awards: 1, year: 1, last: 1 };
+  const sorted = list => { const yr = g => (g.bids || []).filter(b => b.status === 'Won' && String(b.decidedOn || b.startDate || b.bidDue || '').slice(0, 4) === String(new Date().getFullYear())).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+    const val = { name: g => g.name, phone: g => (g.phone || '').replace(/\D/g, ''), address: g => [g.address, g.city, g.state].filter(Boolean).join(' '), bids: g => g.stats.bids, awards: g => g.stats.won, year: yr, last: g => g.stats.lastBid || '' }[CS.k] || (g => g.name);
+    return list.slice().sort((a, b) => { const x = val(a), y = val(b); let c; if(typeof x === 'number') c = x - y; else { if(!x !== !y) return !x ? 1 : -1; c = String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' }); } return CS.dir * c || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }); }); };
   const bidTable = (bs, none) => bs.length ? `<table class="responsive-table"><thead><tr><th>Bid</th><th>Status</th><th>Estimator</th><th>Bid due</th><th style="text-align:right">Amount</th></tr></thead><tbody>${bs.map(b => `<tr><td data-label="Bid"><button class="project-title-link" data-openbid="${b.id}" type="button">${esc(b.name)}</button><div class="hint" style="margin:0">${esc([b.city, b.state].filter(Boolean).join(', '))}</div></td><td data-label="Status">${esc(b.status)}</td><td data-label="Estimator">${esc(b.owner) || '—'}</td><td data-label="Bid due">${esc(fmtDate(b.bidDue)) || '—'}</td><td data-label="Amount" style="text-align:right">${money(b.amount)}</td></tr>`).join('')}</tbody></table>` : '<div class="hint" style="margin:0">' + none + '</div>';
   const yrOf = b => String(b.bidDue || b.startDate || b.decidedOn || '').slice(0, 4) || 'No date';
   const kindOk = (b, kd) => kd === 'won' ? b.status === 'Won' : kd === 'lost' ? b.status === 'Lost' : kd === 'open' ? (b.status !== 'Won' && b.status !== 'Lost' && b.status !== 'Legacy') : b.status !== 'Legacy';
@@ -2203,41 +2194,31 @@ async function crm(el){
     const hay = g => [g.name, g.aka, g.city, g.state, g.phone, g.contact].join(' ').toLowerCase();
     const segOf = g => g.kind === 'customer' ? 'customer' : 'gc', nSeg = k => all.filter(g => (showOff || g.active) && (k === 'all' || segOf(g) === k)).length;
     const rows = sorted(all.filter(g => (showOff || g.active) && (seg === 'all' || segOf(g) === seg) && (!q || hay(g).includes(q.toLowerCase()))));
-    const off = all.filter(g => !g.active).length;
-    el.innerHTML = `<div class="page-head"><div><h2>Customer Relationships</h2></div>${ro ? '' : '<div>' + (ME && ME.role === 'builder' ? '<button class="btn" id="crmClean" type="button" title="Cross-references every bid with the CRM: fills blanks, tidies phones, adds new contacts. Preview first; can be undone.">Clean up from the bids</button> ' : '') + '<button class="btn primary" id="gcAdd" type="button">+ Add Contact</button></div>'}</div><div id="crmCleanBox"></div>
+    const off = all.filter(g => !g.active).length, sel = !ro && canDelete();
+    el.innerHTML = `<div class="page-head"><div><h2>Customer Relationships</h2></div>${ro ? '' : '<div>' + '<button class="btn primary" id="gcAdd" type="button">+ Add Contact</button></div>'}</div>
             <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center">${[['all', 'All'], ['gc', 'General Contractors'], ['customer', 'General Customers']].map(([k, l]) => `<button class="btn small ${seg === k ? 'primary' : ''}" data-seg="${k}" type="button">${l} <span style="opacity:.7">${nSeg(k)}</span></button>`).join('')}${off ? `<label style="font-size:12.5px;display:flex;gap:6px;align-items:center;margin-left:4px"><input type="checkbox" id="gcOffBox" ${showOff ? 'checked' : ''}> Show ${off} turned off</label>` : ''}
             <input id="gcQ" type="search" placeholder="Search name, city, phone…" value="${esc(q)}" aria-label="Search contacts" style="flex:1;min-width:220px;max-width:420px;margin-left:auto;padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px"></div>
             <div class="panel">
-      <div class="panel-body" style="padding:0">${rows.length ? `<table class="responsive-table"><thead><tr><th>Name</th><th>Phone</th><th>Address</th><th>Bids</th><th>Awards</th><th style="text-align:right">${CRM_YEAR} Awarded</th><th>Last bid</th></tr></thead><tbody>${rows.map(g => `<tr class="${g.active ? '' : 'off'}"><td data-label="Name"><button class="project-title-link" data-gc="${g.id}" type="button">${esc(g.name)}</button>${g.kind === 'customer' ? ' <span class="hint" style="display:inline">(customer)</span>' : ''}${g.active ? '' : ' <span class="hint" style="display:inline">(off)</span>'}</td><td data-label="Phone">${esc(g.phone) || '<span style="color:var(--text-faint)">—</span>'}</td><td data-label="Address">${esc([g.address, [g.city, g.state].filter(Boolean).join(', ')].filter(Boolean).join(', ')) || '<span style="color:var(--text-faint)">—</span>'}</td><td data-label="Bids">${g.stats.bids}</td><td data-label="Awards">${g.stats.won}</td><td data-label="${CRM_YEAR} Awarded" style="text-align:right">${yrAward(g) ? money(yrAward(g)) : '—'}</td><td data-label="Last bid">${g.stats.lastBid ? esc(fmtDate(g.stats.lastBid)) : '—'}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">${all.length ? 'No GC matches that search.' : 'No GCs yet. ' + (ro ? '' : 'Add one, or add the names below that already appear on your bids.')}</div>`}</div></div>
+      <div class="panel-body" style="padding:0">${rows.length ? `<div id="crmBulk"></div><table class="responsive-table"><thead><tr>${sel ? `<th style="width:32px"><input type="checkbox" id="crmAll" aria-label="Select all contacts shown"></th>` : ''}${sortTh('name', 'Name', CS.k, CS.dir, 'data-cs')}${sortTh('phone', 'Phone', CS.k, CS.dir, 'data-cs')}${sortTh('address', 'Address', CS.k, CS.dir, 'data-cs')}${sortTh('bids', 'Bids', CS.k, CS.dir, 'data-cs')}${sortTh('awards', 'Awards', CS.k, CS.dir, 'data-cs')}<th class="sortable" data-cs="year" style="text-align:right;cursor:pointer;user-select:none" tabindex="0" role="button" aria-label="Sort by ${CRM_YEAR} Awarded">${CRM_YEAR} Awarded${CS.k === 'year' ? (CS.dir > 0 ? ' ▲' : ' ▼') : ''}</th>${sortTh('last', 'Last bid', CS.k, CS.dir, 'data-cs')}</tr></thead><tbody>${rows.map(g => `<tr class="${g.active ? '' : 'off'}">${sel ? `<td data-label="" style="width:32px"><input type="checkbox" data-csel="${g.id}" aria-label="Select ${esc(g.name)}" ${CSEL.has(g.id) ? 'checked' : ''} ${g.active ? '' : 'disabled title="Already turned off"'}></td>` : ''}<td data-label="Name"><button class="project-title-link" data-gc="${g.id}" type="button">${esc(g.name)}</button>${g.kind === 'customer' ? ' <span class="hint" style="display:inline">(customer)</span>' : ''}${g.active ? '' : ' <span class="hint" style="display:inline">(off)</span>'}</td><td data-label="Phone">${esc(g.phone) || '<span style="color:var(--text-faint)">—</span>'}</td><td data-label="Address">${esc([g.address, [g.city, g.state].filter(Boolean).join(', ')].filter(Boolean).join(', ')) || '<span style="color:var(--text-faint)">—</span>'}</td><td data-label="Bids">${g.stats.bids}</td><td data-label="Awards">${g.stats.won}</td><td data-label="${CRM_YEAR} Awarded" style="text-align:right">${yrAward(g) ? money(yrAward(g)) : '—'}</td><td data-label="Last bid">${g.stats.lastBid ? esc(fmtDate(g.stats.lastBid)) : '—'}</td></tr>`).join('')}</tbody></table>` : `<div class="empty">${all.length ? 'No GC matches that search.' : 'No GCs yet. ' + (ro ? '' : 'Add one, or add the names below that already appear on your bids.')}</div>`}</div></div>
       ${GCS.unlisted.length && !ro ? `<div class="panel"><div class="panel-head"><h3>On your bids, not in the CRM yet</h3></div><div class="panel-body" style="padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px">${GCS.unlisted.map((u, i) => `<button class="btn small" data-unl="${i}" type="button" title="Add ${esc(u.name)} to the CRM${u.pre && (u.pre.phone || u.pre.address) ? ' (address / phone filled in from the estimate)' : ''}">+ ${esc(u.name)} <span style="color:var(--text-dim)">(${u.count})</span></button>`).join('')}</div></div>` : ''}`;
     el.querySelectorAll('[data-gc]').forEach(b => b.onclick = () => { DETAIL = { id: Number(b.dataset.gc) }; draw(); });
     el.querySelectorAll('[data-unl]').forEach(b => b.onclick = () => { const u = GCS.unlisted[Number(b.dataset.unl)]; DETAIL = { id: 'new', pre: Object.assign({}, u.pre || {}, { name: u.name }) }; draw(); });
     el.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { seg = b.dataset.seg; draw(); });
+    el.querySelectorAll('th[data-cs]').forEach(th => { const go = () => { const k = th.dataset.cs; if(CS.k === k) CS.dir = -CS.dir; else CS = { k, dir: CNUM[k] ? -1 : 1 }; draw(); }; th.onclick = go; th.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(); } }; });
+    if(sel){
+      const live = new Set(all.filter(g => g.active).map(g => g.id)); CSEL = new Set([...CSEL].filter(id => live.has(id)));
+      const boxes = () => [...el.querySelectorAll('[data-csel]:not(:disabled)')];
+      const paint = () => { boxes().forEach(c => { c.checked = CSEL.has(Number(c.dataset.csel)); }); const a = $('#crmAll'); if(a){ const b = boxes(); a.checked = b.length > 0 && b.every(c => c.checked); a.indeterminate = !a.checked && b.some(c => c.checked); a.disabled = !b.length; }
+        const bar = $('#crmBulk'); if(!bar) return; const n = CSEL.size;
+        bar.innerHTML = n ? `<div style="display:flex;gap:10px;align-items:center;padding:8px 14px;background:#fff7e0;border-bottom:1px solid var(--line)"><b>${n} selected</b><button class="btn small" id="crmDel" type="button" style="background:#D32F2F;border-color:#D32F2F;color:#fff">Delete</button><button class="btn small ghost" id="crmClr" type="button">Clear</button></div>` : '';
+        const d = $('#crmDel'); if(d) d.onclick = async () => { const ids = [...CSEL]; try{ const r = await api('POST', '/gcs/bulk-active', { ids, active: false }); CSEL = new Set(); await loadGcs(true); draw();
+          showToast({ text: 'Deleted ' + r.changed + ' contact' + (r.changed === 1 ? '' : 's') + ' (hidden, not erased; "Show turned off" brings them back).', goLabel: 'Undo', noArrow: true, ms: 10000, onGo: async () => { try{ await api('POST', '/gcs/bulk-active', { ids, active: true }); await loadGcs(true); draw(); showToast({ text: 'Restored ' + r.changed + ' contact' + (r.changed === 1 ? '' : 's') + '.', ms: 4000 }); }catch(e){ alert('Could not undo (' + (e.message || 'error') + ').'); } } }); }catch(e){ alert('Could not delete (' + (e.message || 'error') + ').'); } };
+        const c = $('#crmClr'); if(c) c.onclick = () => { CSEL.clear(); paint(); }; };
+      boxes().forEach(c => c.onchange = () => { const id = Number(c.dataset.csel); if(c.checked) CSEL.add(id); else CSEL.delete(id); paint(); });
+      const a = $('#crmAll'); if(a) a.onchange = () => { boxes().forEach(c => { const id = Number(c.dataset.csel); if(a.checked) CSEL.add(id); else CSEL.delete(id); }); paint(); };
+      paint();
+    }
     const add = $('#gcAdd'); if(add) add.onclick = () => { DETAIL = { id: 'new' }; draw(); };
-    const cc = $('#crmClean'); if(cc) cc.onclick = async () => {
-      const box = $('#crmCleanBox'); box.innerHTML = '<div class="panel"><div class="panel-body" style="padding:14px 16px">Reading every bid and the CRM…</div></div>'; cc.disabled = true;
-      let r; try{ r = await api('GET', '/crm/cleanup'); }catch(e){ box.innerHTML = '<div class="panel"><div class="panel-body" style="padding:14px 16px">Could not read the bids (' + esc(e && e.message || 'error') + ').</div></div>'; cc.disabled = false; return; }
-      cc.disabled = false;
-      const chk = (k, on) => `<input type="checkbox" data-ck="${esc(k)}" ${on ? 'checked' : ''}>`, fields = f => Object.entries(f || {}).map(([k, v]) => k + ': ' + esc(v)).join(' · ');
-      const sect = (title, hint, rows) => rows ? `<div style="margin-top:14px"><b>${title}</b> <span style="color:var(--text-dim);font-size:12.5px">${hint}</span><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${rows}</div></div>` : '';
-      const line = (k, head, sub, on) => `<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px">${chk(k, on)}<span><b>${esc(head)}</b>${sub ? '<br><span style="color:var(--text-dim);font-size:12px">' + sub + '</span>' : ''}</span></label>`;
-      const nothing = !r.adds.length && !r.updates.length && !r.tidies.length;
-      box.innerHTML = `<div class="panel" style="border:1px solid #f0d98a"><div class="panel-head" style="display:flex;align-items:center;gap:10px"><h3 style="margin-right:auto">Clean up the CRM from the bids</h3><button class="btn small ghost" id="ccX" type="button">Close</button></div>
-        <div class="panel-body" style="padding:12px 16px">
-        <div style="font-size:13px">Checked ${r.bidsSeen} bids against ${GCS.gcs.length} contacts. Nothing already typed in the CRM is overwritten: blanks are filled, other spellings go under “also called”, and phones, states and zips are tidied. Tick what you want, then apply. It can be undone.</div>
-        ${nothing ? '<div style="margin-top:12px">Nothing to clean up. The CRM already matches the bids.</div>' : ''}
-        ${sect('New contacts found on bids (' + r.adds.length + ')', 'not in the CRM yet; filled in from the Prepared For block on the estimate', r.adds.map(a => line(a.key, a.name, a.bids + ' bid' + (a.bids === 1 ? '' : 's') + (a.aka ? ' · also written: ' + esc(a.aka.replace(/\n/g, '; ')) : '') + (fields(a.fields) ? '<br>' + fields(a.fields) : ''), true)).join(''))}
-        ${sect('Contacts to fill in or add spellings to (' + r.updates.length + ')', '', r.updates.map(u => line(u.key, u.name, u.bids + ' bids · ' + u.why.map(esc).join('; '), true)).join(''))}
-        ${sect('Tidy-ups only (' + r.tidies.length + ')', 'phone / state / zip formatting', r.tidies.map(u => line(u.key, u.name, u.why.map(esc).join('; '), true)).join(''))}
-        ${r.conflicts.length ? sect('Different on the bids than in the CRM (' + r.conflicts.length + ')', 'not changed: open the contact if the CRM is the one that is wrong', r.conflicts.slice(0, 60).map(c => `<div style="font-size:13px"><b>${esc(c.name)}</b> · ${esc(c.field)}: CRM “${esc(c.crm)}” · bids “${esc(c.bids)}” (${c.bidsCount})</div>`).join('')) : ''}
-        ${nothing ? '' : '<div style="margin-top:14px;display:flex;gap:8px;align-items:center"><button class="btn primary" id="ccGo" type="button">Apply the ticked items</button><span id="ccMsg" style="color:var(--text-dim);font-size:12.5px"></span></div>'}
-        ${r.runs.length ? '<div style="margin-top:14px;font-size:12.5px"><b>Earlier clean-ups</b>' + r.runs.map(x => `<div>${esc(new Date(x.at).toLocaleString())} · ${esc(x.by || '')} · ${esc(x.summary || '')} ${x.undone ? '<span style="color:var(--text-dim)">(undone)</span>' : `<button class="btn small ghost" data-undo="${x.id}" type="button">Undo</button>`}</div>`).join('') + '</div>' : ''}
-        </div></div>`;
-      $('#ccX').onclick = () => { box.innerHTML = ''; };
-      const go = $('#ccGo'); if(go) go.onclick = async () => { const keys = [...box.querySelectorAll('[data-ck]:checked')].map(x => x.dataset.ck); if(!keys.length){ $('#ccMsg').textContent = 'Nothing is ticked.'; return; } go.disabled = true; $('#ccMsg').textContent = 'Applying…';
-        try{ const a = await api('POST', '/crm/cleanup', { keys }); await loadGcs(true); box.innerHTML = '<div class="panel"><div class="panel-body" style="padding:14px 16px">Done: ' + a.updated + ' updated, ' + a.added + ' added. Open “Clean up from the bids” again to undo this run.</div></div>'; draw(); }catch(e){ $('#ccMsg').textContent = 'Could not apply (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      box.querySelectorAll('[data-undo]').forEach(x => x.onclick = async () => { if(!confirm('Undo this clean-up run? Edited contacts are put back; contacts it added are turned off (not deleted).')) return; try{ await api('POST', '/crm/cleanup/' + x.dataset.undo + '/undo'); await loadGcs(true); draw(); }catch(e){ alert('Could not undo (' + (e && e.message || 'error') + ').'); } });
-    };
     const qi = $('#gcQ'); if(qi) qi.oninput = () => { q = qi.value; const pos = qi.selectionStart; draw(); const n = $('#gcQ'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} };
     const ob = $('#gcOffBox'); if(ob) ob.onchange = () => { showOff = ob.checked; draw(); };
   };
@@ -2251,12 +2232,51 @@ async function catalog(el){
   let q = '', showOff = false, catF = 'all';
   const reload = async () => { C = await loadCatalog(true); draw(); };
   // ---- add / edit an item in a pop-up ----
+  const backToList = () => draw();
+  // The item opens on the screen (not a pop-up): form on the left, what the bids say about it on the right.
+  const pageForm = (id, i, formHtml) => {
+    el.innerHTML = `<div style="margin-bottom:10px"><button class="btn small ghost" id="cBack" type="button">← All catalog items</button></div>
+      <div class="page-head"><div><h2>${id === 'new' ? 'New catalog item' : esc(i.name)}${i.active === false ? ' <span class="hint" style="display:inline;font-size:14px">(in Trash)</span>' : ''}</h2></div></div>
+      <div class="cat-page" style="display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,1fr);gap:16px;align-items:start"><div class="panel"><div class="panel-body" style="padding:14px 16px" id="catPage">${formHtml}</div></div><div id="catAna">${id === 'new' ? '<div class="panel"><div class="panel-body" style="padding:14px 16px;font-size:13px;color:var(--text-dim)">Usage and price history appear here once the item is saved and used on bids.</div></div>' : '<div class="panel"><div class="panel-body" style="padding:14px 16px">Reading the bids…</div></div>'}</div></div>`;
+    if(window.matchMedia && window.matchMedia('(max-width: 900px)').matches) $('.cat-page').style.gridTemplateColumns = '1fr';
+    window.scrollTo(0, 0); try{ el.scrollTop = 0; }catch(e){}
+    if(id !== 'new') catAnalytics(id, i);
+  };
+  const catAnalytics = async (id, i) => {
+    const box = $('#catAna'); if(!box) return; let r; try{ r = await api('GET', '/catalog/' + id + '/analytics'); }catch(e){ box.innerHTML = '<div class="panel"><div class="panel-body" style="padding:14px 16px">Could not read the bid history.</div></div>'; return; }
+    const U = r.uses || [], m$ = v => '$' + (Number.isInteger(Number(v)) ? Number(v).toLocaleString('en-US') : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })), med = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
+    if(!U.length){ box.innerHTML = '<div class="panel"><div class="panel-head"><h3>Usage and price history</h3></div><div class="panel-body" style="padding:14px 16px;font-size:13px;color:var(--text-dim)">No bid has used this item yet.</div></div>'; return; }
+    const ps = U.map(u => u.price), bidsN = new Set(U.map(u => u.bidId)).size, won = U.filter(u => u.status === 'Won'), lost = U.filter(u => u.status === 'Lost'), decided = new Set(won.concat(lost).map(u => u.bidId)).size, wonN = new Set(won.map(u => u.bidId)).size;
+    const stat = (k, v) => `<div style="flex:1;min-width:110px"><div style="font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.05em">${k}</div><div style="font-size:18px;font-weight:700;margin-top:2px">${v}</div></div>`;
+    // price over time (dots by date, line at the median)
+    const pts = U.filter(u => /^\d{4}-\d\d-\d\d/.test(u.date)).map(u => ({ t: Date.parse(u.date.slice(0, 10)), p: u.price, st: u.status })).sort((a, b) => a.t - b.t);
+    let chart = '';
+    if(pts.length >= 2){
+      const W = 440, H = 170, L = 52, R = 10, T = 10, B = 24, t0 = pts[0].t, t1 = pts[pts.length - 1].t || t0 + 1, lo = Math.min(...pts.map(x => x.p)), hi = Math.max(...pts.map(x => x.p)), span = (hi - lo) || hi || 1, X = t => L + (t1 === t0 ? (W - L - R) / 2 : (t - t0) / (t1 - t0) * (W - L - R)), Y = p => T + (1 - (p - lo) / span) * (H - T - B), md = med(pts.map(x => x.p)), col = st => st === 'Won' ? '#1E8449' : st === 'Lost' ? '#D32F2F' : '#789696';
+      const yrs = []; for(let y = new Date(t0).getFullYear(); y <= new Date(t1).getFullYear(); y++) yrs.push(y);
+      chart = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Price over time" style="display:block"><line x1="${L}" x2="${W - R}" y1="${Y(md)}" y2="${Y(md)}" stroke="#9db0b0" stroke-dasharray="4 3"/><text x="${L - 6}" y="${Y(md) + 4}" text-anchor="end" font-size="10" fill="#5b6f6f">${m$(md)}</text><text x="${L - 6}" y="${T + 8}" text-anchor="end" font-size="10" fill="#5b6f6f">${m$(hi)}</text><text x="${L - 6}" y="${H - B}" text-anchor="end" font-size="10" fill="#5b6f6f">${m$(lo)}</text><line x1="${L}" x2="${W - R}" y1="${H - B + 4}" y2="${H - B + 4}" stroke="#d6dede"/>${yrs.map(y => { const x = X(Math.max(t0, Math.min(t1, Date.UTC(y, 0, 1)))); return `<text x="${x}" y="${H - 6}" font-size="10" fill="#5b6f6f" text-anchor="${y === yrs[0] ? 'start' : 'middle'}">${y}</text>`; }).join('')}${pts.map(x => `<circle cx="${X(x.t)}" cy="${Y(x.p)}" r="4" fill="${col(x.st)}" stroke="#fff" stroke-width="1.5"><title>${new Date(x.t).toISOString().slice(0, 10)} · ${m$(x.p)} · ${x.st}</title></circle>`).join('')}</svg>
+        <div style="display:flex;gap:12px;font-size:11.5px;color:var(--text-dim);flex-wrap:wrap"><span><span class="dot" style="background:#1E8449"></span> Won</span><span><span class="dot" style="background:#D32F2F"></span> Lost</span><span><span class="dot" style="background:#789696"></span> Open / other</span><span>Dashed line = median</span></div>`;
+    }
+    const byYear = {}; U.forEach(u => { const y = (u.date || '').slice(0, 4) || 'No date'; (byYear[y] = byYear[y] || []).push(u); });
+    const yrRows = Object.keys(byYear).sort().reverse().map(y => { const a = byYear[y]; return `<tr><td>${esc(y)}</td><td style="text-align:right">${new Set(a.map(u => u.bidId)).size}</td><td style="text-align:right">${m$(med(a.map(u => u.price)))}</td><td style="text-align:right">${m$(Math.min(...a.map(u => u.price)))}–${m$(Math.max(...a.map(u => u.price)))}</td></tr>`; }).join('');
+    const cu = {}; U.forEach(u => { const k = u.customer || '(no customer)'; cu[k] = cu[k] || new Set(); cu[k].add(u.bidId); });
+    const top = Object.entries(cu).sort((a, b) => b[1].size - a[1].size).slice(0, 5);
+    const cur = i.unitPrice, last = U[0];
+    box.innerHTML = `<div class="panel"><div class="panel-head"><h3>Usage and price history</h3></div><div class="panel-body" style="padding:14px 16px">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">${stat('Bids', bidsN)}${stat('Win rate', decided ? Math.round(100 * wonN / decided) + '%' : '—')}${stat('Median', m$(med(ps)))}${stat('Low', m$(Math.min(...ps)))}${stat('High', m$(Math.max(...ps)))}</div>
+      ${cur != null && med(ps) ? `<div style="font-size:12.5px;margin-bottom:10px">Catalog price <b>${m$(cur)}</b> is ${Math.abs(cur - med(ps)) < 0.005 ? 'equal to' : (cur > med(ps) ? Math.round(100 * (cur - med(ps)) / med(ps)) + '% above' : Math.round(100 * (med(ps) - cur) / med(ps)) + '% below')} the historical median. Past prices are the line price on each bid, not always a unit price.</div>` : ''}
+      ${chart}
+      <h4 style="margin:14px 0 6px;font-size:12.5px">By year</h4><table style="width:100%;font-size:12.5px;border-collapse:collapse"><thead><tr style="color:var(--text-dim);text-align:left"><th>Year</th><th style="text-align:right">Bids</th><th style="text-align:right">Median</th><th style="text-align:right">Range</th></tr></thead><tbody>${yrRows}</tbody></table>
+      <h4 style="margin:14px 0 6px;font-size:12.5px">Top customers</h4><div style="font-size:12.5px">${top.map(([k, v]) => `<div style="display:flex;justify-content:space-between;padding:2px 0"><span>${esc(k)}</span><span style="color:var(--text-dim)">${v.size} bid${v.size === 1 ? '' : 's'}</span></div>`).join('')}</div>
+      <h4 style="margin:14px 0 6px;font-size:12.5px">Recent bids <span style="color:var(--text-dim);font-weight:400">(latest ${Math.min(8, U.length)} of ${U.length})</span></h4><div style="font-size:12.5px">${U.slice(0, 8).map(u => `<div style="display:flex;gap:8px;justify-content:space-between;padding:3px 0;border-top:1px solid var(--line-soft,#eee)"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="#" data-cabid="${u.bidId}">${esc(u.bid)}</a></span><span style="white-space:nowrap;color:var(--text-dim)">${esc(u.date || '')} · ${esc(u.status === 'Bidding' ? 'Submitted' : u.status)} · <b style="color:var(--text)">${m$(u.price)}</b></span></div>`).join('')}</div></div></div>`;
+    box.querySelectorAll('[data-cabid]').forEach(a => a.onclick = e => { e.preventDefault(); VIEW = 'bids'; OPEN_BID = { id: Number(a.dataset.cabid) }; render(); });
+  };
   const openForm = id => {
     const i = id === 'new' ? { category: catF !== 'all' && C.categories.includes(catF) ? catF : (C.categories[0] || 'Materials'), name: '', stockNo: '', description: '', unit: 'ea', unitPrice: '', taxable: true, notes: '', source: '' } : C.items.find(x => x.id === id);
     if(!i) return;
     const f = (k, lbl, type, extra) => `<div class="field"><label>${lbl}</label><input data-k="${k}" type="${type || 'text'}" value="${esc(i[k] == null ? '' : i[k])}" ${extra || ''}></div>`;
     const pend = { blob: null, url: null, remove: false, icon: i.icon || '' };
-    modal(`<h3 style="margin:0 0 12px;font-size:16px">${id === 'new' ? 'New catalog item' : 'Edit catalog item'}</h3><div class="cat-form" style="border:0;padding:0;margin:0;max-height:calc(92vh - 90px);overflow:auto">
+    pageForm(id, i, `<div class="cat-form" style="border:0;padding:0;margin:0">
       <div class="cat-pic" id="cPic"><div class="big" id="cPicBig" data-img="${id === 'new' ? '' : id}" data-v="${i.imageAt || ''}">${catIconSvg(pend.icon || catIconKey(i))}</div>
         <div class="bar"><button class="btn small" id="cPicUp" type="button">${i.imageAt ? 'Change Picture' : 'Upload Picture'}</button><button class="btn small ghost" id="cPicRm" type="button" style="display:${i.imageAt ? '' : 'none'}">Remove Picture</button><span id="cPicMsg">or drop a photo here</span>
           <div class="cat-icons" id="cIcons" title="Icon shown when there is no picture">${Object.keys(CAT_ICON_PATHS).map(k => `<button type="button" data-ic="${k}" title="${CAT_ICON_NAMES[k]}" class="${(pend.icon || catIconKey(i)) === k ? 'on' : ''}">${catIconSvg(k)}</button>`).join('')}</div></div><input type="file" id="cPicF" accept="image/*" hidden></div>
@@ -2267,10 +2287,10 @@ async function catalog(el){
       <div class="field" style="margin-top:10px"><label>Description (as it should read on the estimate)</label><textarea data-k="description" rows="3">${esc(i.description)}</textarea></div>
       ${(C.structure || []).length ? `<div class="field" style="margin-top:10px;max-width:420px"><label>Default estimate section</label><select id="cSec" ${ro ? 'disabled' : ''}><option value="">None (shows only in the whole catalog)</option>${['General', 'Structural Steel', 'Roofing'].map(sc => `<optgroup label="${sc}">${C.structure.filter(x => x.scope === sc).map(x => `<option value="${esc(x.key)}" ${(i.sections || [])[0] === x.key ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</optgroup>`).join('')}</select><div class="hint" style="margin:4px 0 0">+ From Catalog opens filtered to this section, and + Pre-Populate adds the item to it.</div></div>` : ''}
       <div style="display:flex;gap:8px;margin-top:14px;justify-content:flex-end;align-items:center"><span id="cErr" style="color:#B3261E;font-size:12.5px;margin-right:auto"></span><button class="btn small ghost" id="cCancel" type="button">Cancel</button><button class="btn primary small" id="cSave" type="button">Save item</button></div></div>`);
-    $('#cCancel').onclick = closeModal;
+    $('#cCancel').onclick = backToList; $('#cBack').onclick = backToList;
     catHydrate($('#cPicBig').parentNode);
     const big = $('#cPicBig'), msg = $('#cPicMsg'), hasPic = () => pend.blob || (i.imageAt && !pend.remove);
-    const showIcon = () => { big.innerHTML = catIconSvg(pend.icon || catIconKey(Object.assign({}, i, { category: (document.querySelector('#modalBody [data-k="category"]') || {}).value || i.category }))); };
+    const showIcon = () => { big.innerHTML = catIconSvg(pend.icon || catIconKey(Object.assign({}, i, { category: (document.querySelector('#catPage [data-k="category"]') || {}).value || i.category }))); };
     const take = async file => {
       if(!file) return; msg.textContent = 'Preparing picture…';
       try{ pend.blob = await shrinkImage(file); pend.remove = false; if(pend.url) URL.revokeObjectURL(pend.url); pend.url = URL.createObjectURL(pend.blob); big.innerHTML = '<img alt="" src="' + pend.url + '">'; msg.textContent = 'Picture ready; it is saved with the item.'; $('#cPicUp').textContent = 'Change Picture'; $('#cPicRm').style.display = ''; }
@@ -2302,7 +2322,7 @@ async function catalog(el){
     };
     drawPrice();
     $('#cSave').onclick = async () => {
-      const body = {}; document.querySelectorAll('#modalBody .cat-form [data-k]').forEach(x => { body[x.dataset.k] = x.dataset.k === 'taxable' ? x.value === '1' : x.value; });
+      const body = {}; document.querySelectorAll('#catPage .cat-form [data-k]').forEach(x => { body[x.dataset.k] = x.dataset.k === 'taxable' ? x.value === '1' : x.value; });
       { const sel = document.querySelector('#cSec'); if(sel) body.sections = sel.value ? [sel.value] : []; }
       body.costMode = cost.on; if(!cost.on){ delete body.materialCost; delete body.laborCost; delete body.markupPct; }
       body.icon = pend.icon || '';
@@ -2311,10 +2331,10 @@ async function catalog(el){
         const saved = id === 'new' ? await api('POST', '/catalog', body) : await api('PATCH', '/catalog/' + id, body); const iid = id === 'new' ? saved.id : id;
         if(pend.blob){ const r = await fetch(GO_CONFIG.API + '/api/estimator/catalog/' + iid + '/image', { method: 'PUT', headers: Object.assign({ 'Content-Type': 'image/jpeg' }, TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}), body: pend.blob }); if(!r.ok){ const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.error || 'picture not saved'), j); } }
         else if(pend.remove && i.imageAt) await api('POST', '/catalog/' + iid + '/image/remove');
-        closeModal(); await reload();
+        await reload();
       }catch(e){ $('#cErr').textContent = 'Could not save (' + e.message + ').'; }
     };
-    const cat = document.querySelector('#modalBody [data-k="category"]'); if(cat) cat.onchange = () => { if(!hasPic() && !pend.icon) showIcon(); };
+    const cat = document.querySelector('#catPage [data-k="category"]'); if(cat) cat.onchange = () => { if(!hasPic() && !pend.icon) showIcon(); };
   };
   // ---- manage categories (the filter bubbles): add, rename, delete when empty ----
   const openCats = () => {
@@ -2339,55 +2359,32 @@ async function catalog(el){
     if(catF !== 'all' && catF !== '__trash' && !C.categories.includes(catF)) catF = 'all';
     if(catF === '__trash' && !trash.length && !q) catF = 'all';
     const bubbles = C.categories.filter(c => pool.some(i => i.category === c) || c === catF || !q);
-    const items = catF === '__trash' ? trash : catF === 'all' ? pool : pool.filter(i => i.category === catF);
-    el.innerHTML = `<div class="page-head"><div><h2>Catalog</h2></div>${ro ? '' : '<div style="display:flex;gap:8px">' + (ME && ME.role === 'builder' ? '<button class="btn" id="cHist" type="button" title="Reads every bid to propose new catalog items and prices from what was actually charged. Preview first; can be undone.">Build from the bids</button>' : '') + '<button class="btn" id="cExp" type="button" title="Download the whole catalog as an Excel file">Export to Excel</button><button class="btn primary" id="cNew" type="button">+ New Item</button><button class="btn" id="cCats" type="button">+ New Category</button></div>'}</div><div id="catHistBox"></div>
+    const items = (catF === '__trash' ? trash : catF === 'all' ? pool : pool.filter(i => i.category === catF)).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }));
+    el.innerHTML = `<div class="page-head"><div><h2>Catalog</h2></div>${ro ? '' : '<div style="display:flex;gap:8px">' + '<button class="btn" id="cExp" type="button" title="Download the whole catalog as an Excel file">Export to Excel</button><button class="btn primary" id="cNew" type="button">+ New Item</button><button class="btn" id="cCats" type="button">+ New Category</button></div>'}</div>
       ${catF === '__trash' && !ro && ME && ME.role === 'builder' && trash.length ? '<div class="panel" style="margin-bottom:12px"><div class="panel-body" style="padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:13px"><span>Items in Trash stay hidden and can be restored. Builder only: permanently delete the ones no bid uses.</span><button class="btn small" id="cEmpty" type="button">Empty Trash…</button><div id="cEmptyBox" style="flex-basis:100%"></div></div></div>' : ''}
       
       <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center"><button class="btn small ${catF === 'all' ? 'primary' : ''}" data-cf="all">All <span style="opacity:.7">${pool.length}</span></button>${bubbles.map(c => `<button class="btn small ${catF === c ? 'primary' : ''}" data-cf="${esc(c)}">${esc(c)} <span style="opacity:.7">${pool.filter(i => i.category === c).length}</span></button>`).join('')}<button class="btn small ${catF === '__trash' ? 'primary' : ''}" data-cf="__trash" title="Items that were trashed. They stay on the estimates that used them and can be restored.">${TRASH_SVG} Trash <span style="opacity:.7">${trash.length}</span></button>
         <input id="cQ" type="search" placeholder="Search name, stock #, description…" value="${esc(q)}" aria-label="Search the catalog" style="flex:1;min-width:220px;max-width:420px;margin-left:auto;padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px"></div>
       ${items.length ? `<div class="cat-grid">${items.map(i => `<div class="cat-card ${i.active ? '' : 'off'} ${ro ? '' : 'click'}" ${ro ? '' : `data-ed="${i.id}" tabindex="0" role="button" aria-label="Edit ${esc(i.name)}"`}><div class="cc-img" data-img="${i.id}" data-v="${i.imageAt || ''}">${catIconSvg(catIconKey(i))}</div><div class="cc-top" style="margin-top:10px"><span class="cc-cat">${esc(i.category)}</span>${i.active ? '' : '<span class="cc-cat">Trash</span>'}</div>
         <b>${esc(i.name)}</b>${i.stockNo ? `<span class="cc-no">Stock# ${esc(i.stockNo)}</span>` : ''}<div class="cc-d">${esc(i.description || '')}</div>
-        ${i.history ? `<div class="cc-h" style="font-size:11.5px;color:var(--text-dim);margin-top:4px" title="From ${i.history.n} past bids (${i.history.basis === 'recent' ? 'the last 2 years' : 'all years'}): low $${i.history.min}, high $${i.history.max}">History: ${i.history.n} bids · median $${Number(i.history.recent != null ? i.history.recent : i.history.median).toLocaleString('en-US')} ($${Number(i.history.min).toLocaleString('en-US')}–$${Number(i.history.max).toLocaleString('en-US')})</div>` : ''}<div class="cc-p">${i.unitPrice == null ? '<small>price not set</small>' : '$' + Number(i.unitPrice).toLocaleString('en-US', { minimumFractionDigits: 2 }) + ' <small>per ' + esc(i.unit) + '</small>'}</div>
-        <div class="cc-m"><span>${i.taxable ? 'Taxable' : 'No tax'}</span>${i.costMode ? `<span>· Cost-priced${i.materialCost != null || i.laborCost != null ? ' (material $' + Number(i.materialCost || 0).toFixed(2) + ' + labor $' + Number(i.laborCost || 0).toFixed(2) + ', +' + Number(i.markupPct || 0) + '%)' : ''}</span>` : ''}${i.unitPrice == null ? `<span>· per ${esc(i.unit)}</span>` : ''}${i.source ? `<span>· ${esc(i.source)}</span>` : ''}</div>
+        <div class="cc-p">${i.unitPrice == null ? '<small>price not set</small>' : '$' + Number(i.unitPrice).toLocaleString('en-US', { minimumFractionDigits: 2 }) + ' <small>per ' + esc(i.unit) + '</small>'}</div>
+        <div class="cc-m"><span>${i.taxable ? 'Taxable' : 'No tax'}</span>${i.costMode ? `<span>· Cost-priced${i.materialCost != null || i.laborCost != null ? ' (material $' + Number(i.materialCost || 0).toFixed(2) + ' + labor $' + Number(i.laborCost || 0).toFixed(2) + ', +' + Number(i.markupPct || 0) + '%)' : ''}</span>` : ''}${i.unitPrice == null ? `<span>· per ${esc(i.unit)}</span>` : ''}</div>
         ${ro ? '' : `<div class="act"><button class="btn small ghost" data-${i.active ? 'ret' : 'res'}="${i.id}" type="button">${i.active ? TRASH_SVG + ' Trash' : 'Restore'}</button></div>`}</div>`).join('')}</div>` : '<div class="empty" style="padding:30px">No catalog items match.</div>'}`;
     const fq = $('#cQ'); fq.oninput = () => { q = fq.value.toLowerCase(); const pos = fq.selectionStart; draw(); const n = $('#cQ'); n.focus(); n.setSelectionRange(pos, pos); };
     el.querySelectorAll('[data-cf]').forEach(x => x.onclick = () => { catF = x.dataset.cf; draw(); });
     const ce2 = $('#cEmpty'); if(ce2) ce2.onclick = async () => { const box = $('#cEmptyBox'); if(!box) return; box.innerHTML = '<span style="font-size:13px">Checking…</span>';
       try{ const p = await api('GET', '/catalog/trash');
         if(!p.deletable){ box.innerHTML = '<span style="font-size:13px">Nothing to delete: every item in Trash is used on a bid.</span>'; return; }
-        box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
+        box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.28.2 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.30.0 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });
     const act = async (id, verb) => { try{ await api('POST', '/catalog/' + id + '/' + verb); await reload(); }catch(e){ alert(e.message); } };
     catHydrate(el);
     const ce = $('#cExp'); if(ce) ce.onclick = async () => { try{ const r = await fetch(GO_CONFIG.API + '/api/estimator/catalog/export', { headers: { Authorization: 'Bearer ' + TOKEN } }); if(!r.ok) throw new Error(r.status); const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = /csv/.test(b.type) ? 'catalog.csv' : 'catalog.xlsx'; a.click(); }catch(e){ showToast('Could not export: ' + (e.message || e)); } };
-    const ch = $('#cHist'); if(ch) ch.onclick = async () => {
-      const box = $('#catHistBox'); box.innerHTML = '<div class="panel"><div class="panel-body" style="padding:14px 16px">Reading every bid…</div></div>'; ch.disabled = true;
-      let r; try{ r = await api('GET', '/catalog/history'); }catch(e){ box.innerHTML = '<div class="panel"><div class="panel-body" style="padding:14px 16px">Could not read the bids (' + esc(e && e.message || 'error') + ').</div></div>'; ch.disabled = false; return; }
-      ch.disabled = false;
-      const m$ = v => v == null ? 'no price yet' : '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2 });
-      const line = (k, head, sub, on) => `<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" data-ck="${esc(k)}" ${on ? 'checked' : ''}><span><b>${esc(head)}</b>${sub ? '<br><span style="color:var(--text-dim);font-size:12px">' + sub + '</span>' : ''}</span></label>`;
-      const sect = (title, hint, rows) => rows ? `<div style="margin-top:14px"><b>${title}</b> <span style="color:var(--text-dim);font-size:12.5px">${hint}</span><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;max-height:300px;overflow:auto">${rows}</div></div>` : '';
-      const nothing = !r.adds.length && !r.prices.length && !r.titles.length;
-      box.innerHTML = `<div class="panel" style="border:1px solid #f0d98a"><div class="panel-head" style="display:flex;align-items:center;gap:10px"><h3 style="margin-right:auto">Build the catalog from the bids</h3><button class="btn small ghost" id="chX" type="button">Close</button></div>
-        <div class="panel-body" style="padding:12px 16px"><div style="font-size:13px">Read ${r.bidsSeen} bids (${r.linesSeen} lines). Prices come from what was charged: the median of the last 2 years when there are 3+ prices, otherwise all years. Older bids price a whole line, so treat those prices as a starting point. Only items with no price are filled; prices already typed are never changed. Tick what you want, then apply. It can be undone.</div>
-        ${nothing ? '<div style="margin-top:12px">Nothing to add. History lines on the cards are refreshed when you apply.</div>' : ''}
-        ${sect('New items (' + r.adds.length + ')', 'seen on several estimates but not in the catalog', r.adds.map(a => line(a.key, a.name, esc(a.category) + (a.stockNo ? ' · Stock# ' + esc(a.stockNo) : '') + ' · ' + esc(a.why) + ' · ' + m$(a.price) + (a.priced ? ' (from ' + a.priced + ' prices' + (a.min != null ? ', ' + m$(a.min) + '–' + m$(a.max) : '') + ')' : ''), true)).join(''))}
-        ${sect('Prices to fill in (' + r.prices.length + ')', 'items with no price', r.prices.map(p => line(p.key, p.name, m$(p.price) + ' · from ' + p.n + ' bids (' + (p.basis === 'recent' ? 'last 2 years' : 'all years') + ') · range ' + m$(p.min) + '–' + m$(p.max), true)).join(''))}
-        ${sect('Titles to capitalize (' + r.titles.length + ')', 'first letter of each word', r.titles.map(t => line(t.key, t.from + '  →  ' + t.to, '', true)).join(''))}
-        ${r.diffs.length ? sect('Catalog price differs from history (' + r.diffs.length + ')', 'not changed: edit the item if the catalog is the one that is off', r.diffs.slice(0, 60).map(d => `<div style="font-size:13px"><b>${esc(d.name)}</b> · catalog ${m$(d.catalog)} · bids ${m$(d.history)} (${d.n} bids)</div>`).join('')) : ''}
-        <div style="margin-top:14px;display:flex;gap:8px;align-items:center"><button class="btn primary" id="chGo" type="button">${nothing ? 'Refresh the history lines' : 'Apply the ticked items'}</button><span id="chMsg" style="color:var(--text-dim);font-size:12.5px"></span></div>
-        ${r.runs.length ? '<div style="margin-top:14px;font-size:12.5px"><b>Earlier runs</b>' + r.runs.map(x => `<div>${esc(new Date(x.at).toLocaleString())} · ${esc(x.by || '')} · ${esc(x.summary || '')} ${x.undone ? '<span style="color:var(--text-dim)">(undone)</span>' : `<button class="btn small ghost" data-undo="${x.id}" type="button">Undo</button>`}</div>`).join('') + '</div>' : ''}
-        </div></div>`;
-      $('#chX').onclick = () => { box.innerHTML = ''; };
-      $('#chGo').onclick = async () => { const keys = [...box.querySelectorAll('[data-ck]:checked')].map(x => x.dataset.ck); const go = $('#chGo'); go.disabled = true; $('#chMsg').textContent = 'Working…';
-        try{ const a = await api('POST', '/catalog/history', { keys }); await reload(); const nb = $('#catHistBox'); if(nb) nb.innerHTML = '<div class="panel"><div class="panel-body" style="padding:14px 16px">Done: ' + (a.added || 0) + ' items added, ' + (a.prices || 0) + ' prices filled, ' + (a.titles || 0) + ' titles capitalized. History lines are refreshed. Open “Build from the bids” again to undo this run.</div></div>'; }catch(e){ $('#chMsg').textContent = 'Could not apply (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      box.querySelectorAll('[data-undo]').forEach(x => x.onclick = async () => { if(!confirm('Undo this run? Names and prices are put back; items it added are moved to Trash (not deleted).')) return; try{ await api('POST', '/catalog/history/' + x.dataset.undo + '/undo'); await reload(); }catch(e){ alert('Could not undo (' + (e && e.message || 'error') + ').'); } });
-    };
     el.querySelectorAll('.cat-card .act').forEach(x => x.onclick = e => e.stopPropagation());   // the Trash row never opens the editor
     el.querySelectorAll('[data-ret]').forEach(x => x.onclick = e => { e.stopPropagation(); act(x.dataset.ret, 'retire'); });
     el.querySelectorAll('[data-res]').forEach(x => x.onclick = e => { e.stopPropagation(); act(x.dataset.res, 'restore'); });
@@ -2993,19 +2990,30 @@ function crew(el){
 
 // ---------- map: bids and active jobs, told apart ----------
 async function loadJobs(){ if(JOBS === null){ if(has('pm.projects')){ try{ JOBS = (await api('GET', '/active-jobs')).jobs; }catch(e){ JOBS = []; } } else JOBS = []; } return JOBS; }
+const mapYr = b => String(b.decidedOn || b.bidSubmitted || b.bidDue || b.startDate || '').slice(0, 4) || 'No date';
 async function map(el){
   const jobs = await loadJobs();
-  el.innerHTML = `<div style="padding:14px 18px 0"><div class="legend">
-    <label><input type="checkbox" data-m="jobs" ${MAPSHOW.jobs ? 'checked' : ''}> <span class="dot" style="background:#013CAE"></span> Active jobs (${jobs.filter(j => j.lat != null).length})</label>
-    <label><input type="checkbox" data-m="bids" ${MAPSHOW.bids ? 'checked' : ''}> <span class="dot" style="background:#FFDC4B"></span> Open bids</label>
-    <label><input type="checkbox" data-m="won" ${MAPSHOW.won ? 'checked' : ''}> <span class="dot" style="background:#1E8449"></span> Won</label>
-    <label><input type="checkbox" data-m="lost" ${MAPSHOW.lost ? 'checked' : ''}> <span class="dot" style="background:#D32F2F"></span> Lost</label></div></div>
-    <div style="padding:0 18px 18px"><div id="estMap"></div></div>`;
-  el.querySelectorAll('[data-m]').forEach(c => c.onchange = () => { MAPSHOW[c.dataset.m] = c.checked; drawMarkers(); });
+  const cy = String(new Date().getFullYear()); if(MAPYEAR === null) MAPYEAR = cy;
+  const tg = (k, color, label) => `<button class="btn small ${MAPSHOW[k] ? 'primary' : ''}" data-m="${k}" type="button" aria-pressed="${MAPSHOW[k] ? 'true' : 'false'}"><span class="dot" style="background:${color};width:10px;height:10px;margin-right:6px;vertical-align:-1px"></span>${label} <span style="opacity:.7" data-mc="${k}"></span></button>`;
+  el.style.cssText = 'padding:0;display:flex;flex-direction:column;height:100vh';
+  el.innerHTML = `<div style="padding:24px 34px 14px;flex:none">
+    <div class="page-head" style="margin-bottom:14px"><div><h2>Map - Bid Locations</h2></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      ${tg('jobs', '#013CAE', 'Active jobs')}${tg('drafts', '#B8BEC9', 'Drafts')}${tg('subs', '#FFDC4B', 'Submitted')}${tg('won', '#1E8449', 'Won')}${tg('lost', '#D32F2F', 'Lost')}
+      <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-size:12px;color:var(--text-dim)">Won / Lost in</span><button class="btn small" id="myp" type="button" aria-label="Previous year">←</button><b id="myl" style="min-width:80px;text-align:center"></b><button class="btn small" id="myn" type="button" aria-label="Next year">→</button><button class="btn small" id="myt" type="button">This year</button><button class="btn small ${MAPYEAR === 'all' ? 'primary' : ''}" id="mya" type="button">All years</button></span>
+    </div></div>
+    <div id="estMap" style="flex:1;min-height:320px;height:auto;border:0;border-radius:0;border-top:1px solid var(--line)"></div>`;
+  el.querySelectorAll('[data-m]').forEach(c => c.onclick = () => { MAPSHOW[c.dataset.m] = !MAPSHOW[c.dataset.m]; c.classList.toggle('primary', MAPSHOW[c.dataset.m]); c.setAttribute('aria-pressed', MAPSHOW[c.dataset.m]); drawMarkers(); });
+  const mapN = () => { const n = { jobs: jobs.filter(j => j.lat != null).length, drafts: 0, subs: 0, won: 0, lost: 0 }; BIDS.forEach(b => { if(b.lat == null || b.lon == null) return; if(b.status === 'Draft') n.drafts++; else if(b.status === 'Bidding') n.subs++; else if((b.status === 'Won' || b.status === 'Lost') && (MAPYEAR === 'all' || mapYr(b) === MAPYEAR)) n[b.status === 'Won' ? 'won' : 'lost']++; }); el.querySelectorAll('[data-mc]').forEach(x => { x.textContent = n[x.dataset.mc]; }); };
+  const yPaint = () => { mapN(); $('#myl').textContent = MAPYEAR === 'all' ? 'All years' : MAPYEAR; $('#mya').classList.toggle('primary', MAPYEAR === 'all'); $('#myt').classList.toggle('primary', MAPYEAR === cy); drawMarkers(true); };
+  const yStep = d => { MAPYEAR = String((MAPYEAR === 'all' ? Number(cy) : Number(MAPYEAR)) + d); yPaint(); };
+  $('#myp').onclick = () => yStep(-1); $('#myn').onclick = () => yStep(1); $('#myt').onclick = () => { MAPYEAR = cy; yPaint(); }; $('#mya').onclick = () => { MAPYEAR = MAPYEAR === 'all' ? cy : 'all'; yPaint(); };
+  $('#myl').textContent = MAPYEAR === 'all' ? 'All years' : MAPYEAR; $('#myt').classList.toggle('primary', MAPYEAR === cy); mapN();
   loadMaps(() => {
     MAP = new google.maps.Map($('#estMap'), { center: { lat: 35.5, lng: -84 }, zoom: 6, mapTypeControl: false, streetViewControl: false }); INFO = new google.maps.InfoWindow(); MARKERS = []; drawMarkers(true);
   });
 }
+let MAPYEAR = null, CALSHOW = { due: true, job: true, won: true };
 let MAP = null, INFO = null, MARKERS = [];
 function drawMarkers(fit){
   if(!MAP) return; MARKERS.forEach(m => m.setMap(null)); MARKERS = [];
@@ -3014,9 +3022,11 @@ function drawMarkers(fit){
     const mk = new google.maps.Marker({ map: MAP, position: { lat, lng: lon }, icon: { path: google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: color, fillOpacity: 1, strokeColor: stroke, strokeWeight: 2 } });
     mk.addListener('click', () => { INFO.setContent(html); INFO.open(MAP, mk); }); MARKERS.push(mk); bounds.extend(mk.getPosition()); };
   if(MAPSHOW.jobs) (JOBS || []).forEach(j => add(j.lat, j.lon, '#013CAE', '#fff', `<b>${esc(j.name)}</b><br>Active job · ${esc(j.status)}<br>${esc([j.city, j.state].filter(Boolean).join(', '))}<br>${fmtDate(j.start)} – ${fmtDate(j.end)}`));
-  BIDS.forEach(b => { const open = b.status === 'Draft' || b.status === 'Bidding';
-    if((open && !MAPSHOW.bids) || (b.status === 'Won' && !MAPSHOW.won) || (b.status === 'Lost' && !MAPSHOW.lost) || b.status === 'No Bid' || b.status === 'Legacy') return;
-    add(b.lat, b.lon, open ? '#FFDC4B' : b.status === 'Won' ? '#1E8449' : '#D32F2F', open ? '#7A5D00' : '#fff', `<b>${esc(b.name)}</b><br>${esc(b.status)} bid · ${money(b.amount)}<br>${esc(b.customer)}<br>${esc([b.city, b.state].filter(Boolean).join(', '))}${b.bidDue ? '<br>Due ' + fmtDate(b.bidDue) : ''}`); });
+  BIDS.forEach(b => { const st = b.status;
+    if((st === 'Draft' && !MAPSHOW.drafts) || (st === 'Bidding' && !MAPSHOW.subs) || (st === 'Won' && !MAPSHOW.won) || (st === 'Lost' && !MAPSHOW.lost) || !['Draft', 'Bidding', 'Won', 'Lost'].includes(st)) return;
+    if((st === 'Won' || st === 'Lost') && MAPYEAR !== 'all' && mapYr(b) !== MAPYEAR) return;
+    const col = st === 'Draft' ? '#B8BEC9' : st === 'Bidding' ? '#FFDC4B' : st === 'Won' ? '#1E8449' : '#D32F2F';
+    add(b.lat, b.lon, col, st === 'Bidding' ? '#7A5D00' : '#fff', `<b>${esc(b.name)}</b><br>${st === 'Bidding' ? 'Submitted' : esc(st)} bid · ${money(b.amount)}<br>${esc(b.customer)}<br>${esc([b.city, b.state].filter(Boolean).join(', '))}${b.bidDue ? '<br>Due ' + fmtDate(b.bidDue) : ''}`); });
   if(fit && MARKERS.length){ MAP.fitBounds(bounds, 60); if(MARKERS.length === 1) MAP.setZoom(10); }
 }
 
@@ -3026,13 +3036,17 @@ async function calendar(el){
   const y = CAL.getFullYear(), mo = CAL.getMonth(), first = new Date(y, mo, 1), start = new Date(y, mo, 1 - first.getDay()), todayS = iso(new Date());
   const cells = []; for(let i = 0; i < 42; i++){ const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i); cells.push(d); }
   const dayHtml = d => { const s = iso(d), ev = [];
-    BIDS.forEach(b => { if(b.bidDue === s && (b.status === 'Draft' || b.status === 'Bidding')) ev.push(`<button class="chip due" data-bid="${b.id}" title="Bid due">Due: ${esc(b.name)}</button>`); if(b.status === 'Won' && b.startDate && b.endDate && b.startDate <= s && s <= b.endDate) ev.push(`<button class="chip won" data-bid="${b.id}" title="Won, not yet in PM">${esc(b.name)}</button>`); });
-    jobs.forEach(j => { if(j.start && j.end && j.start <= s && s <= j.end) ev.push(`<span class="chip job" title="Active job">${esc(j.name)}</span>`); });
+    BIDS.forEach(b => { if(CALSHOW.due && b.bidDue === s && (b.status === 'Draft' || b.status === 'Bidding')) ev.push(`<button class="chip due" data-bid="${b.id}" title="Bid due">Due: ${esc(b.name)}</button>`); if(CALSHOW.won && b.status === 'Won' && b.startDate && b.endDate && b.startDate <= s && s <= b.endDate) ev.push(`<button class="chip won" data-bid="${b.id}" title="Won, not yet in PM">${esc(b.name)}</button>`); });
+    jobs.forEach(j => { if(CALSHOW.job && j.start && j.end && j.start <= s && s <= j.end) ev.push(`<span class="chip job" title="Active job">${esc(j.name)}</span>`); });
     return `<div class="cal-day ${d.getMonth() !== mo ? 'dim' : ''} ${s === todayS ? 'today' : ''}"><span class="dn">${d.getDate()}</span>${ev.slice(0, 4).join('')}${ev.length > 4 ? `<span style="font-size:10.5px;color:var(--text-faint)">+${ev.length - 4} more</span>` : ''}</div>`; };
-  el.innerHTML = `<div class="page-head"><div><h2>Calendar</h2></div><div style="display:flex;gap:8px;align-items:center"><button class="btn small" id="cp">←</button><b style="min-width:150px;text-align:center">${first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</b><button class="btn small" id="cn">→</button><button class="btn small" id="ct">Today</button></div></div>
-  <div class="legend"><span><span class="dot" style="background:#FFDC4B"></span> Bid due</span><span><span class="dot" style="background:#dfe8fb"></span> Active job</span><span><span class="dot" style="background:#d8f0e0"></span> Won bid (planned dates)</span></div>
-  <div class="cal-wrap"><div class="cal-head">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div>${d}</div>`).join('')}</div><div class="cal-grid">${cells.map(dayHtml).join('')}</div></div>`;
+  el.style.cssText = 'padding:0;display:flex;flex-direction:column;height:100vh';
+  const tg = (k, color, label) => `<button class="btn small ${CALSHOW[k] ? 'primary' : ''}" data-c="${k}" type="button" aria-pressed="${CALSHOW[k] ? 'true' : 'false'}"><span class="dot" style="background:${color};width:10px;height:10px;margin-right:6px;vertical-align:-1px"></span>${label}</button>`;
+  el.innerHTML = `<div style="padding:24px 34px 14px;flex:none"><div class="page-head" style="margin-bottom:14px"><div><h2>Calendar</h2></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${tg('due', '#FFDC4B', 'Bid due')}${tg('job', '#6f8fd6', 'Active job')}${tg('won', '#5aa77a', 'Won bid (planned dates)')}
+      <span style="margin-left:auto;display:flex;gap:8px;align-items:center"><button class="btn small" id="cp" type="button" aria-label="Previous month">←</button><b style="min-width:150px;text-align:center">${first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</b><button class="btn small" id="cn" type="button" aria-label="Next month">→</button><button class="btn small" id="ct" type="button">Today</button></span></div></div>
+  <div class="cal-wrap" style="flex:1;min-height:0;display:flex;flex-direction:column;border-radius:0;border-width:1px 0 0 0"><div class="cal-head" style="margin-bottom:0">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div>${d}</div>`).join('')}</div><div class="cal-grid" style="flex:1;min-height:0;grid-template-rows:repeat(6,minmax(0,1fr))">${cells.map(dayHtml).join('')}</div></div>`;
   $('#cp').onclick = () => { CAL = new Date(y, mo - 1, 1); calendar(el); }; $('#cn').onclick = () => { CAL = new Date(y, mo + 1, 1); calendar(el); }; $('#ct').onclick = () => { CAL = new Date(); calendar(el); };
+  el.querySelectorAll('[data-c]').forEach(c => c.onclick = () => { CALSHOW[c.dataset.c] = !CALSHOW[c.dataset.c]; calendar(el); });
   el.querySelectorAll('[data-bid]').forEach(b => b.onclick = () => openBid(Number(b.dataset.bid)));
 }
 boot();

@@ -435,18 +435,6 @@ router.post('/legacy-sets/merge', W, builderOnly, wrap(async (req, res) => {
   await audit(req.user, 'legacy_set.merge', 'bid', 0, { sets: r.sets, files: r.filesLinked }, req.ip);
   res.json({ ok: true, ...preview, ...r });
 }));
-// Rebuild the project's own estimate (all pieces' lines, tagged by estimate) for sets merged before this existed. Safe to repeat.
-router.post('/legacy-sets/rebuild-estimates', W, builderOnly, wrap(async (req, res) => {
-  const r = await legacySets.buildAll(pool, req.user); await audit(req.user, 'legacy_set.rebuild', 'bid', 0, { built: r.built, failed: r.failed.length }, req.ip); res.json({ ok: true, ...r });
-}));
-router.post('/legacy-sets/fix-tax', W, builderOnly, wrap(async (req, res) => {
-  const dry = !!(req.body && req.body.dryRun), r = await legacySets.fixTax(pool, req.user, dry);
-  if(!dry) await audit(req.user, 'legacy_set.fix_tax', 'bid', 0, { fixed: r.fixed }, req.ip); res.json({ ok: true, dryRun: dry, ...r });
-}));
-router.post('/legacy-sets/tag-splits', W, builderOnly, wrap(async (req, res) => {
-  const dry = !!(req.body && req.body.dryRun), r = await legacySets.tagSplits(pool, dry); const b = await legacySets.rebuildSplitPdfs(pool, req.user, dry);
-  if(!dry) await audit(req.user, 'legacy_set.tag_splits', 'bid', 0, { tagged: r.tagged, built: b.built }, req.ip); res.json({ ok: true, dryRun: dry, ...r, ...b });
-}));
 router.post('/legacy-sets/:key/undo', W, builderOnly, wrap(async (req, res) => {
   const r = await legacySets.undo(pool, req.user, String(req.params.key).slice(0, 20));
   if(!r.ok) return res.status(404).json(r);
@@ -908,16 +896,6 @@ router.post('/catalog/trash/empty', PB_W, builderOnly, wrap(async (req, res) => 
   await audit(req.user, 'catalog.empty_trash', 'catalog', 0, { deleted: n, keptInUse: p.kept.length, names: p.items.slice(0, 50).map(i => i.name) }, req.ip);
   res.json({ ok: true, deleted: n, keptInUse: p.kept.length });
 }));
-// Catalog from history (Builder only): preview what every bid can teach the catalog, apply the ticked items, undo a run.
-const catHist = require('../lib/catalogHistory');
-router.get('/catalog/history', PB_R, builderOnly, wrap(async (req, res) => { res.json(Object.assign(await catHist.scan(pool), { runs: await catHist.runs(pool) })); }));
-router.post('/catalog/history', PB_W, builderOnly, wrap(async (req, res) => {
-  const keys = Array.isArray(req.body && req.body.keys) ? req.body.keys.map(String).slice(0, 5000) : [];
-  const r = await catHist.apply(pool, req.user, keys); await audit(req.user, 'catalog.history', 'catalog', 0, { added: r.added, prices: r.prices, titles: r.titles }, req.ip); res.json(r);
-}));
-router.post('/catalog/history/:id/undo', PB_W, builderOnly, wrap(async (req, res) => {
-  const r = await catHist.undo(pool, req.user, Number(req.params.id) || 0); if(!r.ok) return res.status(409).json(r); await audit(req.user, 'catalog.history_undo', 'catalog', 0, { run: Number(req.params.id) }, req.ip); res.json(r);
-}));
 router.post('/catalog', PB_W, wrap(async (req, res) => {
   const o = costFix(catClean(req.body || {}, false, await catList()), null);
   if(!o.name) return res.status(400).json({ error: 'name_required' });
@@ -960,6 +938,9 @@ router.post('/catalog/:id/image/remove', PB_W, wrap(async (req, res) => {
   const [r] = await pool.query('DELETE FROM est_catalog_images WHERE item_id = ?', [id]);
   if(r.affectedRows) await audit(req.user, 'catalog.image_remove', 'catalog', id, null, req.ip);
   res.json({ ok: true });
+}));
+router.get('/catalog/:id/analytics', PB_R, wrap(async (req, res) => {
+  const r = await require('../lib/catalogHistory').itemUses(pool, Number(req.params.id) || 0); if(!r) return res.status(404).json({ error: 'not_found' }); res.json(r);
 }));
 router.get('/catalog/:id/image', PB_R, wrap(async (req, res) => {
   const [r] = await pool.query('SELECT mime, data, updated_at FROM est_catalog_images WHERE item_id = ?', [Number(req.params.id) || 0]);
@@ -1045,15 +1026,6 @@ router.get('/gcs', R, wrap(async (req, res) => {
   res.json({ gcs: out, unlisted: Array.from(loose.values()).sort((a, b) => b.count - a.count).slice(0, 60), canEdit: !!(req.perms && lvl(req.perms['estimator.customers']) >= 2) });
 }));
 // CRM clean-up from the bids (Builder only): preview, apply the ticked items, undo a run.
-const crmClean = require('../lib/crmClean');
-router.get('/crm/cleanup', R, builderOnly, wrap(async (req, res) => { res.json(Object.assign(await crmClean.scan(pool), { runs: await crmClean.runs(pool) })); }));
-router.post('/crm/cleanup', GC_W, builderOnly, wrap(async (req, res) => {
-  const keys = Array.isArray(req.body && req.body.keys) ? req.body.keys.map(String).slice(0, 2000) : []; if(!keys.length) return res.status(400).json({ error: 'nothing_selected' });
-  const r = await crmClean.apply(pool, req.user, keys); await audit(req.user, 'crm.cleanup', 'gc', 0, { updated: r.updated, added: r.added }, req.ip); res.json(r);
-}));
-router.post('/crm/cleanup/:id/undo', GC_W, builderOnly, wrap(async (req, res) => {
-  const r = await crmClean.undo(pool, req.user, Number(req.params.id) || 0); if(!r.ok) return res.status(409).json(r); await audit(req.user, 'crm.cleanup_undo', 'gc', 0, { run: Number(req.params.id) }, req.ip); res.json(r);
-}));
 router.post('/gcs', GC_W, wrap(async (req, res) => {
   const o = gcClean(req.body || {});
   if(!o.name) return res.status(400).json({ error: 'name_required' });
@@ -1064,6 +1036,17 @@ router.post('/gcs', GC_W, wrap(async (req, res) => {
   await gcHistory(r.insertId, req.user, 'create', { name: o.name });
   await audit(req.user, 'crm.add', 'gc', r.insertId, { name: o.name }, req.ip);
   res.json({ ok: true, id: Number(r.insertId) });
+}));
+// Select several contacts and turn them off (or back on). Nothing is erased; the CRM keeps the history and "Show turned off" lists them.
+router.post('/gcs/bulk-active', GC_W, DEL, wrap(async (req, res) => {
+  const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(Number).filter(n => n > 0).slice(0, 2000), on = req.body && req.body.active ? 1 : 0; let changed = 0;
+  for(const id of ids){
+    const [cur] = await pool.query('SELECT active FROM est_gcs WHERE id = ?', [id]); if(!cur.length || Number(cur[0].active) === on) continue;
+    await pool.query('UPDATE est_gcs SET active = ?, updated_at = ?, updated_by = ? WHERE id = ?', [on, Date.now(), req.user.name, id]);
+    await gcHistory(id, req.user, on ? 'on' : 'off', { active: { from: !on, to: !!on } }); changed++;
+  }
+  await audit(req.user, 'crm.bulk_' + (on ? 'on' : 'off'), 'gc', 0, { ids, changed }, req.ip);
+  res.json({ ok: true, changed });
 }));
 router.patch('/gcs/:id', GC_W, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0, [cur] = await pool.query('SELECT * FROM est_gcs WHERE id = ?', [id]);
