@@ -1024,8 +1024,8 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.31.9"></script>
-<script src="/app/estimate-print.js?v=10.31.9"></script>
+<script src="/app/media.js?v=10.31.10"></script>
+<script src="/app/estimate-print.js?v=10.31.10"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2455,7 +2455,7 @@ async function catalog(el){
         box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.31.9 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.31.10 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });
@@ -2931,19 +2931,18 @@ function esDraw(el){
   const scopePane = sn => { const P = esScopeP(d).find(x => x.scope === sn) || { lines: [], general: 0, genLines: null };
     const gl = d.lines.filter(l => isGen(l) && l.forScope === sn && (!ro || !blockEmpty(l)));
     const own = P.lines.map(l => `<div class="es-line" style="opacity:.92"><div class="es-lh"><b style="flex:1;padding:6px 4px">${esc(l.title)}</b><span class="es-price" style="font-weight:700">${esMoney(l.amount)}</span></div><div class="es-rows">${(l.rows || []).filter(rowLive).map(r => `<div class="es-row ${r.head ? 'head' : ''}"><span style="flex:1;padding:4px;white-space:pre-wrap">${esc(r.text)}</span></div>`).join('')}</div></div>`).join('');
-    return `<div class="es-card" style="margin:10px 0;border-left:4px solid #013CAE"><b>${esc(sn)} only.</b> This is the price if the customer hires Lucas for ${esc(sn)} alone. Its General has its own quantities and its own price. The ${esc(sn)} work lines below are shared with the Master: change them on the Master tab.${ro || !gl.length ? '' : `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn small primary" type="button" data-sai="${esc(sn)}" ${EST.scopeAiBusy ? 'disabled' : ''}>${EST.scopeAiBusy ? 'Working…' : 'Propose ' + esc(sn) + ' quantities (AI)'}</button>${scList.length > 2 ? `<button class="btn small ghost" type="button" data-sai="*" ${EST.scopeAiBusy ? 'disabled' : ''}>Propose for every scope</button>` : ''}</div>`}</div>
+    return `<div class="es-card" style="margin:10px 0;border-left:4px solid #013CAE"><b>${esc(sn)} only.</b> This is the price if the customer hires Lucas for ${esc(sn)} alone. Its General has its own quantities and its own price. The ${esc(sn)} work lines below are shared with the Master: change them on the Master tab.</div>
       ${gl.filter(g => g.scopeAi).map(g => `<div class="es-card" style="margin:10px 0;border-left:4px solid #B8860B"><b>AI first pass: check these.</b> ${esc(g.scopeAi.summary || '')}${g.scopeAi.changes.length ? `<ul style="margin:6px 0 0 18px;padding:0">${g.scopeAi.changes.map(c => `<li>${esc(c.text)}: ${c.from} to <b>${c.to}</b>${c.why ? ' <span class="mut">(' + esc(c.why) + ')</span>' : ''}${c.to === 0 ? ' <span class="mut">· not printed on this scope</span>' : ''}</li>`).join('')}</ul>` : '<div class="mut" style="margin-top:4px">It left every quantity as it was.</div>'}${ro ? '' : `<div style="margin-top:6px"><a data-saidis="${g.id}" style="cursor:pointer;text-decoration:underline">Dismiss this note</a></div>`}</div>`).join('')}
       ${gl.length ? gl.map(lineHtml).join('') : `<div class="es-card" style="margin:10px 0">General is shared across the scopes by price (${esMoney(P.general)}) because this estimate was made before scope tabs.</div>`}${own}`; };
-  const tabsHtml = multiTabs ? `<div class="es-tabs">${['master'].concat(scList).map(t => `<button type="button" class="es-tab ${t === tab ? 'on' : ''}" data-etab="${esc(t)}">${t === 'master' ? 'Master (all scopes)' : esc(t)}</button>`).join('')}${ro ? '' : '<button type="button" class="es-tab add" id="esAddScope">+ Add scope</button>'}</div>` : '';
+  const tabsHtml = multiTabs ? `<div class="es-tabs">${['master'].concat(scList).map(t => `<button type="button" class="es-tab ${t === tab ? 'on' : ''}" data-etab="${esc(t)}">${t === 'master' ? 'Master' : esc(t)}</button>`).join('')}${ro ? '' : '<button type="button" class="es-tab add" id="esAddScope">+ Add Scope</button>'}</div>` : '';
   EST.el = el;
   el.innerHTML = `${catBanner()}<div class="es-wrap"><div class="es-main"><div class="bp-bar" id="esBar" style="display:none"><span>You have unsaved changes to the estimate</span><span id="esErr" style="color:#FFB4A9"></span><span style="flex:1"></span><button class="btn small" id="esDiscard" type="button">Discard</button><button class="btn small primary" id="esSave" type="button">Save estimate</button></div>
     <div id="aiBox" class="es-aibox"></div>
     <div class="es-sheet">
-      <div class="es-doc-h"><div class="es-brand"><img src="/logo.png" alt="" onerror="this.style.display='none'"><b>LUCAS<br>INDUSTRIAL</b></div><div class="es-word">ESTIMATE</div></div>
+      <div class="es-doc-h"><div class="es-brand"><img src="/logo-full.png" alt="Lucas Industrial" style="height:54px;width:auto" onerror="this.style.display='none'"></div><div class="es-word">ESTIMATE</div></div>
       <div class="es-two"><div><b>Lucas Industrial, LLC</b><br>1303 West College Street, Building D<br>Murfreesboro, TN 37129<br>Phone: (615) 209-0188<br>Email: Service@LucasIndustrial.us</div>
         <div style="text-align:right"><b>Prepared For</b><div class="es-pfro" title="Comes from the Customer / GC on the Overview &amp; Files tab">${pf.name ? `<div>${esc(pf.name)}</div>${(pf.lines || []).filter(x => String(x).trim()).map(x => `<div>${esc(x)}</div>`).join('')}` : '<div class="mut">Pick the Customer / GC on the Overview &amp; Files tab</div>'}</div></div></div>
       <div class="es-two" style="margin-top:6px"><span></span><div class="es-kv"><label>Estimate #</label><span class="es-kvv" id="esNum" title="Made for you from the bid number">${esc(d.number || EST.bid.code || '')}</span><span></span><span class="es-kvnote" id="esNumNote">Changes if bid gets split${EST.bid.legacyNumber ? '<br>Legacy estimate #' + esc(EST.bid.legacyNumber) : ''}</span><label>Date Submitted</label><span class="es-kvv" id="esDateSub">${EST.bid.bidSubmitted ? esc(fmtDate(EST.bid.bidSubmitted)) : '<span class="mut">Set when submitted</span>'}</span></div></div>
-      <div class="es-desc">Description</div>
       ${d.clonedFrom ? `<div class="es-card" id="esCloneBanner" style="margin-bottom:12px;border-left:4px solid #B8860B"><b>Cloned from ${esc(d.clonedFrom.code || 'an earlier bid')}${d.clonedFrom.number ? ' (Estimate #' + esc(d.clonedFrom.number) + (d.clonedFrom.date ? ', ' + esc(d.clonedFrom.date) : '') + ')' : ''}.</b> The original is unchanged. Material costs move, so each line is marked <i>Check price</i>: update the amount if needed, then tick “Price checked”. <span id="esPriceLeft">${d.lines.filter(l => l.repriceCheck).length ? d.lines.filter(l => l.repriceCheck).length + ' left.' : 'All prices checked.'}</span>${ro || !d.lines.some(l => l.repriceCheck) ? '' : ' <a id="esPriceAll" style="cursor:pointer;text-decoration:underline">Mark all checked</a>'}</div>` : ''}
       ${tabsHtml}
       <div id="esLines">${tab === 'master' ? (d.lines.filter(l => !l.forScope && !(ro && blockEmpty(l))).map(lineHtml).join('') || '<div class="empty" style="padding:30px">No lines yet. Add a line, or let the Estimator AI draft them from this bid\'s documents.</div>') : scopePane(tab)}</div>
@@ -2953,7 +2952,7 @@ function esDraw(el){
       <div class="es-terms">Standard Terms &amp; Conditions are added automatically when the estimate is sent.</div>
     </div></div>
     <aside class="es-side">${esSubmitCard()}${esCloneCard()}
-      <div class="es-card es-plain"><div class="es-stack" id="esSendBox"><button class="es-bigbtn es-bluebtn" id="esSend" type="button">Export</button>${esScopeList(d).length > 1 ? '<button class="es-bigbtn es-bluebtn" id="esSendSplit" type="button">Split Export</button>' : (ro ? '' : '<button class="es-bigbtn es-bluebtn" id="esAddScope" type="button" title="Price part of the job on its own, for a customer who may hire us for only some of it">Split into scopes</button>')}</div></div>
+      <div class="es-card es-plain"><div class="es-stack" id="esSendBox"><button class="es-bigbtn es-bluebtn" id="esSend" type="button">Export</button>${esScopeList(d).length > 1 ? '<button class="es-bigbtn es-bluebtn" id="esSendSplit" type="button">Export Splits</button>' : (ro ? '' : '<button class="es-bigbtn es-bluebtn" id="esAddScope" type="button" title="Price part of the job on its own, for a customer who may hire us for only some of it">Split into scopes</button>')}</div></div>
       <div class="es-card"><h4>Estimator AI</h4>${ai ? `<div class="es-big"><span id="esNeeds">${needs}</span><small>lines need your review</small></div><div class="es-hint">Tick “Reviewed” on each line once you have checked the price and rows. Drag lines and rows to rearrange, or move a row from one line to another.</div>` : '<div class="es-hint">The Estimator AI will read this bid\'s Files and draft the estimate here. You then review, reprice and rearrange.</div>'}
       ${ro ? '' : `<button class="btn small primary" type="button" id="esAiGo" title="Reads the GC email and the documents in this bid's Files and drafts the estimate">${ai ? 'Draft again from documents' : 'Draft from documents'}</button>`}</div>
       <div class="es-card" id="twBox"></div>
@@ -3104,7 +3103,7 @@ function aiPaint(el){
 async function esScopeAi(el, only, quiet){
   const d = EST.doc; if(EST.ro || EST.scopeAiBusy) return;
   const P = esScopeP(d), mg = d.lines.find(l => isGen(l) && !l.forScope), pick = [];
-  P.forEach(x => { if(only && x.scope !== only) return; const g = d.lines.find(l => isGen(l) && l.forScope === x.scope); const rows = g ? (g.rows || []).filter(r => r.priced && r.catalogId) : []; if(g && rows.length) pick.push({ x, g, rows }); });
+  P.forEach(x => { if(only && !only.includes(x.scope)) return; const g = d.lines.find(l => isGen(l) && l.forScope === x.scope); const rows = g ? (g.rows || []).filter(r => r.priced && r.catalogId) : []; if(g && rows.length) pick.push({ x, g, rows }); });
   if(!pick.length){ if(!quiet) alert('There are no catalog General rows on that tab to size.'); return; }
   EST.scopeAiBusy = true; pick.forEach(z => { z.g.scopeAiBusy = true; }); esDraw(el);
   try{
@@ -3129,6 +3128,7 @@ function esAddScope(el){
     <div style="padding:14px 16px;overflow:auto"><div style="font-size:13px;margin-bottom:10px">${first ? 'The customer may hire us for only part of this job. Pick the scopes: you get a Master tab (everything together) plus a tab for each scope, each priced on its own. General is copied to every tab for you to reprice.' : 'Add another scope the customer could award on its own.'}</div>
     ${items.length ? `<div style="font-weight:700;font-size:13px;margin:8px 0 4px">Which scope is each section in?</div>${items.map(l => `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line,#ddd)"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.title)} <span class="mut">${esMoney(l.amount)}</span></span>${scSel(l.id, lnScope(l))}</div>`).join('')}` : ''}
     <div style="font-weight:700;font-size:13px;margin:12px 0 4px">${items.length ? 'Add an empty section for another scope' : 'Scopes in this bid'}</div><div class="nb-bubs">${opts.map(o => `<button type="button" class="nb-bub ${first && !items.length ? 'on' : ''}" data-aso="${esc(o)}">${esc(o)}</button>`).join('') || '<span class="mut">Every standard scope is already in use.</span>'}</div>
+    ${EST.ro || !d.lines.some(l => isGen(l) && !l.forScope && (l.rows || []).some(r => r.priced && r.catalogId)) ? '' : `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px;font-size:13px;cursor:pointer"><input type="checkbox" id="asAi" checked style="margin-top:3px"><span><b>Have the Estimator AI propose each scope's General quantities.</b><br><span class="mut">A first pass for you to check on each scope tab (man-days, mobilization and so on change when only part of the job is done).</span></span></label>`}
     <div id="asErr" style="color:#b00020;font-size:12.5px;margin-top:8px"></div><div style="margin-top:12px"><button class="btn primary small" id="asGo" type="button">${first ? 'Create the scope tabs' : 'Add'}</button></div></div></div>`;
   back.querySelector('#asX').onclick = close; back.onclick = e => { if(e.target === back) close(); };
   back.querySelectorAll('[data-aso]').forEach(x => x.onclick = () => x.classList.toggle('on'));
@@ -3139,11 +3139,13 @@ function esAddScope(el){
     items.forEach(l => { const sel = back.querySelector(`[data-ls="${l.id}"]`); if(sel && sel.value !== lnScope(l)) l.scope = sel.value; });
     picks.forEach(sn => { if(esScopeList(d).includes(sn)) return; const seed = d.lines.find(l => !l.forScope && l.skey && !isGen(l) && lnScope(l) === sn && blockEmpty(l));
       if(seed){ (seed.rows = seed.rows || []).push({ id: uid_(), text: 'Materials & Installation', head: true }); } else d.lines.push({ id: uid_(), title: 'NEW SECTION', amount: 0, source: 'manual', scope: sn, rows: [{ id: uid_(), text: 'Materials & Installation', head: true }] }); });
-    esSyncTax(d, before); EST.tab = 'master'; EST.dirty = true; close(); esDraw(el);
+    esSyncTax(d, before); EST.tab = 'master'; EST.dirty = true; const wantAi = !!(back.querySelector('#asAi') && back.querySelector('#asAi').checked); close(); esDraw(el);
+    if(wantAi){ const fresh = esScopeList(d).filter(sn => first || !used.includes(sn)); if(fresh.length) esScopeAi(el, fresh, false); }
   };
   document.body.appendChild(back);
 }
 function esWire(el){
+  if(window.EstimatePrint) window.EstimatePrint.dl = async piece => { const r = await fetch(GO_CONFIG.API + '/api/estimator/bids/' + EST.bid.id + '/estimate-pdf', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}), body: JSON.stringify({ piece }) }); if(!r.ok) throw new Error('server ' + r.status); return r.blob(); };   // the clean PDF (page numbers, no browser date / file-name stamp)
   { const sb = el.querySelector('#esSentBox'); if(sb && sb.children.length > 3){ let h = 0; for(let k = 0; k < 3; k++) h += sb.children[k].offsetHeight; sb.style.maxHeight = (h + 4) + 'px'; sb.style.overflowY = 'auto'; } }   // the newest three show; the whole list scrolls for anything older
   const d = EST.doc, L = id => d.lines.find(l => l.id === id), grow = ta => { const sz = [0, 12, 11.5, 11]; for(const f of sz){ ta.style.fontSize = f ? f + 'px' : ''; ta.style.height = 'auto'; const cs = getComputedStyle(ta), lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) * 1.4), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom); if(Math.round((ta.scrollHeight - pad) / lh) <= 3) break; } ta.style.height = ta.scrollHeight + 'px'; };   // one size for every line item; only text running past 3 lines shrinks (to 11px at the smallest)
   el.querySelectorAll('textarea').forEach(grow);
@@ -3164,8 +3166,7 @@ function esWire(el){
   on('[data-etab]', 'click', x => { EST.tab = x.dataset.etab; esDraw(el); });
   on('[data-gok]', 'change', x => { const g = L(x.dataset.gok); if(g){ delete g.fromMaster; EST.dirty = true; esDraw(el); } });
   on('#esAddScope', 'click', () => esAddScope(el));
-  on('[data-sai]', 'click', x => esScopeAi(el, x.dataset.sai === '*' ? null : x.dataset.sai, false));
-  on('[data-saidis]', 'click', x => { const g = L(x.dataset.saidis); if(g){ delete g.scopeAi; esDraw(el); } });
+    on('[data-saidis]', 'click', x => { const g = L(x.dataset.saidis); if(g){ delete g.scopeAi; esDraw(el); } });
   on('[data-st]', 'input', x => { (d.scopeTax = d.scopeTax || {})[x.dataset.st] = x.value; esDirty(el); });
   on('[data-lsc]', 'change', x => { const before = esScopeList(d).length; L(x.dataset.lsc).scope = x.value; esSyncTax(d, before); EST.dirty = true; esDraw(el); esDirty(el); });
   on('#esNotesX', 'input', x => { d.notes = noteSplit(d.notes).auto.concat(x.value.split('\n')); grow(x); esDirty(el); });

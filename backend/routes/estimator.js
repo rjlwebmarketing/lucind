@@ -613,6 +613,21 @@ router.post('/bids/:id/scopes', W, wrap(async (req, res) => {
   res.json({ ok: true, bid: shape(fb[0]), sections: nv.sections, partial: wonN.length > 0 && wonN.length < names.length });
 }));
 
+const pieceClean = raw => {
+  const num = v => Math.round((Number(v) || 0) * 100) / 100;
+  const cleanLn = ls => (Array.isArray(ls) ? ls : []).slice(0, 400).map(l => ({ title: String(l.title || '').slice(0, 400), amount: num(l.amount), rows: (Array.isArray(l.rows) ? l.rows : []).slice(0, 400).map(r => ({ text: String(r.text || '').slice(0, 1200), head: !!r.head, catalogId: r.catalogId || undefined, qty: r.qty })) }));
+  const piece = { number: String(raw.number || '').slice(0, 60), label: String(raw.label || '').slice(0, 80), date: String(raw.date || '').slice(0, 10), preparedFor: raw.preparedFor && typeof raw.preparedFor === 'object' ? { name: String(raw.preparedFor.name || '').slice(0, 120), lines: (Array.isArray(raw.preparedFor.lines) ? raw.preparedFor.lines : []).slice(0, 8).map(x => String(x).slice(0, 120)) } : {},
+      notes: (Array.isArray(raw.notes) ? raw.notes : []).slice(0, 60).map(x => String(x).slice(0, 600)), sub: num(raw.sub), tax: num(raw.tax), total: num(raw.total),
+      groups: (Array.isArray(raw.groups) ? raw.groups : []).slice(0, 12).map(g => ({ scope: String(g.scope || '').slice(0, 80), sub: num(g.sub), tax: num(g.tax), total: num(g.total), lines: cleanLn(g.lines) })) };
+    if(raw.general && typeof raw.general === 'object') piece.general = { amount: num(raw.general.amount), lines: cleanLn(raw.general.lines) };   // General: its own block on every estimate file
+  return piece;
+};
+// One estimate as a clean PDF (no browser date / file-name stamps), for the Download PDF button in the print preview. Nothing is stored.
+router.post('/bids/:id/estimate-pdf', R, wrap(async (req, res) => {
+  const raw = req.body && req.body.piece; if(!raw || typeof raw !== 'object') return res.status(400).json({ error: 'no_piece' });
+  const buf = await require('../lib/estimatePdf').render(pieceClean(raw));
+  res.set('Content-Type', 'application/pdf'); res.send(buf);
+}));
 // Split Export: each piece of a split estimate is filed in the bid's Media & Documents under "Splits" as a real PDF (nothing is deleted; same file twice is filed once).
 router.post('/bids/:id/split-pdfs', W, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0, [b] = await pool.query('SELECT id, name FROM est_bids WHERE id = ?', [id]); if(!b.length) return res.status(404).json({ error: 'not_found' });
@@ -620,12 +635,8 @@ router.post('/bids/:id/split-pdfs', W, wrap(async (req, res) => {
   const fsx = require('fs'), pathx = require('path'), cryptox = require('crypto'), pdf = require('../lib/estimatePdf');
   const DIR = process.env.FILES_DIR || pathx.join(__dirname, '..', 'data', 'files'); await fsx.promises.mkdir(DIR, { recursive: true });
   const num = v => Math.round((Number(v) || 0) * 100) / 100, out = [];
-  const cleanLn = ls => (Array.isArray(ls) ? ls : []).slice(0, 400).map(l => ({ title: String(l.title || '').slice(0, 400), amount: num(l.amount), rows: (Array.isArray(l.rows) ? l.rows : []).slice(0, 400).map(r => ({ text: String(r.text || '').slice(0, 1200), head: !!r.head, catalogId: r.catalogId || undefined, qty: r.qty })) }));
   for(const raw of pcs){
-    const piece = { number: String(raw.number || '').slice(0, 60), label: String(raw.label || '').slice(0, 80), date: String(raw.date || '').slice(0, 10), preparedFor: raw.preparedFor && typeof raw.preparedFor === 'object' ? { name: String(raw.preparedFor.name || '').slice(0, 120), lines: (Array.isArray(raw.preparedFor.lines) ? raw.preparedFor.lines : []).slice(0, 8).map(x => String(x).slice(0, 120)) } : {},
-      notes: (Array.isArray(raw.notes) ? raw.notes : []).slice(0, 60).map(x => String(x).slice(0, 600)), sub: num(raw.sub), tax: num(raw.tax), total: num(raw.total),
-      groups: (Array.isArray(raw.groups) ? raw.groups : []).slice(0, 12).map(g => ({ scope: String(g.scope || '').slice(0, 80), sub: num(g.sub), tax: num(g.tax), total: num(g.total), lines: cleanLn(g.lines) })) };
-    if(raw.general && typeof raw.general === 'object') piece.general = { amount: num(raw.general.amount), lines: cleanLn(raw.general.lines) };   // General: its own block on every estimate file
+    const piece = pieceClean(raw);
     const buf = await pdf.render(piece), sha = cryptox.createHash('sha256').update(buf).digest('hex');
     const nm = ('Estimate ' + (piece.number || 'draft') + (piece.label && !/_MASTER$/.test(piece.number) ? ' - ' + piece.label : '') + '.pdf').replace(/[\\/\0]/g, '_').replace(/[^\w.\- ()&,#+]/g, '_').slice(0, 180);
     const [dup] = await pool.query("SELECT id FROM media_files WHERE entity_type = 'bid' AND entity_id = ? AND sha256 = ? AND hidden = 0", [String(id), sha]); if(dup.length){ out.push({ name: nm, id: Number(dup[0].id), existing: true }); continue; }
