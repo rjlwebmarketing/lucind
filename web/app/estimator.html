@@ -1022,7 +1022,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.31.2"></script>
+<script src="/app/media.js?v=10.31.3"></script>
 <script src="/app/estimate-print.js?v=10.16.0"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -2440,7 +2440,7 @@ async function catalog(el){
         box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.31.2 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.31.3 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });
@@ -2713,7 +2713,7 @@ function esSendDialog(el, first){
         <div style="font-size:12px;text-align:right">Estimate #<b style="display:block;font-size:12.5px;font-family:ui-monospace,Menlo,monospace">${esc(pc.number)}</b></div><button class="btn small" data-sdo="${i}" type="button">View / Print / PDF</button></div>`).join('')}</div>
       <div style="font-size:12px;color:var(--text-dim);margin-top:8px">“View / Print / PDF” shows the estimate with the standard terms. Press Print / Save as PDF there and choose Save as PDF to make the file.</div>
       ${canRec ? `<label class="es-opt" style="margin-top:14px"><input type="checkbox" id="sdb" ${EST.bid.status === 'Draft' ? 'checked' : 'disabled'}> <span><b>Mark the bid as submitted</b><small>${EST.bid.status === 'Draft' ? 'Moves the bid from Draft to Bidding and records today as the submitted date.' : 'The bid is already ' + esc(EST.bid.status) + '.'}</small></span></label>
-      <div style="display:flex;gap:8px;margin-top:12px;align-items:center"><button class="btn primary small" id="sdr" type="button">Record as submitted</button><span id="sdm" style="font-size:12.5px;color:var(--text-dim)">Keeps an exact copy of what was sent, so you can open it again later. A split is also filed as PDFs under Splits in Media &amp; Documents.</span></div>` : ''}
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;align-items:flex-start"><button class="btn primary small" id="sdr" type="button">${mode === 'split' && multi ? 'Split &amp; Download' : 'Record as submitted'}</button><span id="sdm" style="font-size:12.5px;color:var(--text-dim)">${mode === 'split' && multi ? 'Splits the bid, stores documents in the Media section, and downloads them to be sent.' : 'Keeps an exact copy of what was sent, so you can open it again later.'}</span></div>` : ''}
       </div></div>`;
     back.querySelector('#sdX').onclick = close; back.onclick = e => { if(e.target === back) close(); };
     back.querySelectorAll('input[name=sdm]').forEach(r => r.onchange = () => { mode = r.value; draw(); });
@@ -2725,10 +2725,10 @@ function esSendDialog(el, first){
       rec.disabled = true; back.querySelector('#sdm').textContent = 'Saving…';
       (d.submissions = d.submissions || []).push({ id: uid_(), at: Date.now(), by: ME && ME.name || '', mode: mode === 'split' && multi ? 'split' : 'single', pieces: pc });
       if(!(await esSaveNow(el))){ d.submissions.pop(); rec.disabled = false; back.querySelector('#sdm').textContent = 'Could not save. Try again.'; return; }
-      if(mode === 'split' && multi){ try{ const sv = await api('POST', '/bids/' + EST.bid.id + '/split-pdfs', { pieces: pc }); EST.splitSaved = (sv.files || []).length; }catch(e){ EST.splitSaved = -1; } }   // each split is also filed in Media & Documents under Splits
+      if(mode === 'split' && multi){ try{ const sv = await api('POST', '/bids/' + EST.bid.id + '/split-pdfs', { pieces: pc }); EST.splitSaved = (sv.files || []).length; back.querySelector('#sdm').textContent = 'Downloading…'; for(const f of (sv.files || [])){ try{ const r = await fetch(GO_CONFIG.API + '/api/media/' + f.id + '/link', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify({ download: true }) }); const j = await r.json(); const a = document.createElement('a'); a.href = GO_CONFIG.API + j.url + '?download=1'; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); await new Promise(z => setTimeout(z, 500)); }catch(e2){} } }catch(e){ EST.splitSaved = -1; } }   // each split is also filed in Media & Documents under Splits
       const mb = back.querySelector('#sdb');
       try{ if(mb && mb.checked && !mb.disabled){ await api('PATCH', '/bids/' + EST.bid.id, { status: 'Bidding' }); EST.bid.status = 'Bidding'; const bb = BIDS.find(x => x.id === EST.bid.id); if(bb) bb.status = 'Bidding'; EST.ro = !canWrite() || !!EST.bid.projectId || estLocked(EST.bid); } }catch(e){}
-      close(); if(EST.splitSaved === -1) alert('The estimate was recorded, but the split PDFs could not be filed in Media & Documents. Try Record as submitted again.'); EST.splitSaved = 0; esDraw(el); refresh();
+      close(); if(EST.splitSaved === -1) alert('The estimate was recorded, but the split PDFs could not be filed in Media & Documents. Try again.'); EST.splitSaved = 0; esDraw(el); refresh();
     };
   };
   document.body.appendChild(back); draw();
