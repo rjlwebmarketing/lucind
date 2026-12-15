@@ -1022,7 +1022,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.30.0"></script>
+<script src="/app/media.js?v=10.30.2"></script>
 <script src="/app/estimate-print.js?v=10.16.0"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -1919,6 +1919,7 @@ async function handoffBox(b, el){
   const key = b.id + ':' + b.status + ':' + (b.projectId || '');
   let h = HO_CACHE[key]; if(!h){ try{ h = await api('GET', '/bids/' + b.id + '/handoff'); }catch(e){ return; } HO_CACHE[key] = h; }
   if(!$('#hoBox')) return;
+  { const nb = $('#esNextBox'); if(nb){ nb.innerHTML = esNextHtml(b, h); esNextWire(nb.parentNode || document); } }
   const p = h.preview;
   if(h.projectId){
     box.innerHTML = `<div class="es-card" style="border-left:4px solid #1E8449"><h4>Handed Off to the Project Manager${b.code ? ` <span class="bp-code">${esc(b.code)}</span>` : ''}</h4><div class="es-hint">This estimate is now the locked original contract. Later changes are made by the PM as change orders.</div><a class="btn small" href="/pm">Open Project Manager</a></div><div id="gcBox"></div>`;
@@ -2378,7 +2379,7 @@ async function catalog(el){
         box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.30.0 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.30.2 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });
@@ -2683,12 +2684,38 @@ function esCloneCard(){
   if(estLocked(b)) return `<div class="es-card" style="border-left:4px solid #5B6FA8"><h4>${esc(stLabel(b.status))}${b.archived ? ' · Archived' : ''}</h4><div class="es-hint">Kept exactly as it is, so it can't be edited. To make changes, clone it and revise the copy.</div><button class="es-bigbtn es-bluebtn" id="esClone" type="button" style="margin-top:8px">Clone To Revise</button></div>`;
   return `<div class="es-card es-plain"><button class="es-bigbtn es-bluebtn" id="esClone" type="button" title="Makes a new draft copy with its own project number. This one is not changed.">Clone This Bid</button></div>`;
 }
+// The green box drives the whole path: Submitted -> Won -> Scope of Work -> Hand Off -> contract PDF.
+function esNextHtml(b, h){
+  const fd = v => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
+  const rw = canWrite(), won = b.status === 'Won', off = !!(b.projectId || (h && h.projectId)), sowDone = !!(h && h.sow && h.sow.complete), sowN = h && h.sow ? h.sow.tasks : null;
+  const st = (n, state, title, body) => `<div style="display:flex;gap:10px;padding:8px 0;${n > 1 ? 'border-top:1px solid rgba(30,132,73,.2);' : ''}opacity:${state === 'wait' ? '.55' : '1'}"><div style="flex:none;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;${state === 'done' ? 'background:#1E8449;color:#fff' : state === 'now' ? 'background:#013CAE;color:#fff' : 'background:#fff;border:1px solid #9db0a5;color:#5b6f6f'}">${state === 'done' ? '✓' : n}</div><div style="min-width:0;flex:1"><div style="font-weight:700;font-size:13px">${title}</div>${body ? `<div class="es-hint" style="margin:2px 0 0">${body}</div>` : ''}</div></div>`;
+  const btn = (id, label, primary) => `<button class="${primary ? 'es-bigbtn es-bluebtn' : 'btn'}" id="${id}" type="button" style="margin-top:8px;${primary ? '' : 'width:100%'}">${label}</button>`;
+  let h4 = '<div class="es-sub-state">' + (won ? 'Won' + (b.decidedOn ? ' · ' + esc(fd(b.decidedOn)) : '') : 'Submitted' + (b.bidSubmitted ? ' · ' + esc(fd(b.bidSubmitted)) : '')) + '</div>';
+  let out = h4;
+  out += st(1, 'done', 'Submitted', b.bidSubmitted ? esc(fd(b.bidSubmitted)) : '');
+  if(!won) out += st(2, 'now', 'Waiting on the GC', 'Record their answer when it comes.' + (rw && !b.projectId ? `<div style="display:flex;gap:8px;margin-top:8px"><button class="es-bigbtn es-bluebtn" id="esWon" type="button" style="flex:1">Mark As Won</button><button class="btn" id="esLost" type="button" style="flex:1;margin-top:0">Mark As Lost</button></div>` : ''));
+  else out += st(2, 'done', 'Won', b.decidedOn ? esc(fd(b.decidedOn)) : '');
+  out += st(3, !won ? 'wait' : (off || sowDone) ? 'done' : 'now', 'Scope of Work', !won ? 'Starts once you win, in case the estimate needs reworking first.' : (sowDone ? 'Complete' + (sowN != null ? ' · ' + sowN + ' task' + (sowN === 1 ? '' : 's') : '') : off ? 'Carried into the PM.' : 'List the tasks and mark it complete. It carries into the Project Manager.') + (won && !off && rw ? btn('esNxSow', sowDone ? 'Open Scope of Work' : 'Fill Out Scope of Work', !sowDone) : ''));
+  out += st(4, !won ? 'wait' : off ? 'done' : sowDone ? 'now' : 'wait', 'Hand off to the Project Manager', off ? 'Done. The estimate is the locked contract.' : !won ? '' : sowDone ? 'The estimate becomes the locked original contract.' : 'Unlocks when the Scope of Work is complete. You do not need the signed contract yet.') + '';
+  if(won && !off && sowDone && rw) out = out.replace(/(Hand off to the Project Manager<\/div><div class="es-hint"[^>]*>[^<]*<\/div>)/, '$1' + btn('esNxHand', 'Go To Hand Off', true));
+  out += st(5, off && b.awaitingContract ? 'now' : off ? 'done' : 'wait', 'GC contract PDF', off ? (b.awaitingContract ? 'Add it in the Contract box below when it arrives.' : 'On file.') : 'Can come later: add it after hand-off.');
+  if(b.status === 'Bidding' && rw && !b.projectId) out += '<a id="esUnmark" class="es-sub-note" style="cursor:pointer;text-decoration:underline;display:block;margin-top:6px">Move back to Draft</a>';
+  return out;
+}
+function esNextWire(el){
+  const on = (sel, fn) => { const x = el.querySelector(sel); if(x) x.onclick = fn; };
+  on('#esUnmark', () => esSetStatus(el, 'Draft'));
+  on('#esWon', () => { if(confirm('Mark this bid as Won? You then fill out the Scope of Work and hand off to the Project Manager.')) esSetStatus(el, 'Won'); });
+  on('#esLost', () => { if(confirm('Mark this bid as Lost? It moves to Archive and stays exactly as it was submitted.')) esSetStatus(el, 'Lost'); });
+  on('#esNxSow', () => { BID_TAB = 'sow'; render(); });
+  on('#esNxHand', () => { const x = document.getElementById('hoBox'); if(x) x.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+}
 function esSubmitCard(){
   const b = EST.bid; if(!b) return '';
   const fd = v => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
   if(b.status === 'Draft') return EST.ro || !canWrite() ? '' : `<div class="es-card es-submit"><button class="es-bigbtn es-bluebtn" id="esMark" type="button" title="Moves this bid from Draft to Submitted">Mark As Submitted</button></div>`;
-  return `<div class="es-card es-submit done"><div class="es-sub-state">${b.status === 'Bidding' ? 'Submitted' : esc(b.status)}${b.bidSubmitted ? ' · ' + esc(fd(b.bidSubmitted)) : ''}</div>${b.status === 'Bidding' && canWrite() && !EST.bid.projectId ? '<a id="esUnmark" class="es-sub-note" style="cursor:pointer;text-decoration:underline">Move back to Draft</a>' : ''}</div>`;
-}
+  if(b.status === 'Bidding' || b.status === 'Won') return `<div class="es-card es-submit done" id="esNextBox">${esNextHtml(b, HO_CACHE[b.id + ':' + b.status + ':' + (b.projectId || '')])}</div>`;
+  return `<div class="es-card es-submit done"><div class="es-sub-state">${b.status === 'Bidding' ? 'Submitted' : esc(b.status)}${b.bidSubmitted ? ' · ' + esc(fd(b.bidSubmitted)) : ''}</div>${b.status === 'Bidding' && canWrite() && !EST.bid.projectId ? '<a id="esUnmark" class="es-sub-note" style="cursor:pointer;text-decoration:underline">Move back to Draft</a>' : ''}</div>${false ? `<div class="es-card" style="margin-top:12px"><h4>When the GC decides</h4><div class="es-hint">Record the answer here. <b>Won</b> opens the hand-off to the Project Manager below. <b>Lost</b> keeps the bid on file (under Archive) and counts it in your win rate.</div><div style="display:flex;gap:8px;margin-top:8px"><button class="es-bigbtn es-bluebtn" id="esWon" type="button" style="flex:1">Mark As Won</button><button class="btn" id="esLost" type="button" style="flex:1">Mark As Lost</button></div></div>` : ''}`;}
 // Second layer before a bid is submitted: it locks the bid, so the Estimator confirms once more.
 function esConfirmSubmit(){
   return new Promise(res => {
@@ -2951,7 +2978,7 @@ function esWire(el){
   on('[data-radd]', 'click', x => { const l = L(x.dataset.radd); (l.rows = l.rows || []).push({ id: uid_(), text: '', head: false, priced: true, qty: 1, price: '', ext: 0 }); esDraw(el); esDirty(el); const ta = el.querySelectorAll(`[data-rows="${l.id}"] textarea`); if(ta.length) ta[ta.length - 1].focus(); });
   el.addEventListener('focusin', e => { const ln = e.target.closest && e.target.closest('.es-line'); if(ln && ln.dataset.lid) EST.lastLine = ln.dataset.lid; });
   on('#esMark', 'click', () => esSetStatus(el, 'Bidding'));
-  on('#esUnmark', 'click', () => esSetStatus(el, 'Draft'));
+  esNextWire(el);
   on('#esClone', 'click', () => cloneBid(EST.bid.id));
   on('#esSend', 'click', () => { if(!window.EstimatePrint.open(esPieces(d, 'single', [])[0])) esSendDialog(el, 'single'); });   // straight to the printable estimate; the longer dialog stays on Split Export
   on('#esSendSplit', 'click', () => esSendDialog(el, 'split'));

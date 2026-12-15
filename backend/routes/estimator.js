@@ -296,6 +296,7 @@ router.put('/bids/:id/estimate', W, wrap(async (req, res) => {
     if(req.body.updatedAt != null && Number(req.body.updatedAt) !== Number(cur[0].updated_at)) return res.status(409).json({ error: 'changed_elsewhere' });
     await pool.query('UPDATE est_estimates SET doc = ?, updated_at = ?, updated_by = ? WHERE bid_id = ?', [doc, now, req.user.name, id]);
   }else await pool.query('INSERT INTO est_estimates (bid_id, doc, updated_at, updated_by) VALUES (?, ?, ?, ?)', [id, doc, now, req.user.name]);
+  await syncBidAmount(id, est);   // the bid's price (header, monthly totals) always follows the estimate while the bid is a Draft or Submitted
   const sub = est.lines.reduce((a, l) => a + (Number(l.amount) || 0), 0);
   const what = estDiff(prev, est);   // opening and closing a box, or adding then deleting a line, changes nothing: no history entry
   if(what.length) await history(id, req.user, 'estimate', { what: what.slice(0, 25), more: what.length > 25 ? what.length - 25 : undefined, lines: est.lines.length, subtotal: Math.round(sub * 100) / 100 });
@@ -303,6 +304,20 @@ router.put('/bids/:id/estimate', W, wrap(async (req, res) => {
   res.json({ ok: true, updatedAt: now });
 }));
 
+// A Draft or Submitted bid's price is its estimate's total (what the contract would be), so it never shows $0 next to a priced estimate.
+async function syncBidAmount(id, est){
+  try{
+    const [b] = await pool.query('SELECT status, amount, legacy_number, merged_into, full_amount FROM est_bids WHERE id = ?', [id]);
+    if(!b.length || b[0].legacy_number || b[0].merged_into || Number(b[0].full_amount) || !['Draft', 'Bidding'].includes(b[0].status)) return;
+    const total = Math.round(handoff.scopeBreak(est).reduce((a, x) => a + x.total, 0) * 100) / 100;
+    if(Math.abs(total - (Number(b[0].amount) || 0)) > 0.004) await pool.query('UPDATE est_bids SET amount = ?, updated_at = ? WHERE id = ?', [total, Date.now(), id]);
+  }catch(e){ console.error('[amount-sync]', e.message); }
+}
+// One pass at start-up for bids saved before this existed.
+setTimeout(async () => { try{
+  const [rows] = await pool.query("SELECT b.id, b.amount, e.doc FROM est_bids b JOIN est_estimates e ON e.bid_id = b.id WHERE b.deleted_at IS NULL AND b.legacy_number IS NULL AND b.merged_into IS NULL AND b.full_amount IS NULL AND b.status IN ('Draft','Bidding')");
+  for(const r of rows){ let d = null; try{ d = JSON.parse(r.doc); }catch(e){} if(d && Array.isArray(d.lines)) await syncBidAmount(r.id, d); }
+}catch(e){ console.error('[amount-backfill]', e.message); } }, 45000);
 // ---------- Scope of Work: the itemized tasks the Estimator builds on the bid. They carry into the PM at hand-off, where progress is 0-100% per task. ----------
 // A bid cannot be handed off until its Scope of Work is marked complete (and has at least one task).
 const SOW_MAX = 300;
