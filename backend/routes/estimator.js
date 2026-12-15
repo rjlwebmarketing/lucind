@@ -323,11 +323,57 @@ setTimeout(async () => { try{
 const SOW_MAX = 300;
 async function readSow(bidId){
   const [r] = await pool.query('SELECT doc, complete, updated_at, updated_by FROM est_sow WHERE bid_id = ?', [bidId]);
-  if(!r.length) return { tasks: [], complete: false, updatedAt: null, updatedBy: '' };
+  if(!r.length) return { tasks: [], complete: false, updatedAt: null, updatedBy: '', schedule: cleanSchedule(null), suggestion: null };
   let d = {}; try{ d = JSON.parse(r[0].doc) || {}; }catch(e){}
-  return { tasks: Array.isArray(d.tasks) ? d.tasks : [], complete: !!Number(r[0].complete), updatedAt: Number(r[0].updated_at), updatedBy: r[0].updated_by || '' };
+  return { tasks: Array.isArray(d.tasks) ? d.tasks : [], complete: !!Number(r[0].complete), updatedAt: Number(r[0].updated_at), updatedBy: r[0].updated_by || '', schedule: cleanSchedule(d.schedule), suggestion: d.suggestion || null };
 }
-router.get('/bids/:id/sow', R, wrap(async (req, res) => { res.json(await readSow(Number(req.params.id) || 0)); }));
+// Scope & Schedule: what the PM needs to plan the job. Filled in by the Estimator (or proposed by the AI) and carried into the project at hand-off.
+const ISO_D = v => /^\d{4}-\d\d-\d\d$/.test(String(v || '')) ? String(v) : '';
+function cleanSchedule(s, skills){
+  s = s || {}; const n = (v, lo, hi) => { if(v === '' || v == null) return null; const x = Number(v); return Number.isFinite(x) && x >= lo && x <= hi ? Math.round(x * 100) / 100 : null; };
+  let sk = (Array.isArray(s.requiredSkills) ? s.requiredSkills : []).map(x => String(x).slice(0, 80));
+  if(Array.isArray(skills)) sk = sk.filter(x => skills.includes(x));
+  return { crewNeeded: Math.round(n(s.crewNeeded, 1, 99) || 1), estimatedHours: n(s.estimatedHours, 0, 24), manDays: n(s.manDays, 0, 100000), requiredSkills: [...new Set(sk)], plannedStart: ISO_D(s.plannedStart), plannedEnd: ISO_D(s.plannedEnd), fromAi: (Array.isArray(s.fromAi) ? s.fromAi : []).filter(k => ['crewNeeded', 'estimatedHours', 'manDays', 'requiredSkills', 'plannedEnd'].includes(k)) };
+}
+const lineSig = l => String(l.title || '').trim().toLowerCase() + '|' + (Math.round((Number(l.amount) || 0) * 100) / 100);
+const livePriced = l => l && !l.alt && ((Number(l.amount) || 0) > 0) && String(l.title || '').trim();
+// What changed in the estimate since each task was written (a clone/revision): tasks are kept, only flagged for a quick look.
+async function sowDrift(bidId, tasks){
+  const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [bidId]); let doc = null; try{ doc = e.length ? JSON.parse(e[0].doc) : null; }catch(x){}
+  const lines = doc && Array.isArray(doc.lines) ? doc.lines : [], by = new Map(lines.map(l => [String(l.id || ''), l])), linked = new Set(tasks.filter(t => t.lineId).map(t => t.lineId));
+  const changed = [], removed = [];
+  for(const t of tasks){ if(!t.lineId) continue; const l = by.get(t.lineId); if(!l || !livePriced(l)) removed.push(t.id); else if(t.lineSig && t.lineSig !== lineSig(l)) changed.push(t.id); }
+  const added = lines.filter(l => livePriced(l) && l.id && !linked.has(String(l.id))).map(l => ({ lineId: String(l.id), title: String(l.title).trim().slice(0, 200), sig: lineSig(l) }));
+  return { changed, removed, added: tasks.some(t => t.lineId) ? added : [] };
+}
+async function boardSkills(){ try{ const b = await require('../lib/handoff').readBoard(); return Array.isArray(b.board.skills) ? b.board.skills.map(String) : []; }catch(e){ return []; } }
+router.get('/bids/:id/sow', R, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0, sw = await readSow(id), [b] = await pool.query('SELECT start_date, end_date FROM est_bids WHERE id = ?', [id]);
+  res.json(Object.assign(sw, { drift: await sowDrift(id, sw.tasks), skills: await boardSkills(), bidStart: b.length ? b[0].start_date || '' : '', bidEnd: b.length ? b[0].end_date || '' : '' }));
+}));
+// Propose the Scope & Schedule from the estimate (and the bid's dates). Nothing is applied: the Estimator reviews it and accepts or dismisses.
+const addWorkdays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); let left = Math.max(0, Math.round(n)); while(left > 0){ d.setDate(d.getDate() + 1); if(d.getDay() !== 0 && d.getDay() !== 6) left--; } return d.toISOString().slice(0, 10); };
+router.post('/bids/:id/sow/suggest', W, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0; const key = process.env.ANTHROPIC_API_KEY; if(!key) return res.status(503).json({ error: 'ai_not_configured', message: 'The AI key is not set up on the server yet.' });
+  const [b] = await pool.query('SELECT name, customer, city, state, start_date, end_date FROM est_bids WHERE id = ?', [id]); if(!b.length) return res.status(404).json({ error: 'not_found' });
+  const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [id]); let doc = null; try{ doc = e.length ? JSON.parse(e[0].doc) : null; }catch(x){}
+  const lines = doc && Array.isArray(doc.lines) ? doc.lines.filter(livePriced) : []; if(!lines.length) return res.status(400).json({ error: 'no_estimate', message: 'The estimate has no priced lines yet.' });
+  const skills = await boardSkills(), ai = require('../lib/estimatorAi'), cur = await readSow(id);
+  const txt = lines.map(l => '- ' + String(l.title).trim() + ' ($' + (Number(l.amount) || 0).toFixed(2) + ')' + ((l.rows || []).filter(r => r && String(r.text || '').trim()).slice(0, 8).map(r => '\n    ' + String(r.text).trim().slice(0, 240) + (Number(r.qty) ? ' [qty ' + r.qty + (r.price ? ' x $' + r.price : '') + ']' : '')).join(''))).join('\n').slice(0, 24000);
+  const tool = { name: 'propose_schedule', description: 'Propose the crew, labor and skillsets for the job described by the estimate.', input_schema: { type: 'object', properties: {
+    crewNeeded: { type: 'integer', description: 'People on site at once, 1 or more' }, manDays: { type: ['number', 'null'], description: 'Total labor days for the whole job (3 people for 8 days = 24). null if the estimate gives no basis.' },
+    estimatedHours: { type: ['number', 'null'], description: 'Hours per day only if the work is clearly part-day; otherwise null' }, requiredSkills: { type: 'array', items: { type: 'string' }, description: 'Only names from the allowed list' },
+    basis: { type: 'string', description: 'One or two plain sentences: which lines the numbers came from, and what is a guess' }, confidence: { type: 'string', enum: ['low', 'medium', 'high'] } }, required: ['crewNeeded', 'requiredSkills', 'basis', 'confidence'] } };
+  const system = 'You help a steel and metal-roofing contractor plan a job from its priced estimate. Reply only by calling the propose_schedule tool. Use only what the estimate says. Labor lines such as "Estimated days - QTY 35" or per-day rates are the best basis for man-days: man-days is days times people. Never invent a number the estimate does not support: use null for manDays when there is no basis and say so. Pick requiredSkills only from the allowed list; choose the few that match the work lines, not every possible one.';
+  const head = 'Bid: ' + b[0].name + (b[0].customer ? ' for ' + b[0].customer : '') + (b[0].city ? ', ' + b[0].city + (b[0].state ? ', ' + b[0].state : '') : '') + '.\nAllowed skillsets: ' + (skills.length ? skills.join('; ') : '(none defined)') + '.\n\nPriced estimate lines:\n' + txt;
+  let out; try{ out = await ai.callApi(key, ai.modelName(), [{ type: 'text', text: head }], system, tool); }catch(x){ return res.status(502).json({ error: x.code || 'ai_failed', message: x.message || 'The AI could not answer. Try again.' }); }
+  const sc = cleanSchedule({ crewNeeded: out.crewNeeded, estimatedHours: out.estimatedHours, manDays: out.manDays, requiredSkills: out.requiredSkills }, skills.length ? skills : undefined);
+  const start = cur.schedule.plannedStart || ISO_D(b[0].start_date); let end = '';
+  if(start && sc.manDays) end = addWorkdays(start, Math.max(1, Math.ceil(sc.manDays / sc.crewNeeded)) - 1);
+  const sug = { crewNeeded: sc.crewNeeded, estimatedHours: sc.estimatedHours, manDays: sc.manDays, requiredSkills: sc.requiredSkills, plannedStart: start, plannedEnd: end, basis: String(out.basis || '').slice(0, 600), confidence: ['low', 'medium', 'high'].includes(out.confidence) ? out.confidence : 'low', at: Date.now() };
+  await pool.query('INSERT INTO est_sow (bid_id, doc, complete, updated_at, updated_by) VALUES (?, ?, 0, ?, ?) ON DUPLICATE KEY UPDATE doc = VALUES(doc)', [id, JSON.stringify({ tasks: cur.tasks, schedule: cur.schedule, suggestion: sug }), Date.now(), req.user.name]);   // updated_at is left alone so an open Scope of Work page does not think someone else edited it
+  res.json({ ok: true, suggestion: sug });
+}));
 router.put('/bids/:id/sow', W, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0, body = req.body || {};
   const [b] = await pool.query('SELECT id, archived, status, project_id FROM est_bids WHERE id = ?', [id]);
@@ -339,21 +385,27 @@ router.put('/bids/:id/sow', W, wrap(async (req, res) => {
   const seen = new Set();
   const tasks = body.tasks.map((t, i) => {
     let tid = String((t && t.id) || '').replace(/[^\w-]/g, '').slice(0, 40); if(!tid || seen.has(tid)) tid = 'sw' + Date.now().toString(36) + i; seen.add(tid);
-    return { id: tid, title: String((t && t.title) || '').trim().slice(0, 200), detail: String((t && t.detail) || '').trim().slice(0, 2000) };
+    const o = { id: tid, title: String((t && t.title) || '').trim().slice(0, 200), detail: String((t && t.detail) || '').trim().slice(0, 2000) };
+    if(t && t.lineId){ o.lineId = String(t.lineId).slice(0, 60); o.lineSig = String(t.lineSig || '').slice(0, 300); }
+    return o;
   }).filter(t => t.title);
   const complete = !!body.complete && tasks.length > 0;
   const cur = await readSow(id);
+  if(complete){ const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [id]); let ed = null; try{ ed = e.length ? JSON.parse(e[0].doc) : null; }catch(x){}   // marking complete confirms the tasks against the estimate as it is now
+    const by = new Map(((ed && ed.lines) || []).map(l => [String(l.id || ''), l])); tasks.forEach(t => { const l = t.lineId && by.get(t.lineId); if(l) t.lineSig = lineSig(l); }); }
+  const sched = cleanSchedule(body.schedule || cur.schedule, await boardSkills().then(a => a.length ? a : undefined));
   if(cur.updatedAt != null && body.updatedAt != null && Number(body.updatedAt) !== cur.updatedAt) return res.status(409).json({ error: 'changed_elsewhere' });
-  const now = Date.now(), doc = JSON.stringify({ tasks });
+  const now = Date.now(), doc = JSON.stringify({ tasks, schedule: sched, suggestion: body.suggestion === null ? null : cur.suggestion });
   await pool.query('INSERT INTO est_sow (bid_id, doc, complete, updated_at, updated_by) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE doc = VALUES(doc), complete = VALUES(complete), updated_at = VALUES(updated_at), updated_by = VALUES(updated_by)', [id, doc, complete ? 1 : 0, now, req.user.name]);
   const ot = new Map(cur.tasks.map(t => [t.id, t])), nt = new Map(tasks.map(t => [t.id, t])), what = [], q = t => '"' + String(t.title).slice(0, 60) + '"';
   for(const [k, t] of nt){ const o = ot.get(k); if(!o) what.push('Added task ' + q(t)); else{ if(o.title !== t.title) what.push('Renamed task ' + q(o) + ' to ' + q(t)); if(o.detail !== t.detail) what.push('Changed the detail of task ' + q(t)); } }
   for(const [k, t] of ot) if(!nt.has(k)) what.push('Removed task ' + q(t));
   if(!what.length && cur.tasks.map(t => t.id).join() !== tasks.map(t => t.id).join()) what.push('Reordered tasks');
+  { const a = cur.schedule, c = sched; for(const k of ['crewNeeded', 'estimatedHours', 'manDays', 'plannedStart', 'plannedEnd']) if(String(a[k] == null ? '' : a[k]) !== String(c[k] == null ? '' : c[k])) what.push('Schedule: ' + k + ' ' + (a[k] == null || a[k] === '' ? '(blank)' : a[k]) + ' to ' + (c[k] == null || c[k] === '' ? '(blank)' : c[k])); if(a.requiredSkills.join('|') !== c.requiredSkills.join('|')) what.push('Schedule: skillsets changed'); }
   const flip = complete !== cur.complete;
   if(what.length || flip) await history(id, req.user, flip ? (complete ? 'sow_complete' : 'sow_reopened') : 'sow', { what: what.slice(0, 25), more: what.length > 25 ? what.length - 25 : undefined, tasks: tasks.length });
   await audit(req.user, 'estimator.sow_save', 'bid', id, { tasks: tasks.length, complete }, req.ip);
-  res.json({ ok: true, updatedAt: now, tasks, complete });
+  res.json({ ok: true, updatedAt: now, tasks, complete, schedule: sched, drift: await sowDrift(id, tasks) });
 }));
 
 // ---------- Estimator AI: draft the estimate from the bid's email and documents ----------
@@ -709,7 +761,7 @@ router.post('/bids/:id/clone', W, wrap(async (req, res) => {
   }
   try{   // the Scope of Work comes along too, but must be marked complete again (the estimate may change)
     const sw = await readSow(o.id);
-    if(sw.tasks.length) await pool.query('INSERT INTO est_sow (bid_id, doc, complete, updated_at, updated_by) VALUES (?, ?, 0, ?, ?)', [ins.insertId, JSON.stringify({ tasks: sw.tasks }), now, req.user.name]);
+    if(sw.tasks.length || sw.schedule.manDays != null || sw.schedule.requiredSkills.length) await pool.query('INSERT INTO est_sow (bid_id, doc, complete, updated_at, updated_by) VALUES (?, ?, 0, ?, ?)', [ins.insertId, JSON.stringify({ tasks: sw.tasks, schedule: sw.schedule }), now, req.user.name]);
   }catch(x){ console.error('clone sow failed', x); }
   await history(ins.insertId, req.user, 'clone', { from: Number(o.id), fromCode: o.project_code || '', rev, lines });
   await history(o.id, req.user, 'cloned', { to: Number(ins.insertId), rev });
@@ -738,6 +790,9 @@ router.post('/bids/:id/handoff', W, wrap(async (req, res) => {
   if(Array.isArray(req.body && req.body.scopes) && req.body.scopes.length && !want.length) return res.status(400).json({ error: 'bad_scopes', message: 'None of those scopes are on the estimate.' });
   const contract = handoff.contractFrom(bid, doc, req.user.name, now, want.length ? want : null);
   const project = handoff.withSow(handoff.projectFrom(bid, contract, now), sow, req.user.name, now);
+  { const sc = cleanSchedule(sow.schedule, await boardSkills().then(a => a.length ? a : undefined));   // the Estimator's Scope & Schedule becomes the project's schedule fields (the PM can still edit them)
+    project.crewNeeded = sc.crewNeeded; if(sc.estimatedHours != null) project.estimatedHours = sc.estimatedHours; if(sc.manDays != null) project.manDays = sc.manDays;
+    if(sc.requiredSkills.length) project.requiredSkills = sc.requiredSkills; if(sc.plannedStart) project.plannedStart = sc.plannedStart; if(sc.plannedEnd) project.plannedEnd = sc.plannedEnd; }
   let out;
   try{ out = await handoff.addToBoard(project, req.user.role_key === 'builder' ? 'builder' : (req.user.role_key === 'owner' ? 'owner' : 'manager')); }
   catch(x){ if(x && x.status === 503) return res.status(503).json({ error: 'busy' }); throw x; }

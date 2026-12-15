@@ -106,4 +106,4 @@ async function addToBoard(project, role){
   const e = new Error('busy'); e.status = 503; throw e;
 }
 
-module.exports = { scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard };
+module.exports = { scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };

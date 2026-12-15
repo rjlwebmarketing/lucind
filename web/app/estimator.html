@@ -1022,7 +1022,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.30.2"></script>
+<script src="/app/media.js?v=10.31.0"></script>
 <script src="/app/estimate-print.js?v=10.16.0"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -1529,7 +1529,7 @@ function bidPage(el){
     <div class="bp-title"><h2 id="bpTitle">${esc(d.name || 'New bid')}</h2>${b ? tag(b.status) + `<span class="bp-amt">${money(b.amount)}</span>` + (b.code ? '<span class="bp-codes"><span class="bp-code" id="bpCode">' + esc(b.code) + '</span>' + (b.legacyNumber ? '<small class="bp-legacy">Legacy estimate #' + esc(b.legacyNumber) + '</small>' : '') + '</span>' : '') + (b.ownerName ? '<span class="bp-sub" id="bpOwner">Estimator: ' + esc(b.ownerName) + '</span>' : '') : ''}${b && b.archived ? '<span class="bp-sub">Archived</span>' : ''}</div>
     <span class="sp" style="flex:1"></span></div>
     <div id="bpPieces"></div><div id="bpSections"></div>
-    ${b ? `<div class="bp-tabs"><button type="button" data-tab="estimate" class="${BID_TAB === 'estimate' ? 'on' : ''}">Estimate</button><button type="button" data-tab="overview" class="${BID_TAB === 'overview' ? 'on' : ''}">Overview &amp; Files</button><button type="button" data-tab="sow" class="${BID_TAB === 'sow' ? 'on' : ''}">Scope of Work<span class="sw-dot" id="swDot"></span></button></div>` : ''}
+    ${b ? `<div class="bp-tabs"><button type="button" data-tab="estimate" class="${BID_TAB === 'estimate' ? 'on' : ''}">Estimate</button><button type="button" data-tab="overview" class="${BID_TAB === 'overview' ? 'on' : ''}">Overview &amp; Files</button>${hoTab(b) ? `<button type="button" data-tab="sow" class="${BID_TAB === 'sow' ? 'on' : ''}">Scope &amp; Handoff<span class="sw-dot" id="swDot"></span></button>` : ''}</div>` : ''}
     <div class="bp-bar" id="bpBar" style="display:none"><span>You have unsaved changes</span><span id="fe" style="color:#FFB4A9"></span><span style="flex:1"></span><button class="btn small" id="bpDiscard" type="button">Discard</button><button class="btn small primary" id="bpSave" type="button">Save changes</button></div>
     <div class="bp-grid" id="bpGrid">${order.map(k => cards[k]).join('')}</div>`;
   $('#bpBack').onclick = closeBid;
@@ -1581,9 +1581,10 @@ function bidPage(el){
     if(secs){ $('#secAllWon').onclick = () => send({ all: 'Won' }); $('#secAllLost').onclick = () => send({ all: 'Lost' }); }
   }).catch(() => {});
   el.querySelectorAll('.bp-tabs [data-tab]').forEach(t => t.onclick = () => { BID_TAB = t.dataset.tab; bidPage(el); });
-  if(b && BID_TAB !== 'sow') api('GET', '/bids/' + b.id + '/sow').then(r => { const d = $('#swDot'); if(d) d.className = 'sw-dot' + (r.complete && r.tasks.length ? ' ok' : ''); }).catch(() => {});   // the tab's dot: red until the Scope of Work is complete
+  if(b && BID_TAB !== 'sow' && hoTab(b)) api('GET', '/bids/' + b.id + '/sow').then(r => { const d = $('#swDot'); if(d) d.className = 'sw-dot' + (r.complete && r.tasks.length ? ' ok' : ''); }).catch(() => {});   // the tab's dot: red until the Scope of Work is complete
   if(b && BID_TAB === 'estimate'){ $('#bpGrid').outerHTML = '<div id="esPane"></div>'; return estimatePane($('#esPane'), b, ro || !!b.projectId || estLocked(b)); }
-  if(b && BID_TAB === 'sow'){ $('#bpGrid').outerHTML = '<div id="sowPane"></div>'; return sowPane($('#sowPane'), b, ro || !!b.projectId || b.status === 'Lost'); }
+  if(b && BID_TAB === 'sow' && !hoTab(b)){ BID_TAB = 'estimate'; }
+  if(b && BID_TAB === 'sow'){ $('#bpGrid').outerHTML = '<div id="sowPane"></div>'; return handoffTab($('#sowPane'), b, ro || !!b.projectId || b.status === 'Lost'); }
   if(b && window.MediaPanel) { const pend = PENDING_FILES; PENDING_FILES = null; MediaPanel.mount($('#bidMedia'), { type: 'bid', id: b.id, legacy: b.legacyNumber || null, api: GO_CONFIG.API, token: () => TOKEN, me: () => ME && ME.id, pending: pend, onUploaded: pend && AI_AFTER === b.id ? aiAfterUpload : null }); }
   if(!b && $('#stDrop')) stagedFiles();
   if(b) api('GET', '/bids/' + b.id + '/history').then(r => { const h = $('#hist'); if(!h) return; h.innerHTML = r.history.length ? r.history.map(histRow).join('') : 'No changes yet.'; const sm = $('#histSum'); if(sm){ const n = r.history.length, x = r.history[0]; sm.textContent = n ? 'Show change history (' + n + ' entr' + (n === 1 ? 'y' : 'ies') + ', latest ' + new Date(x.at).toLocaleDateString() + ' by ' + (x.name || 'System') + ')' : 'Show change history (nothing yet)'; } }).catch(() => {});
@@ -1851,10 +1852,22 @@ function newBidDialog(){
 // Everything the bid and its estimate already say becomes the PM project (customer, store #, address, dates, files, contract lines).
 // The original contract is locked there; the PM adds change orders / addendums beside it.
 const HO_CACHE = {};
+const hoTab = b => !!(b && !b.archived && !b.legacyNumber && (b.status === 'Bidding' || b.status === 'Won' || b.projectId));   // the Scope & Handoff tab exists from Submitted on
 // ---------- Scope of Work: the itemized tasks that carry into the PM (0-100% each). The Estimator marks it complete before the hand-off. ----------
-async function sowPane(el, b, ro){
-  let S = { tasks: [], complete: false, updatedAt: null }, timer = null, saving = false, note = '';
+// Scope & Handoff: from Submitted on, one page shows the whole path and does the work. Nothing before the award is writable.
+async function handoffTab(el, b, ro){
+  const locked = b.status === 'Bidding' && !b.projectId;
+  el.innerHTML = `<div class="sw-wrap"><div class="es-card es-submit done" id="esNextBox" style="margin-bottom:12px">${esNextHtml(b, HO_CACHE[b.id + ':' + b.status + ':' + (b.projectId || '')])}</div>
+    ${locked ? '<div class="es-hint" style="margin:0 0 8px;font-weight:600">The next steps open when you mark the bid Won, in case the estimate has to be reworked first. Here is what comes:</div>' : ''}
+    <div id="sowPane2" style="${locked ? 'opacity:.5;pointer-events:none;user-select:none' : ''}" ${locked ? 'aria-disabled="true"' : ''}></div><div id="hoBox" style="margin-top:12px"></div></div>`;
+  esNextWire(el); handoffBox(b, el);
+  await sowPane($('#sowPane2'), b, ro || locked, locked);
+}
+async function sowPane(el, b, ro, lockedOnly){
+  let S = { tasks: [], complete: false, updatedAt: null, schedule: {}, suggestion: null, drift: { changed: [], removed: [], added: [] }, skills: [] }, timer = null, saving = false, note = '', dismiss = false;
   try{ S = await api('GET', '/bids/' + b.id + '/sow'); }catch(e){ el.innerHTML = '<div class="es-card">The Scope of Work could not be loaded.</div>'; return; }
+  S.schedule = Object.assign({ crewNeeded: 1, estimatedHours: null, manDays: null, requiredSkills: [], plannedStart: '', plannedEnd: '', fromAi: [] }, S.schedule || {}); if(!S.schedule.plannedStart && S.bidStart) S.schedule.plannedStart = S.bidStart; if(!S.schedule.plannedEnd && S.bidEnd) S.schedule.plannedEnd = S.bidEnd;
+  const sig = l => String(l.title || '').trim().toLowerCase() + '|' + (Math.round((Number(l.amount) || 0) * 100) / 100);
   const uid = () => 'sw' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const count = () => S.tasks.filter(t => (t.title || '').trim()).length;
   const dot = () => { const d = $('#swDot'); if(d) d.className = 'sw-dot' + (S.complete ? ' ok' : ''); };
@@ -1862,8 +1875,8 @@ async function sowPane(el, b, ro){
   async function save(complete){
     clearTimeout(timer); if(ro) return; saving = true; paintStatus('Saving…');
     try{
-      const r = await api('PUT', '/bids/' + b.id + '/sow', { tasks: S.tasks, complete: complete === undefined ? S.complete : complete, updatedAt: S.updatedAt });
-      S.updatedAt = r.updatedAt; S.complete = r.complete; bust(); note = 'Saved'; dot();
+      const r = await api('PUT', '/bids/' + b.id + '/sow', { tasks: S.tasks, schedule: S.schedule, complete: complete === undefined ? S.complete : complete, updatedAt: S.updatedAt, suggestion: dismiss ? null : undefined });
+      S.updatedAt = r.updatedAt; S.complete = r.complete; if(r.drift) S.drift = r.drift; if(r.tasks) S.tasks = r.tasks; if(dismiss){ S.suggestion = null; dismiss = false; } bust(); note = 'Saved'; dot(); paintDrift(); paintRows(); paintSched();
     }catch(e){ note = e.message === 'changed_elsewhere' || e.status === 409 ? 'Someone else changed this. Reload the page to see their version.' : (e.message || 'Could not save.'); }
     saving = false; paintStatus(note); paintHead();
   }
@@ -1872,13 +1885,43 @@ async function sowPane(el, b, ro){
   function paintHead(){
     const h = $('#swHead'); if(!h) return; const n = count();
     h.innerHTML = `<h4 style="margin:0 0 4px">Scope of Work <span class="sw-chip ${S.complete ? 'ok' : 'no'}">${S.complete ? 'Complete' : (n ? 'Not marked complete' : 'Not started')}</span></h4>
-      <div class="es-hint">Break the job into itemized tasks. They carry into the Project Manager, who tracks each one from 0 to 100%. This bid cannot be handed off until the Scope of Work is marked complete.${ro ? ' <b>Read only: this bid was handed off, lost or archived.</b>' : ''}</div>`;
+      <div class="es-hint">Break the job into itemized tasks. They carry into the Project Manager, who tracks each one from 0 to 100%. This bid cannot be handed off until the Scope of Work is marked complete.${ro && !lockedOnly ? ' <b>Read only: this bid was handed off, lost or archived.</b>' : ''}</div>`;
     const m = $('#swMark'); if(m){ m.textContent = S.complete ? 'Reopen Scope of Work' : 'Mark Scope of Work Complete'; m.disabled = !n && !S.complete; }
+  }
+  function paintDrift(){
+    const d = $('#swDrift'); if(!d) return; if(lockedOnly){ d.innerHTML=''; return; } const dr = S.drift, n = dr.changed.length + dr.removed.length;
+    if(!n && !dr.added.length){ d.innerHTML = ''; return; }
+    d.innerHTML = `<div class="ho-warn" style="margin:0 0 10px">The estimate changed since these tasks were written${n ? ': <b>' + dr.changed.length + '</b> changed, <b>' + dr.removed.length + '</b> removed' : ''}${dr.added.length ? (n ? ', ' : ': ') + '<b>' + dr.added.length + '</b> new priced line' + (dr.added.length === 1 ? '' : 's') : ''}. Your tasks are kept. Look at the flagged ones, then mark the Scope of Work complete again.${dr.added.length && !ro ? ' <button class="btn small" id="swAddNew" type="button" style="margin-left:6px">Add the new lines as tasks</button>' : ''}</div>`;
+    const a = $('#swAddNew'); if(a) a.onclick = () => { dr.added.forEach(x => S.tasks.push({ id: uid(), title: x.title, detail: '', lineId: x.lineId, lineSig: x.sig })); S.drift.added = []; paintDrift(); paintRows(); later(); };
+  }
+  function paintSched(){
+    const h = $('#swSched'); if(!h) return; const c = S.schedule, sg = S.suggestion, ai = k => (c.fromAi || []).includes(k) ? ' <span class="sw-chip no" style="font-size:10.5px">AI suggested</span>' : '';
+    const dis = ro ? 'disabled' : '', fd = v => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(v || ''); return m ? m[2] + '/' + m[3] + '/' + m[1] : ''; };
+    h.innerHTML = `<h4 style="margin:0 0 4px">Scope &amp; Schedule</h4><div class="es-hint">This carries into the Project Manager with the hand-off. They can still change it. ${ro ? '' : '<button class="btn small" id="swAi" type="button" style="margin-left:6px" title="Reads the priced estimate and proposes crew, man-days and skillsets. You review it first.">Propose with AI</button><span id="swAiMsg" class="es-hint" style="margin-left:8px"></span>'}</div>
+      ${sg ? `<div class="ho-warn" style="margin:10px 0;background:#eef4ff;border-color:#b9cdf5;color:#1d2f5c"><b>AI suggestion</b> (${esc(sg.confidence || 'low')} confidence): crew <b>${sg.crewNeeded}</b>${sg.manDays != null ? ' · <b>' + sg.manDays + '</b> man-days' : ' · no basis for man-days'}${sg.plannedEnd ? ' · ends <b>' + esc(fd(sg.plannedEnd)) + '</b>' : ''}${sg.requiredSkills.length ? '<br>Skillsets: ' + sg.requiredSkills.map(esc).join(', ') : ''}<br><span style="opacity:.85">${esc(sg.basis || '')}</span>${ro ? '' : '<div style="margin-top:8px;display:flex;gap:8px"><button class="btn small primary" id="swAiUse" type="button">Use This</button><button class="btn small" id="swAiNo" type="button">Dismiss</button></div>'}</div>` : ''}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:10px">
+        <label style="font-size:12px;font-weight:600">Crew needed${ai('crewNeeded')}<input data-s="crewNeeded" type="number" min="1" step="1" value="${c.crewNeeded || 1}" ${dis} style="width:100%;margin-top:4px"></label>
+        <label style="font-size:12px;font-weight:600">Est. hours${ai('estimatedHours')}<input data-s="estimatedHours" type="number" min="0" step="0.5" value="${c.estimatedHours == null ? '' : c.estimatedHours}" placeholder="blank = full day" ${dis} style="width:100%;margin-top:4px"></label>
+        <label style="font-size:12px;font-weight:600">Man-days${ai('manDays')}<input data-s="manDays" type="number" min="0" step="0.5" value="${c.manDays == null ? '' : c.manDays}" placeholder="e.g. 24" ${dis} style="width:100%;margin-top:4px"></label>
+      </div>
+      <div class="es-hint" style="margin-top:6px">Man-days = total labor days for the whole job (3 people for 8 days = 24).</div>
+      <div style="font-size:12px;font-weight:600;margin:10px 0 6px">Required skillsets${ai('requiredSkills')}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">${S.skills.length ? S.skills.map(k => `<button type="button" class="btn small ${c.requiredSkills.includes(k) ? 'primary' : ''}" data-sk="${esc(k)}" aria-pressed="${c.requiredSkills.includes(k)}" ${dis}>${esc(k)}</button>`).join('') : '<span class="es-hint">No skillsets are defined yet. The Project Manager adds them under Crew &amp; Subs.</span>'}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:12px">
+        <label style="font-size:12px;font-weight:600">Planned start<input data-s="plannedStart" type="date" value="${esc(c.plannedStart || '')}" ${dis} style="width:100%;margin-top:4px"></label>
+        <label style="font-size:12px;font-weight:600">Planned end${ai('plannedEnd')}<input data-s="plannedEnd" type="date" value="${esc(c.plannedEnd || '')}" ${dis} style="width:100%;margin-top:4px"></label>
+      </div>`;
+    if(ro) return;
+    h.querySelectorAll('[data-s]').forEach(i => i.onchange = () => { const k = i.dataset.s; S.schedule[k] = i.type === 'date' ? i.value : (i.value === '' ? (k === 'crewNeeded' ? 1 : null) : Number(i.value)); S.schedule.fromAi = (S.schedule.fromAi || []).filter(x => x !== k); later(); paintSched(); });
+    h.querySelectorAll('[data-sk]').forEach(b2 => b2.onclick = () => { const k = b2.dataset.sk, a = S.schedule.requiredSkills; S.schedule.requiredSkills = a.includes(k) ? a.filter(x => x !== k) : a.concat(k); S.schedule.fromAi = (S.schedule.fromAi || []).filter(x => x !== 'requiredSkills'); later(); paintSched(); });
+    const go = $('#swAi'); if(go) go.onclick = async () => { go.disabled = true; $('#swAiMsg').textContent = 'Reading the estimate…'; try{ const r = await api('POST', '/bids/' + b.id + '/sow/suggest', {}); S.suggestion = r.suggestion; paintSched(); }catch(e){ go.disabled = false; $('#swAiMsg').textContent = e.message || 'The AI could not answer. Try again.'; } };
+    const use = $('#swAiUse'); if(use) use.onclick = () => { const g = S.suggestion; Object.assign(S.schedule, { crewNeeded: g.crewNeeded, estimatedHours: g.estimatedHours, manDays: g.manDays, requiredSkills: g.requiredSkills.slice(), fromAi: ['crewNeeded', 'manDays', 'requiredSkills'].concat(g.estimatedHours != null ? ['estimatedHours'] : [], g.plannedEnd ? ['plannedEnd'] : []) }); if(g.plannedStart && !S.schedule.plannedStart) S.schedule.plannedStart = g.plannedStart; if(g.plannedEnd) S.schedule.plannedEnd = g.plannedEnd; dismiss = true; later(); paintSched(); };
+    const no = $('#swAiNo'); if(no) no.onclick = () => { dismiss = true; S.suggestion = null; later(); paintSched(); };
   }
   function paintRows(){
     const box = $('#swRows'); if(!box) return;
     box.innerHTML = S.tasks.length ? S.tasks.map((t, i) => `<div class="sw-row" data-i="${i}"><div class="sw-n">${i + 1}</div>
-      <div><input class="sw-t" data-f="title" value="${esc(t.title || '')}" placeholder="Task, e.g. Set and bolt structural steel" ${ro ? 'disabled' : ''}><textarea class="sw-d" data-f="detail" placeholder="Details (optional)" ${ro ? 'disabled' : ''}>${esc(t.detail || '')}</textarea></div>
+      <div>${S.drift.removed.includes(t.id) ? '<div class="sw-flag" style="font-size:11.5px;color:#B3261E;font-weight:600">Removed from the estimate: keep or delete this task</div>' : S.drift.changed.includes(t.id) ? '<div class="sw-flag" style="font-size:11.5px;color:#8A5B00;font-weight:600">The estimate line changed: check this task</div>' : ''}<input class="sw-t" data-f="title" value="${esc(t.title || '')}" placeholder="Task, e.g. Set and bolt structural steel" ${ro ? 'disabled' : ''}><textarea class="sw-d" data-f="detail" placeholder="Details (optional)" ${ro ? 'disabled' : ''}>${esc(t.detail || '')}</textarea></div>
       ${ro ? '<span></span>' : `<div class="sw-act"><button type="button" data-up title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" data-dn title="Move down" ${i === S.tasks.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-rm title="Remove">✕</button></div>`}</div>`).join('') : '<div class="es-hint" style="padding:8px 0">No tasks yet. Add them one at a time, paste a list, or start from the estimate lines.</div>';
     box.querySelectorAll('.sw-row').forEach(row => { const i = +row.dataset.i;
       row.querySelectorAll('[data-f]').forEach(inp => inp.oninput = () => { S.tasks[i][inp.dataset.f] = inp.value; later(); });
@@ -1888,12 +1931,12 @@ async function sowPane(el, b, ro){
       if(rm) rm.onclick = () => { if(!(S.tasks[i].title || '').trim() || confirm('Remove this task?')){ S.tasks.splice(i, 1); paintRows(); later(); } };
     });
   }
-  el.innerHTML = `<div class="sw-wrap"><div class="es-card" id="swHead" style="margin-bottom:12px"></div>
-    <div class="es-card"><div id="swRows"></div>
+  el.innerHTML = `<div class="sw-wrap"><div class="es-card" id="swSched" style="margin-bottom:12px"></div><div class="es-card" id="swHead" style="margin-bottom:12px"></div>
+    <div class="es-card"><div id="swDrift"></div><div id="swRows"></div>
     ${ro ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn small primary" id="swAdd" type="button">+ Add Task</button><button class="btn small" id="swPaste" type="button">Paste A List</button><button class="btn small" id="swSeed" type="button" title="Adds one task for each line of the estimate">Start From Estimate Lines</button></div>
       <div id="swPasteBox" style="display:none;margin-top:10px"><textarea id="swPasteTxt" style="width:100%;min-height:120px" placeholder="One task per line"></textarea><div style="margin-top:6px;display:flex;gap:8px"><button class="btn small primary" id="swPasteGo" type="button">Add These Tasks</button><button class="btn small ghost" id="swPasteX" type="button">Cancel</button></div></div>`}</div>
     ${ro ? '' : `<div style="display:flex;gap:12px;align-items:center;margin-top:12px"><button class="btn primary" id="swMark" type="button"></button><span id="swStatus" class="es-hint" style="margin:0"></span></div>`}</div>`;
-  paintHead(); paintRows(); dot();
+  paintHead(); paintSched(); paintDrift(); paintRows(); dot();
   if(ro) return;
   const addTasks = list => { list.map(x => String(x).replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()).filter(Boolean).forEach(t => S.tasks.push({ id: uid(), title: t.slice(0, 200), detail: '' })); paintRows(); later(); };
   $('#swAdd').onclick = () => { S.tasks.push({ id: uid(), title: '', detail: '' }); paintRows(); const r = $('#swRows').querySelectorAll('.sw-t'); if(r.length) r[r.length - 1].focus(); };
@@ -1901,10 +1944,10 @@ async function sowPane(el, b, ro){
   $('#swPasteX').onclick = () => { $('#swPasteBox').style.display = 'none'; };
   $('#swPasteGo').onclick = () => { addTasks($('#swPasteTxt').value.split(/\r?\n/)); $('#swPasteTxt').value = ''; $('#swPasteBox').style.display = 'none'; };
   $('#swSeed').onclick = async () => {
-    try{ const r = await api('GET', '/bids/' + b.id + '/estimate'); const ls = (r.estimate && r.estimate.lines || []).map(l => String(l.title || '').trim()).filter(Boolean);
+    try{ const r = await api('GET', '/bids/' + b.id + '/estimate'); const ls = (r.estimate && r.estimate.lines || []).filter(l => String(l.title || '').trim() && !l.alt);
       if(!ls.length){ alert('The estimate has no lines yet.'); return; }
-      const have = new Set(S.tasks.map(t => (t.title || '').trim().toLowerCase())); const add = ls.filter(t => !have.has(t.toLowerCase()));
-      if(!add.length){ alert('Every estimate line is already a task.'); return; } addTasks(add);
+      const have = new Set(S.tasks.map(t => (t.title || '').trim().toLowerCase())); const add = ls.filter(l => !have.has(String(l.title).trim().toLowerCase()));
+      if(!add.length){ alert('Every estimate line is already a task.'); return; } add.forEach(l => S.tasks.push({ id: uid(), title: String(l.title).trim().slice(0, 200), detail: '', lineId: String(l.id || ''), lineSig: sig(l) })); paintRows(); later();
     }catch(e){ alert('Could not read the estimate.'); }
   };
   $('#swMark').onclick = async () => {
@@ -1919,7 +1962,8 @@ async function handoffBox(b, el){
   const key = b.id + ':' + b.status + ':' + (b.projectId || '');
   let h = HO_CACHE[key]; if(!h){ try{ h = await api('GET', '/bids/' + b.id + '/handoff'); }catch(e){ return; } HO_CACHE[key] = h; }
   if(!$('#hoBox')) return;
-  { const nb = $('#esNextBox'); if(nb){ nb.innerHTML = esNextHtml(b, h); esNextWire(nb.parentNode || document); } }
+  { const nb = $('#esNextBox'); if(nb){ nb.innerHTML = esBoxHtml(b, h); esNextWire(nb.parentNode || document); } }
+  if(BID_TAB !== 'sow'){ box.innerHTML = ''; return; }   // the hand-off itself lives on the Scope & Handoff tab
   const p = h.preview;
   if(h.projectId){
     box.innerHTML = `<div class="es-card" style="border-left:4px solid #1E8449"><h4>Handed Off to the Project Manager${b.code ? ` <span class="bp-code">${esc(b.code)}</span>` : ''}</h4><div class="es-hint">This estimate is now the locked original contract. Later changes are made by the PM as change orders.</div><a class="btn small" href="/pm">Open Project Manager</a></div><div id="gcBox"></div>`;
@@ -2379,7 +2423,7 @@ async function catalog(el){
         box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.30.2 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.31.0 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });
@@ -2702,19 +2746,31 @@ function esNextHtml(b, h){
   if(b.status === 'Bidding' && rw && !b.projectId) out += '<a id="esUnmark" class="es-sub-note" style="cursor:pointer;text-decoration:underline;display:block;margin-top:6px">Move back to Draft</a>';
   return out;
 }
+function esBoxHtml(b, h){ return BID_TAB === 'sow' ? esNextHtml(b, h) : esCompactHtml(b, h); }
+function esCompactHtml(b, h){
+  const fd = v => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
+  const rw = canWrite(), off = !!(b.projectId || (h && h.projectId)), won = b.status === 'Won', sowDone = !!(h && h.sow && h.sow.complete);
+  const head = off ? 'Handed off' : won ? 'Won' + (b.decidedOn ? ' · ' + esc(fd(b.decidedOn)) : '') : 'Submitted' + (b.bidSubmitted ? ' · ' + esc(fd(b.bidSubmitted)) : '');
+  const next = off ? 'Next: add the GC contract PDF when it arrives.' : !won ? 'Next: waiting on the GC.' : sowDone ? 'Next: hand off to the Project Manager.' : 'Next: fill out the Scope &amp; Schedule and the Scope of Work.';
+  return '<div class="es-sub-state">' + head + '</div><div class="es-hint" style="margin:4px 0 0;font-weight:600">' + next + '</div>'
+    + (!won && rw && !b.projectId ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="es-bigbtn es-bluebtn" id="esWon" type="button" style="flex:1">Mark As Won</button><button class="btn" id="esLost" type="button" style="flex:1;margin-top:0">Mark As Lost</button></div>' : '')
+    + '<button class="' + (won && !off ? 'es-bigbtn es-bluebtn' : 'btn') + '" id="esNxOpen" type="button" style="margin-top:8px;' + (won && !off ? '' : 'width:100%') + '">Open Scope &amp; Handoff →</button>'
+    + (b.status === 'Bidding' && rw && !b.projectId ? '<a id="esUnmark" class="es-sub-note" style="cursor:pointer;text-decoration:underline;display:block;margin-top:6px">Move back to Draft</a>' : '');
+}
 function esNextWire(el){
   const on = (sel, fn) => { const x = el.querySelector(sel); if(x) x.onclick = fn; };
   on('#esUnmark', () => esSetStatus(el, 'Draft'));
   on('#esWon', () => { if(confirm('Mark this bid as Won? You then fill out the Scope of Work and hand off to the Project Manager.')) esSetStatus(el, 'Won'); });
   on('#esLost', () => { if(confirm('Mark this bid as Lost? It moves to Archive and stays exactly as it was submitted.')) esSetStatus(el, 'Lost'); });
-  on('#esNxSow', () => { BID_TAB = 'sow'; render(); });
+  on('#esNxSow', () => { if(BID_TAB === 'sow'){ const x = document.getElementById('sowPane2'); if(x) x.scrollIntoView({ behavior: 'smooth', block: 'start' }); } else { BID_TAB = 'sow'; render(); } });
+  on('#esNxOpen', () => { BID_TAB = 'sow'; render(); });
   on('#esNxHand', () => { const x = document.getElementById('hoBox'); if(x) x.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
 }
 function esSubmitCard(){
   const b = EST.bid; if(!b) return '';
   const fd = v => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
   if(b.status === 'Draft') return EST.ro || !canWrite() ? '' : `<div class="es-card es-submit"><button class="es-bigbtn es-bluebtn" id="esMark" type="button" title="Moves this bid from Draft to Submitted">Mark As Submitted</button></div>`;
-  if(b.status === 'Bidding' || b.status === 'Won') return `<div class="es-card es-submit done" id="esNextBox">${esNextHtml(b, HO_CACHE[b.id + ':' + b.status + ':' + (b.projectId || '')])}</div>`;
+  if(b.status === 'Bidding' || b.status === 'Won') return `<div class="es-card es-submit done" id="esNextBox">${esBoxHtml(b, HO_CACHE[b.id + ':' + b.status + ':' + (b.projectId || '')])}</div>`;
   return `<div class="es-card es-submit done"><div class="es-sub-state">${b.status === 'Bidding' ? 'Submitted' : esc(b.status)}${b.bidSubmitted ? ' · ' + esc(fd(b.bidSubmitted)) : ''}</div>${b.status === 'Bidding' && canWrite() && !EST.bid.projectId ? '<a id="esUnmark" class="es-sub-note" style="cursor:pointer;text-decoration:underline">Move back to Draft</a>' : ''}</div>${false ? `<div class="es-card" style="margin-top:12px"><h4>When the GC decides</h4><div class="es-hint">Record the answer here. <b>Won</b> opens the hand-off to the Project Manager below. <b>Lost</b> keeps the bid on file (under Archive) and counts it in your win rate.</div><div style="display:flex;gap:8px;margin-top:8px"><button class="es-bigbtn es-bluebtn" id="esWon" type="button" style="flex:1">Mark As Won</button><button class="btn" id="esLost" type="button" style="flex:1">Mark As Lost</button></div></div>` : ''}`;}
 // Second layer before a bid is submitted: it locks the bid, so the Estimator confirms once more.
 function esConfirmSubmit(){
