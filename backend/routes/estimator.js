@@ -889,6 +889,25 @@ router.get('/catalog/export', PB_R, wrap(async (req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8'); res.setHeader('Content-Disposition', 'attachment; filename="catalog.csv"');
   res.send('\ufeff' + [cols].concat(data).map(r => r.map(q).join(',')).join('\r\n'));
 }));
+// Empty Trash (Builder only): permanently deletes trashed catalog items that no bid or estimate uses. Preview first, then confirm.
+async function trashPlan(){
+  const [items] = await pool.query('SELECT id, name, category FROM est_catalog WHERE active = 0');
+  if(!items.length) return { items: [], kept: [] };
+  const [docs] = await pool.query('SELECT doc FROM est_estimates'); const used = new Set();
+  for(const d of docs){ const t = String(d.doc || ''); const re = /"catalogId"\s*:\s*"?(\d+)/g; let m; while((m = re.exec(t))) used.add(Number(m[1])); }
+  return { items: items.filter(i => !used.has(Number(i.id))), kept: items.filter(i => used.has(Number(i.id))) };
+}
+router.get('/catalog/trash', PB_R, builderOnly, wrap(async (req, res) => { const p = await trashPlan(); res.json({ deletable: p.items.length, keptInUse: p.kept.length }); }));
+router.post('/catalog/trash/empty', PB_W, builderOnly, wrap(async (req, res) => {
+  const p = await trashPlan(); if(!req.body || req.body.confirm !== 'DELETE') return res.status(400).json({ error: 'confirm required' });
+  const ids = p.items.map(i => Number(i.id)); let n = 0;
+  for(let i = 0; i < ids.length; i += 200){ const part = ids.slice(i, i + 200);
+    await pool.query('DELETE FROM est_catalog_images WHERE item_id IN (?)', [part]).catch(() => {});
+    await pool.query('DELETE FROM est_catalog_stats WHERE item_id IN (?)', [part]).catch(() => {});
+    const [r] = await pool.query('DELETE FROM est_catalog WHERE active = 0 AND id IN (?)', [part]); n += r.affectedRows || 0; }
+  await audit(req.user, 'catalog.empty_trash', 'catalog', 0, { deleted: n, keptInUse: p.kept.length, names: p.items.slice(0, 50).map(i => i.name) }, req.ip);
+  res.json({ ok: true, deleted: n, keptInUse: p.kept.length });
+}));
 // Catalog from history (Builder only): preview what every bid can teach the catalog, apply the ticked items, undo a run.
 const catHist = require('../lib/catalogHistory');
 router.get('/catalog/history', PB_R, builderOnly, wrap(async (req, res) => { res.json(Object.assign(await catHist.scan(pool), { runs: await catHist.runs(pool) })); }));

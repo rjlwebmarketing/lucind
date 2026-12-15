@@ -1022,7 +1022,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.28.0"></script>
+<script src="/app/media.js?v=10.28.1"></script>
 <script src="/app/estimate-print.js?v=10.16.0"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -2341,6 +2341,7 @@ async function catalog(el){
     const bubbles = C.categories.filter(c => pool.some(i => i.category === c) || c === catF || !q);
     const items = catF === '__trash' ? trash : catF === 'all' ? pool : pool.filter(i => i.category === catF);
     el.innerHTML = `<div class="page-head"><div><h2>Catalog</h2></div>${ro ? '' : '<div style="display:flex;gap:8px">' + (ME && ME.role === 'builder' ? '<button class="btn" id="cHist" type="button" title="Reads every bid to propose new catalog items and prices from what was actually charged. Preview first; can be undone.">Build from the bids</button>' : '') + '<button class="btn" id="cExp" type="button" title="Download the whole catalog as an Excel file">Export to Excel</button><button class="btn primary" id="cNew" type="button">+ New Item</button><button class="btn" id="cCats" type="button">+ New Category</button></div>'}</div><div id="catHistBox"></div>
+      ${catF === '__trash' && !ro && ME && ME.role === 'builder' && trash.length ? '<div class="panel" style="margin-bottom:12px"><div class="panel-body" style="padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:13px"><span>Items in Trash stay hidden and can be restored. Builder only: permanently delete the ones no bid uses.</span><button class="btn small" id="cEmpty" type="button">Empty Trash…</button></div></div>' : ''}
       
       <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center"><button class="btn small ${catF === 'all' ? 'primary' : ''}" data-cf="all">All <span style="opacity:.7">${pool.length}</span></button>${bubbles.map(c => `<button class="btn small ${catF === c ? 'primary' : ''}" data-cf="${esc(c)}">${esc(c)} <span style="opacity:.7">${pool.filter(i => i.category === c).length}</span></button>`).join('')}<button class="btn small ${catF === '__trash' ? 'primary' : ''}" data-cf="__trash" title="Items that were trashed. They stay on the estimates that used them and can be restored.">${TRASH_SVG} Trash <span style="opacity:.7">${trash.length}</span></button>
         <input id="cQ" type="search" placeholder="Search name, stock #, description…" value="${esc(q)}" aria-label="Search the catalog" style="flex:1;min-width:220px;max-width:420px;margin-left:auto;padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px"></div>
@@ -2351,6 +2352,9 @@ async function catalog(el){
         ${ro ? '' : `<div class="act"><button class="btn small ghost" data-${i.active ? 'ret' : 'res'}="${i.id}" type="button">${i.active ? TRASH_SVG + ' Trash' : 'Restore'}</button></div>`}</div>`).join('')}</div>` : '<div class="empty" style="padding:30px">No catalog items match.</div>'}`;
     const fq = $('#cQ'); fq.oninput = () => { q = fq.value.toLowerCase(); const pos = fq.selectionStart; draw(); const n = $('#cQ'); n.focus(); n.setSelectionRange(pos, pos); };
     el.querySelectorAll('[data-cf]').forEach(x => x.onclick = () => { catF = x.dataset.cf; draw(); });
+    const ce2 = $('#cEmpty'); if(ce2) ce2.onclick = async () => { try{ const p = await api('GET', '/catalog/trash'); if(!p.deletable) return showToast('Nothing to delete: every item in Trash is used on a bid.');
+      const t = prompt('Permanently delete ' + p.deletable + ' item(s) from Trash' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '? This cannot be undone.\nType DELETE to confirm.'); if(t !== 'DELETE') return;
+      const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); showToast(r.deleted + ' item(s) deleted.'); await reload(); }catch(e){ showToast('Could not empty Trash: ' + (e.message || e)); } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });
