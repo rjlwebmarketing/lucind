@@ -18,36 +18,66 @@ const DEF_SCOPE = 'Structural Steel';
 const rowLive = r => !(r && r.catalogId && Number(r.qty) === 0);
 const usedLine = l => !l.skey || Number(l.amount) > 0 || (l.rows || []).some(r => rowLive(r) && String(r.text || '').trim());
 const lineScope = l => String(l.scope || DEF_SCOPE).slice(0, 80);
-// Pure: the estimate's scopes of work, each with its own subtotal and tax. One scope: the estimate tax is that scope's tax.
-function scopeBreak(doc){
-  const ls = (Array.isArray(doc.lines) ? doc.lines : []).filter(usedLine), names = [...new Set(ls.map(lineScope))], multi = names.length > 1;
-  return names.map(name => {
-    const sub = r2(ls.filter(l => lineScope(l) === name).reduce((a, l) => a + (Number(l.amount) || 0), 0));
-    const tax = multi ? r2((doc.scopeTax || {})[name]) : r2(doc.tax);
-    return { scope: name, subtotal: sub, tax, total: r2(sub + tax), lines: ls.filter(l => lineScope(l) === name).length };
-  });
+const isGenL = l => !!l && l.kind === 'general';
+// General (mobilization, fuel, man-days, admin) is priced per tab: the Master has its own General for the whole job, and each scope tab (a split) has its own General line(s) marked forScope.
+// The Master is its own price on purpose: doing everything together does not cost the same as the parts added up.
+function shareOut(total, weights){   // only for an older estimate that has no scope tabs yet: General shared by each scope's own lines
+  const n = weights.length, sum = weights.reduce((a, w) => a + w, 0), out = []; let left = r2(total);
+  weights.forEach((w, i) => { const v = i === n - 1 ? left : r2(sum > 0 ? total * w / sum : total / n); out.push(v); left = r2(left - v); });
+  return out;
 }
+// Pure: the estimate priced two ways. `master` = the whole job. `scopes` = each scope on its own (own lines + that scope's own General), each with its own tax.
+function pricing(doc){
+  const used = (Array.isArray(doc.lines) ? doc.lines : []).filter(usedLine), ml = used.filter(l => !l.forScope), sg = used.filter(l => isGenL(l) && l.forScope);
+  const rest = ml.filter(l => !isGenL(l)), gen = rest.length ? ml.filter(isGenL) : [], ls = rest.length ? rest : ml;
+  const names = [...new Set(ls.map(lineScope))], multi = names.length > 1;
+  const own = names.map(n => r2(ls.filter(l => lineScope(l) === n).reduce((a, l) => a + (Number(l.amount) || 0), 0)));
+  const G = r2(gen.reduce((a, l) => a + (Number(l.amount) || 0), 0)), fb = shareOut(G, own);
+  const scopes = names.map((name, i) => {
+    const sGen = multi ? sg.filter(l => l.forScope === name) : [], has = sGen.length > 0, g = !multi ? G : has ? r2(sGen.reduce((a, l) => a + (Number(l.amount) || 0), 0)) : fb[i];
+    const mTax = multi ? r2((doc.scopeTax || {})[name]) : r2(doc.tax), sTax = multi ? r2(((doc.splitTax || {})[name] != null ? doc.splitTax[name] : (doc.scopeTax || {})[name])) : r2(doc.tax), sub = r2(own[i] + g);
+    return { scope: name, own: own[i], general: g, hasSplit: has, subtotal: sub, tax: sTax, total: r2(sub + sTax), masterTax: mTax, lines: ls.filter(l => lineScope(l) === name).length };
+  });
+  const mSub = r2(own.reduce((a, v) => a + v, 0) + G), mTax = r2(scopes.reduce((a, x) => a + x.masterTax, 0));
+  return { multi, scopes, master: { general: G, subtotal: mSub, tax: mTax, total: r2(mSub + mTax) } };
+}
+// Pure: each scope's own price (a split). One scope: the estimate tax is that scope's tax.
+function scopeBreak(doc){ return pricing(doc).scopes; }
 
 // Pure: the estimate document -> the contract block that lives on project.money.
-// `scopes` (optional array of scope names) hands off only those scopes: a partial award, e.g. roofing only.
+// `scopes` (optional array of scope names) hands off only those scopes: a partial award. Every scope (or none named) = the whole job, at the Master price.
 function contractFrom(bid, doc, who, now, scopes){
-  const all = scopeBreak(doc), pick = Array.isArray(scopes) && scopes.length ? all.filter(x => scopes.includes(x.scope)) : all;
-  const keep = new Set(pick.map(x => x.scope)), multi = all.length > 1;
-  const lines = (doc.lines || []).filter(l => usedLine(l) && keep.has(lineScope(l))).map((l, i) => {
-    const o = { id: rid('cl'), estLineId: String(l.id || ''), no: i + 1, title: String(l.title || '').slice(0, 400), amount: r2(l.amount), rows: (l.rows || []).filter(rowLive).map(r => ({ text: String(r.text || '').slice(0, 600), head: !!r.head })) };
+  const P = pricing(doc), all = P.scopes, pick = Array.isArray(scopes) && scopes.length ? all.filter(x => scopes.includes(x.scope)) : all;
+  const multi = all.length > 1, whole = !multi || pick.length === all.length, keep = new Set(pick.map(x => x.scope));
+  const used = (doc.lines || []).filter(usedLine), ml = used.filter(l => !l.forScope), rest = ml.filter(l => !isGenL(l)), gen = rest.length ? ml.filter(isGenL) : [], sg = used.filter(l => isGenL(l) && l.forScope), src = [];
+  if(!multi) used.filter(l => !l.forScope && keep.has(lineScope(l))).forEach(l => src.push({ l, amount: r2(l.amount), scope: lineScope(l) }));
+  else if(whole){ gen.forEach(l => src.push({ l, amount: r2(l.amount), scope: 'General' })); rest.forEach(l => src.push({ l, amount: r2(l.amount), scope: lineScope(l) })); }
+  else{
+    const G = r2(gen.reduce((a, l) => a + (Number(l.amount) || 0), 0));
+    pick.forEach(x => {
+      if(x.hasSplit) sg.filter(l => l.forScope === x.scope).forEach(l => src.push({ l, amount: r2(l.amount), scope: x.scope }));
+      else if(gen.length && x.general > 0){ let run = 0; gen.forEach((g, gi) => { const amt = gi === gen.length - 1 ? r2(x.general - run) : r2(G ? (Number(g.amount) || 0) * x.general / G : 0); run = r2(run + amt); src.push({ l: g, amount: amt, scope: x.scope }); }); }
+      rest.filter(l => lineScope(l) === x.scope).forEach(l => src.push({ l, amount: r2(l.amount), scope: x.scope }));
+    });
+  }
+  const lines = src.map(({ l, amount, scope }, i) => {
+    const o = { id: rid('cl'), estLineId: String(l.id || ''), no: i + 1, title: String(l.title || '').slice(0, 400), amount, rows: (l.rows || []).filter(rowLive).map(r => ({ text: String(r.text || '').slice(0, 600), head: !!r.head })) };
     o.payAppTitle = o.title;   // what the pay app calls it; the PM-side wording can be shortened later without touching the estimate wording
-    if(multi) o.scope = lineScope(l);
+    if(multi) o.scope = scope;
     if(l.alt) o.label = String(l.alt).slice(0, 80);
     return o;
   });
-  const subtotal = r2(lines.reduce((a, l) => a + l.amount, 0)), tax = r2(pick.reduce((a, x) => a + x.tax, 0));
+  const subtotal = r2(lines.reduce((a, l) => a + l.amount, 0)), tax = whole && multi ? P.master.tax : r2(pick.reduce((a, x) => a + x.tax, 0));
   const c = {
-    locked: true,
+    locked: true, whole,
     source: { bidId: Number(bid.id), estimateNumber: String(doc.number || ''), estimateDate: String(doc.date || ''), handedOffAt: now, handedOffBy: who },
     lines, subtotal, tax, total: r2(subtotal + tax),
     preparedFor: doc.preparedFor || null, notes: Array.isArray(doc.notes) ? doc.notes.slice(0, 40) : []
   };
-  if(multi) c.scopes = pick.map(x => ({ scope: x.scope, subtotal: x.subtotal, tax: x.tax, total: x.total }));
+  if(multi){
+    if(whole){ c.scopes = (P.master.general > 0 ? [{ scope: 'General', subtotal: P.master.general, tax: 0, total: P.master.general }] : []).concat(all.map(x => ({ scope: x.scope, subtotal: x.own, tax: x.masterTax, total: r2(x.own + x.masterTax) }))); }
+    else c.scopes = pick.map(x => ({ scope: x.scope, subtotal: x.subtotal, tax: x.tax, total: x.total }));
+  }
   return c;
 }
 
@@ -106,4 +136,4 @@ async function addToBoard(project, role){
   const e = new Error('busy'); e.status = 503; throw e;
 }
 
-module.exports = { scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };
+module.exports = { pricing, scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };

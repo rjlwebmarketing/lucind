@@ -313,7 +313,7 @@ router.put('/bids/:id/estimate', W, wrap(async (req, res) => {
     await pool.query('UPDATE est_estimates SET doc = ?, updated_at = ?, updated_by = ? WHERE bid_id = ?', [doc, now, req.user.name, id]);
   }else await pool.query('INSERT INTO est_estimates (bid_id, doc, updated_at, updated_by) VALUES (?, ?, ?, ?)', [id, doc, now, req.user.name]);
   await syncBidAmount(id, est);   // the bid's price (header, monthly totals) always follows the estimate while the bid is a Draft or Submitted
-  const sub = est.lines.reduce((a, l) => a + (Number(l.amount) || 0), 0);
+  const sub = est.lines.filter(l => !l.forScope).reduce((a, l) => a + (Number(l.amount) || 0), 0);
   const what = estDiff(prev, est);   // opening and closing a box, or adding then deleting a line, changes nothing: no history entry
   if(what.length) await history(id, req.user, 'estimate', { what: what.slice(0, 25), more: what.length > 25 ? what.length - 25 : undefined, lines: est.lines.length, subtotal: Math.round(sub * 100) / 100 });
   await audit(req.user, 'estimator.estimate_save', 'bid', id, { lines: est.lines.length }, req.ip);
@@ -325,7 +325,7 @@ async function syncBidAmount(id, est){
   try{
     const [b] = await pool.query('SELECT status, amount, legacy_number, merged_into, full_amount FROM est_bids WHERE id = ?', [id]);
     if(!b.length || b[0].legacy_number || b[0].merged_into || Number(b[0].full_amount) || !['Draft', 'Bidding'].includes(b[0].status)) return;
-    const total = Math.round(handoff.scopeBreak(est).reduce((a, x) => a + x.total, 0) * 100) / 100;
+    const total = handoff.pricing(est).master.total;   // the bid's price is the Master (whole job) price
     if(Math.abs(total - (Number(b[0].amount) || 0)) > 0.004) await pool.query('UPDATE est_bids SET amount = ?, updated_at = ? WHERE id = ?', [total, Date.now(), id]);
   }catch(e){ console.error('[amount-sync]', e.message); }
 }
@@ -356,7 +356,7 @@ const livePriced = l => l && !l.alt && ((Number(l.amount) || 0) > 0) && String(l
 // What changed in the estimate since each task was written (a clone/revision): tasks are kept, only flagged for a quick look.
 async function sowDrift(bidId, tasks){
   const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [bidId]); let doc = null; try{ doc = e.length ? JSON.parse(e[0].doc) : null; }catch(x){}
-  const lines = doc && Array.isArray(doc.lines) ? doc.lines : [], by = new Map(lines.map(l => [String(l.id || ''), l])), linked = new Set(tasks.filter(t => t.lineId).map(t => t.lineId));
+  const lines = doc && Array.isArray(doc.lines) ? doc.lines.filter(l => !l.forScope) : [], by = new Map(lines.map(l => [String(l.id || ''), l])), linked = new Set(tasks.filter(t => t.lineId).map(t => t.lineId));
   const changed = [], removed = [];
   for(const t of tasks){ if(!t.lineId) continue; const l = by.get(t.lineId); if(!l || !livePriced(l)) removed.push(t.id); else if(t.lineSig && t.lineSig !== lineSig(l)) changed.push(t.id); }
   const added = lines.filter(l => livePriced(l) && l.id && !linked.has(String(l.id))).map(l => ({ lineId: String(l.id), title: String(l.title).trim().slice(0, 200), sig: lineSig(l) }));
@@ -379,7 +379,7 @@ router.post('/bids/:id/sow/suggest', W, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0; const key = process.env.ANTHROPIC_API_KEY; if(!key) return res.status(503).json({ error: 'ai_not_configured', message: 'The AI key is not set up on the server yet.' });
   const [b] = await pool.query('SELECT name, customer, city, state, start_date, end_date FROM est_bids WHERE id = ?', [id]); if(!b.length) return res.status(404).json({ error: 'not_found' });
   const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [id]); let doc = null; try{ doc = e.length ? JSON.parse(e[0].doc) : null; }catch(x){}
-  const lines = doc && Array.isArray(doc.lines) ? doc.lines.filter(livePriced) : []; if(!lines.length) return res.status(400).json({ error: 'no_estimate', message: 'The estimate has no priced lines yet.' });
+  const lines = doc && Array.isArray(doc.lines) ? doc.lines.filter(l => !l.forScope).filter(livePriced) : []; if(!lines.length) return res.status(400).json({ error: 'no_estimate', message: 'The estimate has no priced lines yet.' });
   const skills = await boardSkills(), ai = require('../lib/estimatorAi'), cur = await readSow(id);
   const txt = lines.map(l => '- ' + String(l.title).trim() + ' ($' + (Number(l.amount) || 0).toFixed(2) + ')' + ((l.rows || []).filter(r => r && String(r.text || '').trim()).slice(0, 8).map(r => '\n    ' + String(r.text).trim().slice(0, 240) + (Number(r.qty) ? ' [qty ' + r.qty + (r.price ? ' x $' + r.price : '') + ']' : '')).join(''))).join('\n').slice(0, 24000);
   const tool = { name: 'propose_schedule', description: 'Propose the crew, labor and skillsets for the job described by the estimate.', input_schema: { type: 'object', properties: {
@@ -395,6 +395,34 @@ router.post('/bids/:id/sow/suggest', W, wrap(async (req, res) => {
   const sug = { crewNeeded: sc.crewNeeded, estimatedHours: sc.estimatedHours, manDays: sc.manDays, requiredSkills: sc.requiredSkills, plannedStart: start, plannedEnd: end, basis: String(out.basis || '').slice(0, 600), confidence: ['low', 'medium', 'high'].includes(out.confidence) ? out.confidence : 'low', at: Date.now() };
   await pool.query('INSERT INTO est_sow (bid_id, doc, complete, updated_at, updated_by) VALUES (?, ?, 0, ?, ?) ON DUPLICATE KEY UPDATE doc = VALUES(doc)', [id, JSON.stringify({ tasks: cur.tasks, schedule: cur.schedule, suggestion: sug }), Date.now(), req.user.name]);   // updated_at is left alone so an open Scope of Work page does not think someone else edited it
   res.json({ ok: true, suggestion: sug });
+}));
+// Scope tabs: a first pass at each scope's own General quantities (the Estimator reviews and edits every number afterwards).
+// The Master's General is priced for the whole job. A scope sold alone has its own mobilizations, days and equipment, and some lines may not apply to it at all (quantity 0).
+router.post('/bids/:id/estimate/scope-quantities', W, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0, key = process.env.ANTHROPIC_API_KEY; if(!key) return res.status(503).json({ error: 'ai_not_configured', message: 'The AI key is not set up on the server yet.' });
+  const [b] = await pool.query('SELECT name, customer, city, state FROM est_bids WHERE id = ?', [id]); if(!b.length) return res.status(404).json({ error: 'not_found' });
+  const body = req.body || {}, str = (v, n) => String(v == null ? '' : v).slice(0, n), num = v => Math.round((Number(v) || 0) * 100) / 100;
+  const scopes = (Array.isArray(body.scopes) ? body.scopes : []).slice(0, 6).map(sc => ({ scope: str(sc.scope, 80),
+    lines: (Array.isArray(sc.lines) ? sc.lines : []).slice(0, 40).map(l => ({ title: str(l.title, 200), amount: num(l.amount), rows: (Array.isArray(l.rows) ? l.rows : []).slice(0, 12).map(t => str(t, 240)) })),
+    rows: (Array.isArray(sc.rows) ? sc.rows : []).slice(0, 40).map(r => ({ id: str(r.id, 60), text: str(r.text, 300), qty: Math.max(0, Math.round(Number(r.qty) || 0)), price: num(r.price) })).filter(r => r.id) })).filter(sc => sc.scope && sc.rows.length);
+  if(!scopes.length) return res.status(400).json({ error: 'nothing_to_do', message: 'No scope has catalog General rows to size.' });
+  const master = (Array.isArray(body.master) ? body.master : []).slice(0, 40).map(r => ({ text: str(r.text, 300), qty: Math.max(0, Math.round(Number(r.qty) || 0)), price: num(r.price) }));
+  const ai = require('../lib/estimatorAi');
+  const tool = { name: 'propose_scope_quantities', description: 'Propose the General quantities for each scope priced on its own.', input_schema: { type: 'object', properties: {
+    scopes: { type: 'array', items: { type: 'object', properties: { scope: { type: 'string' }, summary: { type: 'string', description: 'One or two plain sentences: what drove this scope\'s numbers and what is a guess' },
+      rows: { type: 'array', items: { type: 'object', properties: { id: { type: 'string', description: 'The row id exactly as given' }, qty: { type: 'integer', minimum: 0, description: 'Quantity for this scope alone. 0 when the line does not apply to this scope.' }, why: { type: 'string', description: 'A few words' } }, required: ['id', 'qty'] } } }, required: ['scope', 'rows'] } } }, required: ['scopes'] } };
+  const system = 'You help the estimator at a steel and metal-roofing contractor price part of a job on its own. A customer may hire the company for the whole job (the Master price) or for only one scope, so each scope needs its own General quantities. Reply only by calling the propose_scope_quantities tool. '
+    + 'Use only the rows given and only their ids; never invent rows. Quantities are whole numbers. Guidance: a scope sold alone needs its own mobilization (normally 1 per scope, even if the Master has fewer), its own transport/equipment for the work it contains, administrative and insurance lines once, and labor days sized to that scope\'s own work lines compared with the others (together the scopes usually take a bit more labor than the Master, because combined work shares crew time). '
+    + 'Use 0 only when a line truly does not apply to that scope (for example fuel or lodging for a local roofing-only scope when the Master needs it only for steel). The estimator reviews every number afterwards, so give your best honest first pass and say in the summary what is a guess.';
+  const lineTxt = sc => sc.lines.map(l => '  - ' + l.title + ' ($' + l.amount.toFixed(2) + ')' + (l.rows.length ? ': ' + l.rows.slice(0, 6).join(' | ') : '')).join('\n') || '  (no lines)';
+  const head = 'Bid: ' + b[0].name + (b[0].customer ? ' for ' + b[0].customer : '') + (b[0].city ? ', ' + b[0].city + (b[0].state ? ', ' + b[0].state : '') : '') + '.\n' + (body.reading ? 'What the AI read from the bid documents: ' + str(body.reading, 1500) + '\n' : '')
+    + '\nMASTER General (priced for the whole job):\n' + (master.map(r => '  - ' + r.text + ' (qty ' + r.qty + ' x $' + r.price + ')').join('\n') || '  (none)')
+    + '\n\n' + scopes.map(sc => 'SCOPE ' + sc.scope + '\nIts own work lines:\n' + lineTxt(sc) + '\nGeneral rows to size for this scope alone (id | text | qty now | unit price):\n' + sc.rows.map(r => '  ' + r.id + ' | ' + r.text + ' | ' + r.qty + ' | $' + r.price).join('\n')).join('\n\n');
+  let out; try{ out = await ai.callApi(key, ai.modelName(), [{ type: 'text', text: head }], system, tool); }catch(x){ return res.status(502).json({ error: x.code || 'ai_failed', message: x.message || 'The AI could not answer. Try again.' }); }
+  const result = scopes.map(sc => { const o = (Array.isArray(out && out.scopes) ? out.scopes : []).find(z => z && z.scope === sc.scope) || {}, ok = new Set(sc.rows.map(r => r.id));
+    return { scope: sc.scope, summary: str(o.summary, 500), rows: (Array.isArray(o.rows) ? o.rows : []).filter(r => r && ok.has(String(r.id))).map(r => ({ id: String(r.id), qty: Math.max(0, Math.min(999, Math.round(Number(r.qty) || 0))), why: str(r.why, 160) })) }; });
+  await history(id, req.user, 'estimate', { what: ['The AI proposed General quantities for ' + scopes.map(z => z.scope).join(', ') + ' (to be reviewed)'] });
+  res.json({ ok: true, scopes: result });
 }));
 router.put('/bids/:id/sow', W, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0, body = req.body || {};
@@ -544,12 +572,12 @@ async function scopeView(id){
   if(b[0].legacy_number){ try{ const [mg] = await pool.query('SELECT members FROM est_legacy_merges WHERE master_id = ?', [id]); const mem = mg.length ? JSON.parse(mg[0].members) : [];
     if(mem.length > 1){ br = mem.map(x => { labels['est:' + x.legacy] = '#' + x.legacy + (x.scope ? ' ' + x.scope : ''); return { scope: 'est:' + x.legacy, subtotal: Number(x.amount) || 0, tax: 0, total: Number(x.amount) || 0 }; }); } }catch(e){} }
   const sections = br.map(x => ({ scope: x.scope, label: labels[x.scope] || x.scope, subtotal: x.subtotal, tax: x.tax, total: x.total, status: (st.get(x.scope) || {}).status || 'Open', decidedOn: (st.get(x.scope) || {}).decided_on || '' }));
-  return { bid: b[0], sections };
+  return { bid: b[0], sections, master: doc && Array.isArray(doc.lines) ? handoff.pricing(doc).master.total : 0 };
 }
 router.get('/bids/:id/scopes', R, wrap(async (req, res) => {
   const v = await scopeView(Number(req.params.id) || 0); if(!v) return res.status(404).json({ error: 'not_found' });
   const full = Number(v.bid.full_amount) || Number(v.bid.amount) || 0, won = v.sections.filter(s => s.status === 'Won');
-  res.json({ sections: v.sections, fullAmount: full, countedAmount: Number(v.bid.amount) || 0, partial: won.length > 0 && won.length < v.sections.length, projectId: v.bid.project_id || null });
+  res.json({ sections: v.sections, master: v.master, fullAmount: full, countedAmount: Number(v.bid.amount) || 0, partial: won.length > 0 && won.length < v.sections.length, projectId: v.bid.project_id || null });
 }));
 router.post('/bids/:id/scopes', W, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0, v = await scopeView(id); if(!v) return res.status(404).json({ error: 'not_found' });
@@ -568,9 +596,9 @@ router.post('/bids/:id/scopes', W, wrap(async (req, res) => {
       [id, k, val, (cur.decided_on && before[k] === val) ? cur.decided_on : day, req.user.name, now]);
   }
   const st = await scopeRows(id), stat = n => (st.get(n) || {}).status || 'Open', wonN = names.filter(n => stat(n) === 'Won'), lostN = names.filter(n => stat(n) === 'Lost');
-  const full = Number(cur.full_amount) || Number(cur.amount) || 0, allSub = v.sections.reduce((a, s) => a + s.subtotal, 0), wonSub = v.sections.filter(s => stat(s.scope) === 'Won').reduce((a, s) => a + s.subtotal, 0);
+  const full = Number(cur.full_amount) || Number(cur.amount) || 0, allSub = v.sections.reduce((a, s) => a + s.subtotal, 0), wonSub = v.sections.filter(s => stat(s.scope) === 'Won').reduce((a, s) => a + s.total, 0);   // by parts: the sum of the won scopes' own prices
   const next = {}; let status = cur.status, amount = full;
-  if(wonN.length){ status = 'Won'; amount = wonN.length === names.length || !allSub ? full : Math.round(full * wonSub / allSub * 100) / 100; }
+  if(wonN.length){ status = 'Won'; amount = wonN.length === names.length || !allSub ? (v.master || full) : Math.round(wonSub * 100) / 100; }   // every scope won = the whole job at the Master price
   else if(lostN.length === names.length) status = 'Lost';
   else if(cur.status === 'Won' || cur.status === 'Lost') status = cur.legacy_number ? 'Legacy' : 'Bidding';   // everything was put back to Open
   if(status !== cur.status){ next.status = status; const m = { bid_submitted: cur.bid_submitted, decided_on: cur.decided_on }; if(status === 'Legacy' || status === 'Bidding'){ next.decided_on = null; } else { if(!m.decided_on) m.decided_on = cur.bid_submitted && cur.status === 'Legacy' ? cur.bid_submitted : day; next.decided_on = m.decided_on; } }
@@ -592,13 +620,14 @@ router.post('/bids/:id/split-pdfs', W, wrap(async (req, res) => {
   const fsx = require('fs'), pathx = require('path'), cryptox = require('crypto'), pdf = require('../lib/estimatePdf');
   const DIR = process.env.FILES_DIR || pathx.join(__dirname, '..', 'data', 'files'); await fsx.promises.mkdir(DIR, { recursive: true });
   const num = v => Math.round((Number(v) || 0) * 100) / 100, out = [];
+  const cleanLn = ls => (Array.isArray(ls) ? ls : []).slice(0, 400).map(l => ({ title: String(l.title || '').slice(0, 400), amount: num(l.amount), rows: (Array.isArray(l.rows) ? l.rows : []).slice(0, 400).map(r => ({ text: String(r.text || '').slice(0, 1200), head: !!r.head, catalogId: r.catalogId || undefined, qty: r.qty })) }));
   for(const raw of pcs){
     const piece = { number: String(raw.number || '').slice(0, 60), label: String(raw.label || '').slice(0, 80), date: String(raw.date || '').slice(0, 10), preparedFor: raw.preparedFor && typeof raw.preparedFor === 'object' ? { name: String(raw.preparedFor.name || '').slice(0, 120), lines: (Array.isArray(raw.preparedFor.lines) ? raw.preparedFor.lines : []).slice(0, 8).map(x => String(x).slice(0, 120)) } : {},
       notes: (Array.isArray(raw.notes) ? raw.notes : []).slice(0, 60).map(x => String(x).slice(0, 600)), sub: num(raw.sub), tax: num(raw.tax), total: num(raw.total),
-      groups: (Array.isArray(raw.groups) ? raw.groups : []).slice(0, 12).map(g => ({ scope: String(g.scope || '').slice(0, 80), sub: num(g.sub), tax: num(g.tax), total: num(g.total),
-        lines: (Array.isArray(g.lines) ? g.lines : []).slice(0, 400).map(l => ({ title: String(l.title || '').slice(0, 400), amount: num(l.amount), rows: (Array.isArray(l.rows) ? l.rows : []).slice(0, 400).map(r => ({ text: String(r.text || '').slice(0, 1200), head: !!r.head, catalogId: r.catalogId || undefined, qty: r.qty })) })) })) };
+      groups: (Array.isArray(raw.groups) ? raw.groups : []).slice(0, 12).map(g => ({ scope: String(g.scope || '').slice(0, 80), sub: num(g.sub), tax: num(g.tax), total: num(g.total), lines: cleanLn(g.lines) })) };
+    if(raw.general && typeof raw.general === 'object') piece.general = { amount: num(raw.general.amount), lines: cleanLn(raw.general.lines) };   // General: its own block on every estimate file
     const buf = await pdf.render(piece), sha = cryptox.createHash('sha256').update(buf).digest('hex');
-    const nm = ('Estimate ' + (piece.number || 'draft') + (piece.label ? ' - ' + piece.label : '') + '.pdf').replace(/[\\/\0]/g, '_').replace(/[^\w.\- ()&,#+]/g, '_').slice(0, 180);
+    const nm = ('Estimate ' + (piece.number || 'draft') + (piece.label && !/_MASTER$/.test(piece.number) ? ' - ' + piece.label : '') + '.pdf').replace(/[\\/\0]/g, '_').replace(/[^\w.\- ()&,#+]/g, '_').slice(0, 180);
     const [dup] = await pool.query("SELECT id FROM media_files WHERE entity_type = 'bid' AND entity_id = ? AND sha256 = ? AND hidden = 0", [String(id), sha]); if(dup.length){ out.push({ name: nm, id: Number(dup[0].id), existing: true }); continue; }
     const stored = Date.now().toString(36) + '-' + cryptox.randomBytes(8).toString('hex') + '.pdf'; await fsx.promises.writeFile(pathx.join(DIR, stored), buf, { flag: 'wx' });
     const u = req.user, [r] = await pool.query('INSERT INTO media_files (entity_type, entity_id, name, stored_name, mime, size, sha256, kind, caption, uploaded_by, uploaded_by_name, uploaded_by_username, uploaded_at, hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
@@ -878,7 +907,7 @@ router.get('/tax-watch', R, wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT b.id, b.name, b.state, b.status, b.start_date, b.amount, b.archived, e.doc FROM est_bids b LEFT JOIN est_estimates e ON e.bid_id = b.id WHERE b.deleted_at IS NULL AND b.status <> \'Legacy\'');
   const bids = rows.map(r => {
     let value = null;
-    if(r.doc){ try{ const d = JSON.parse(r.doc); if(d && Array.isArray(d.lines)) value = d.lines.filter(l => !l.alt).reduce((a, l) => a + (Number(l.amount) || 0), 0); }catch(e){} }
+    if(r.doc){ try{ const d = JSON.parse(r.doc); if(d && Array.isArray(d.lines)) value = d.lines.filter(l => !l.alt && !l.forScope).reduce((a, l) => a + (Number(l.amount) || 0), 0); }catch(e){} }
     const est = value != null && value > 0;
     return { id: Number(r.id), name: r.name, state: r.state, status: r.status, start_date: r.start_date || null, archived: !!Number(r.archived), value: est ? value : Number(r.amount) || 0, source: est ? 'estimate' : 'bid' };
   });

@@ -31,20 +31,23 @@ async function render(piece){
   const top = y; ['Lucas Industrial, LLC', '1303 West College Street, Building D', 'Murfreesboro, TN 37129', 'Phone: (615) 209-0188', 'Email: Service@LucasIndustrial.us', 'Web: www.LucasIndustrial.us'].forEach((l, i) => page.drawText(l, { x: M, y: top - 10 - i * 12, size: 9.5, font: i ? reg : bold, color: INK }));
   [['Estimate #', piece.number || 'DRAFT'], ['Date', day(piece.date)], ['Business / Tax #', '84-5183107']].forEach(([k, v], i) => { page.drawText(k, { x: 360, y: top - 10 - i * 14, size: 9.5, font: reg, color: DIM }); const vv = clean(v); page.drawText(vv, { x: W - M - bold.widthOfTextAtSize(vv, 9.5), y: top - 10 - i * 14, size: 9.5, font: bold, color: INK }); });
   y = top - 84; text('Description', { bold: true, gap: 2 }); rule(); y -= 2;
-  const multi = (piece.groups || []).length > 1;
+  const multi = (piece.groups || []).length > 1, gen = piece.general && (piece.general.lines || []).length ? piece.general : null, banner = multi || !!gen;
+  const band = t => { need(26); page.drawRectangle({ x: M, y: y - 16, width: BW, height: 16, color: SHADE }); page.drawText(clean(t).slice(0, 80), { x: M + 6, y: y - 12, size: 10, font: bold, color: BLUE }); y -= 24; };
+  const putLines = ls => { for(const l of ls || []){
+    const rows = (l.rows || []).filter(r => !(r.catalogId && Number(r.qty) === 0)); need(30);
+    const tl = wrap(l.title, bold, 10, BW - 90); tl.forEach((t, i) => { need(13); page.drawText(t, { x: M, y: y - 10, size: 10, font: bold, color: INK }); if(i === 0){ const a = usd(l.amount); page.drawText(a, { x: W - M - bold.widthOfTextAtSize(a, 10), y: y - 10, size: 10, font: bold, color: INK }); } y -= 13; });
+    rows.forEach(r => text(r.text, { x: M + 12, w: BW - 12, size: 9.5, bold: !!r.head, gap: 2 })); y -= 8;
+  } };
+  if(gen){ band('General'); putLines(gen.lines); }   // General is its own block, on the master and on every split
   for(const g of piece.groups || []){
-    if(multi){ need(26); page.drawRectangle({ x: M, y: y - 16, width: BW, height: 16, color: SHADE }); page.drawText(clean(g.scope).slice(0, 80), { x: M + 6, y: y - 12, size: 10, font: bold, color: BLUE }); y -= 24; }
-    for(const l of g.lines || []){
-      const rows = (l.rows || []).filter(r => !(r.catalogId && Number(r.qty) === 0)); need(30);
-      const tl = wrap(l.title, bold, 10, BW - 90); tl.forEach((t, i) => { need(13); page.drawText(t, { x: M, y: y - 10, size: 10, font: bold, color: INK }); if(i === 0){ const a = usd(l.amount); page.drawText(a, { x: W - M - bold.widthOfTextAtSize(a, 10), y: y - 10, size: 10, font: bold, color: INK }); } y -= 13; });
-      rows.forEach(r => text(r.text, { x: M + 12, w: BW - 12, size: 9.5, bold: !!r.head, gap: 2 })); y -= 8;
-    }
+    if(banner) band(g.scope);
+    putLines(g.lines);
     if(multi){ need(52); pair(clean(g.scope) + ' subtotal', usd(g.sub), { bold: true, x: W - M - 250 }); pair('State & Local Tax', usd(g.tax), { x: W - M - 250 }); pair(clean(g.scope) + ' total', usd(g.total), { bold: true, x: W - M - 250 }); y -= 6; }
   }
   need(70); y -= 6; const tx = W - M - 250; page.drawLine({ start: { x: tx, y }, end: { x: W - M, y }, thickness: 0.7, color: RULE }); y -= 4;
   pair('Subtotal', usd(piece.sub), { x: tx }); pair('State & Local Tax', usd(piece.tax), { x: tx }); page.drawLine({ start: { x: tx, y: y + 1 }, end: { x: W - M, y: y + 1 }, thickness: 1.5, color: INK }); y -= 3; pair('Total', usd(piece.total), { x: tx, bold: true, size: 12 });
-  const notes = (piece.notes || []).filter(x => str(x).trim()); if(notes.length){ y -= 10; text('Notes:', { bold: true, gap: 2 }); notes.forEach(n => text(n, { size: 9.5, gap: 2 })); }
-  add(); text('IMPORTANT TERMS AND CONDITIONS - PLEASE READ!', { bold: true, size: 10.5, gap: 6 }); TERMS.forEach(t => { text(t, { size: 8.5, gap: 1.5 }); y -= 5; });
+  const notes = (piece.notes || []).filter(x => str(x).trim()); if(notes.length){ const nh = 24 + notes.reduce((t, n) => t + wrap(n, reg, 9.5, BW).length * 14.5, 0); y -= 10; need(nh); text('Notes:', { bold: true, gap: 2 }); notes.forEach(n => text(n, { size: 9.5, gap: 2 })); }   // the notes stay together on one page, never a stray last line
+  if(y < H * 0.45) add(); else y -= 22; text('IMPORTANT TERMS AND CONDITIONS - PLEASE READ!', { bold: true, size: 10.5, gap: 6 }); TERMS.forEach(t => { text(t, { size: 8.5, gap: 1.5 }); y -= 5; });
   need(20); y -= 6; text('Lucas Industrial, LLC  -  (615) 209-0188  -  Service@LucasIndustrial.us', { size: 9, color: DIM });
   pages.forEach((p, i) => { const t = 'Page ' + (i + 1) + ' of ' + pages.length; p.drawText(t, { x: (W - reg.widthOfTextAtSize(t, 8)) / 2, y: 22, size: 8, font: reg, color: DIM }); });
   doc.setTitle(clean('Estimate ' + (piece.number || '') + (piece.label ? ' - ' + piece.label : ''))); doc.setProducer('Lucas Go');

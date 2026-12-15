@@ -883,6 +883,7 @@
   .es-two{display:flex;justify-content:space-between;gap:20px;font-size:13px;line-height:1.55}.es-in{display:block;width:340px;max-width:100%;margin:2px 0 0 auto;text-align:right;border:1px solid transparent;border-radius:6px;padding:3px 6px;font:inherit;background:transparent;resize:none}.es-in:hover,.es-in:focus{border-color:var(--line,#ccc);background:#fff}
   .es-kvnote{font-size:11px;color:#8a8f98;margin-top:-2px;text-align:left}
   .es-kv{display:grid;grid-template-columns:auto 130px;gap:4px 12px;align-items:center;font-size:13px}.es-kv input,.es-kv2 input{border:1px solid transparent;border-radius:6px;padding:3px 6px;font:inherit;text-align:right;background:transparent}.es-kv input:hover,.es-kv input:focus{border-color:var(--line,#ccc);background:#fff}
+  .es-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:10px 0 0;border-bottom:2px solid #222}.es-tab{border:0;background:#eef0f6;color:#555;font-weight:700;font-size:12.5px;padding:7px 12px;border-radius:7px 7px 0 0;cursor:pointer}.es-tab.on{background:#222;color:#fff}.es-tab.add{background:transparent;color:#013CAE;border:1px dashed #013CAE;margin-left:auto;margin-bottom:3px;border-radius:7px}
   .es-desc{margin:18px 0 0;padding:8px 6px;border-bottom:2px solid #222;font-weight:700;font-size:13px}
   .es-line{margin:14px 0;border:1px solid var(--line,#e3e3e3);border-radius:8px;background:#fff}.es-line.needs{border-left:4px solid #FFDC4B}.es-line.over{outline:3px dashed var(--brand-blue,#013CAE);outline-offset:2px}.es-line.over-row{outline:2px dashed var(--brand-turquoise,#55ABAB);outline-offset:1px}.es-line.dragging,.es-row.dragging{opacity:.4}
   .es-lh{display:flex;align-items:flex-start;gap:8px;background:#EDEDED;border-radius:8px 8px 0 0;padding:10px 12px}.es-title{flex:1;border:1px solid transparent;background:transparent;font-weight:700;font-size:13px;line-height:1.45;font-family:inherit;resize:none;border-radius:6px;padding:2px 6px;text-transform:none}.es-title:hover,.es-title:focus{border-color:var(--line,#ccc);background:#fff}
@@ -1022,8 +1023,8 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.31.5"></script>
-<script src="/app/estimate-print.js?v=10.16.0"></script>
+<script src="/app/media.js?v=10.31.8"></script>
+<script src="/app/estimate-print.js?v=10.31.8"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1713,7 +1714,7 @@ function twCardHtml(b, d){
   const all = P ? `<div class="tw-all"><span>All estimates in ${esc(nm)} (every status)</span><b>${money(P.total)}</b><small>${['Won', 'Bidding', 'Draft', 'Lost', 'No Bid'].filter(k => P[k]).map(k => stLabel(k) + ' ' + money(P[k])).join(' · ') || 'None yet'}</small></div>` : '';
   if(bb.undated) return acc(st, 'Tax info will display after you enter a project start date.', 'none', `<div class="tw-sub">This bid is in <b>${esc(nm)}</b>, but it has no start date.</div><div class="tw-verdict none">Add a start date on Overview &amp; Files. Bids are counted by start date, and a bid with no start date is left out of the total.</div>${all}`);
   const w = bb.withThis, bar = Math.min(100, th ? w / th * 100 : 0), mine = Math.max(0, w - bb.before), won = b.status === 'Won';
-  const tax = (EST.bid && EST.bid.id === b.id && EST.doc) ? esTotals().tax : null;
+  const tax = (EST.bid && EST.bid.id === b.id && EST.doc) ? esMasterTotals(EST.doc).tax : null;
   let warn = '';
   if(['Draft', 'Bidding', 'Won'].includes(b.status) && tax != null){
     if(tax > 0 && !bb.applies) warn = `<div class="tw-warn">This estimate charges ${money(tax)} tax, but contracted work in ${esc(nm)} stays under ${money(th)} with this bid. Tax should not be charged yet.</div>`;
@@ -1871,7 +1872,8 @@ async function handoffTab(el, b, ro){
   const tile = (n, state, title, body, extra) => `<div class="es-card sw-tile ${state}" id="swT${n}"><div class="sw-sh"><span class="sw-b ${state}" id="swB${n}">${state === 'done' ? '✓' : n}</span><b>${title}</b></div><div class="es-hint sw-tb" id="swX${n}">${body}</div>${extra || ''}</div>`;
   let sc = null; if(!off && rw && (b.status === 'Bidding' || b.status === 'Won')){ try{ sc = await api('GET', '/bids/' + b.id + '/scopes'); }catch(e){} }
   const secs = !!(sc && sc.sections && sc.sections.length > 1);
-  const t2 = secs ? tile(2, won ? 'done' : 'now', won ? 'Won' : 'Waiting on the GC', `<div class="sw-sc">${sc.sections.map((x, i) => `<div class="sw-scr"><span class="sw-scn" title="${esc(x.label || x.scope)}">${esc(x.label || x.scope)}<small>${esc(money(x.total))}</small></span><span class="sw-seg"><button type="button" data-sc="${i}" data-v="Won" class="${x.status === 'Won' ? 'on won' : ''}">Won</button><button type="button" data-sc="${i}" data-v="Lost" class="${x.status === 'Lost' ? 'on lost' : ''}">Lost</button></span></div>`).join('')}<div class="sw-all"><a data-all="Won">All won</a> · <a data-all="Lost">All lost</a></div>${sc.partial ? '<div class="sw-note">Partly won: only the won scopes are handed off.</div>' : '<div class="sw-note">Usually they all go the same way. Click again to undo.</div>'}</div>`) : null;
+  const allW = secs && sc.sections.every(z => z.status === 'Won'), allL = secs && sc.sections.every(z => z.status === 'Lost'), wonSum = secs ? sc.sections.filter(z => z.status === 'Won').reduce((a, z) => a + z.total, 0) : 0;
+  const t2 = secs ? tile(2, won ? 'done' : 'now', won ? 'Won' : 'Waiting on the GC', `<div class="sw-sc"><div class="sw-scr"><span class="sw-scn">Whole job<small>${esc(money(sc.master || sc.fullAmount))}</small></span><span class="sw-seg"><button type="button" data-all="Won" class="${allW ? 'on won' : ''}">Won</button><button type="button" data-all="Lost" class="${allL ? 'on lost' : ''}">Lost</button></span></div><div style="font-size:11px;color:var(--text-dim);margin:6px 0 2px">Or by parts, each at its own price:</div>${sc.sections.map((x, i) => `<div class="sw-scr"><span class="sw-scn" title="${esc(x.label || x.scope)}">${esc(x.label || x.scope)}<small>${esc(money(x.total))}</small></span><span class="sw-seg"><button type="button" data-sc="${i}" data-v="Won" class="${x.status === 'Won' ? 'on won' : ''}">Won</button><button type="button" data-sc="${i}" data-v="Lost" class="${x.status === 'Lost' ? 'on lost' : ''}">Lost</button></span></div>`).join('')}${sc.partial ? `<div class="sw-note">Won by parts: the PM gets only the won scopes, ${esc(money(wonSum))}.</div>` : allW ? `<div class="sw-note">Whole job won: the PM gets the Master price.</div>` : '<div class="sw-note">Whole job is the Master price. Click again to undo.</div>'}</div>`) : null;
   el.innerHTML = `<div class="sw-wrap" id="esNextBox"><div class="sw-steps">
     ${tile(1, 'done', 'Submitted', (b.bidSubmitted ? esc(fd(b.bidSubmitted)) : 'Locked') + (b.status === 'Bidding' && rw && !off ? '<br><a id="esUnmark" style="cursor:pointer;text-decoration:underline">Move back to Draft</a>' : ''))}
     ${t2 || tile(2, won || off ? 'done' : 'now', won || off ? 'Won' : 'Waiting on the GC', won || off ? (b.decidedOn ? esc(fd(b.decidedOn)) : 'Awarded') : (rw ? '<div style="display:flex;gap:6px"><button class="es-bigbtn es-bluebtn" id="esWon" type="button" style="flex:1;padding:8px 4px;font-size:13px">Won</button><button class="btn" id="esLost" type="button" style="flex:1;margin-top:0;padding:8px 4px">Lost</button></div><div style="font-size:11px;color:var(--text-dim);margin-top:6px;line-height:1.3">Automatically marked as Lost once the planned start date arrives.</div>' : 'Record their answer when it comes.'))}
@@ -1884,8 +1886,8 @@ async function handoffTab(el, b, ro){
   swTiles(b, !!(h0 && h0.sow && h0.sow.complete));
   if(secs){
     const send = async body => { try{ await api('POST', '/bids/' + b.id + '/scopes', body); const t = BID_TAB; ARCH_LOADED = false; await refresh(); await loadArch(); openBid(b.id, BIDS_ARCH.concat(BIDS).filter((v, i, a) => a.findIndex(z => z.id === v.id) === i)); BID_TAB = t; render(); }catch(e){ alert('Could not save the result (' + (e && e.message || 'error') + ').'); } };
-    el.querySelectorAll('[data-sc]').forEach(x => x.onclick = () => { const r = sc.sections[Number(x.dataset.sc)]; send({ sections: { [r.scope]: r.status === x.dataset.v ? 'Open' : x.dataset.v } }); });
-    el.querySelectorAll('[data-all]').forEach(x => x.onclick = () => send({ all: x.dataset.all }));
+    el.querySelectorAll('[data-sc]').forEach(x => x.onclick = async () => { const i = Number(x.dataset.sc), r = sc.sections[i], nv = r.status === x.dataset.v ? 'Open' : x.dataset.v; if(nv === 'Lost' && sc.sections.every((z, j) => j === i || z.status === 'Lost') && !(await esConfirmLost())) return; send({ sections: { [r.scope]: nv } }); });
+    el.querySelectorAll('[data-all]').forEach(x => x.onclick = async () => { const v = x.dataset.all, on = v === 'Won' ? allW : allL; if(v === 'Lost' && !on && !(await esConfirmLost())) return; send({ all: on ? 'Open' : v }); });
   }
   esNextWire(el); handoffBox(b, el);
   await sowPane($('#sowPane2'), b, ro, false);
@@ -2447,7 +2449,7 @@ async function catalog(el){
         box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.31.5 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.31.8 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });
@@ -2597,9 +2599,9 @@ function genNew(scope, seed){
   return { id: uid_(), kind: 'general', skey: 'GENERAL', title: 'GENERAL', amount: r2c(rows.reduce((a, r) => a + (Number(r.ext) || 0), 0)), scope: scope || ES_DEF, source: 'manual', rows };
 }
 function genEnsure(d){   // every estimate has one; it sits first; the Estimator never has to add it
-  let g = d.lines.find(isGen);
+  let g = d.lines.find(l => isGen(l) && !l.forScope);   // the Master's General (each scope tab has its own, marked forScope)
   if(g && (g.items || g.lump != null)){ delete g.items; delete g.lump; }   // the old five-slot block is now an ordinary section; its rows and total stay as they were
-  if(!g && !d.lines.some(l => /^\s*general\b/i.test(l.title || '') || (l.rows || []).some(r => /^\s*mobili[sz]ation/i.test(r.text)))){
+  if(!g && !d.lines.some(l => !l.forScope && /^\s*general\b/i.test(l.title || '') || (l.rows || []).some(r => /^\s*mobili[sz]ation/i.test(r.text)))){
     const rest = d.lines.filter(l => !blockEmpty(l)), sc = esScopeList({ lines: rest })[0];
     const fresh = !d.lines.length;
     g = genNew(sc, fresh); d.lines.unshift(g);
@@ -2654,17 +2656,48 @@ const ES_SCOPE_ALIAS = { Forklift: 'Machine' };   // the scope was renamed so ot
 const ES_SCOPE_CODE = { 'Structural Steel': 'STEEL', Roofing: 'ROOF', Machine: 'MACHINE', 'Material Supply Only': 'MATS', 'Alternative Work': 'ALT' };
 const esScopeCode = sc => ES_SCOPE_CODE[sc] || String(sc || '').toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 10) || 'SCOPE';
 const lnScope = l => { const sc = l.scope || ES_DEF; return ES_SCOPE_ALIAS[sc] || sc; };
-function esScopeList(d){ return [...new Set(d.lines.filter(l => !blockEmpty(l)).map(lnScope))].sort((a, b) => { const i = ES_SCOPES.indexOf(a), j = ES_SCOPES.indexOf(b); return ((i < 0 ? 99 : i) - (j < 0 ? 99 : j)) || a.localeCompare(b); }); }
+const esLive = l => (l.rows || []).some(r => !rowLive(r)) ? Object.assign({}, l, { rows: l.rows.filter(rowLive) }) : l;
+const esSum = ls => ls.reduce((a, l) => a + (Number(l.amount) || 0), 0), esR = n => Math.round(n * 100) / 100;
+// General is the job-wide block (mobilization, fuel, man-days, admin). It is not a scope. The MASTER has its own General for the whole job;
+// each scope tab (a split) has its own General line(s), marked forScope, priced for that scope alone. The Master is its own price: doing everything together is not the parts added up.
+const esGenLines = d => d.lines.filter(l => isGen(l) && !l.forScope && !blockEmpty(l)).map(esLive);
+function esShare(total, weights){ const n = weights.length, sum = weights.reduce((a, w) => a + w, 0), out = []; let left = esR(total); weights.forEach((w, i) => { const v = i === n - 1 ? left : esR(sum > 0 ? total * w / sum : total / n); out.push(v); left = esR(left - v); }); return out; }   // only for an older estimate with no scope tabs yet
+function esScopeList(d){
+  let sc = [...new Set(d.lines.filter(l => !isGen(l) && !blockEmpty(l)).map(lnScope))]; if(!sc.length && esGenLines(d).length) sc = [ES_DEF];
+  return sc.sort((a, b) => { const i = ES_SCOPES.indexOf(a), j = ES_SCOPES.indexOf(b); return ((i < 0 ? 99 : i) - (j < 0 ? 99 : j)) || a.localeCompare(b); });
+}
+// Master view, per scope: its own lines and the Master tax. With one scope the General lines simply sit in it.
 function esBreak(d){
   const sc = esScopeList(d), multi = sc.length > 1;
-  return sc.map(s => { const ls = d.lines.filter(l => lnScope(l) === s && !blockEmpty(l)).map(l => (l.rows || []).some(r => !rowLive(r)) ? Object.assign({}, l, { rows: l.rows.filter(rowLive) }) : l), sub = ls.reduce((a, l) => a + (Number(l.amount) || 0), 0), tax = multi ? (Number((d.scopeTax || {})[s]) || 0) : (Number(d.tax) || 0); return { scope: s, lines: ls, sub, tax, total: sub + tax }; });
+  return sc.map(s => { const ls = d.lines.filter(l => !l.forScope && !blockEmpty(l) && (multi ? !isGen(l) && lnScope(l) === s : (isGen(l) || lnScope(l) === s))).map(esLive), own = esSum(ls), tax = multi ? (Number((d.scopeTax || {})[s]) || 0) : (Number(d.tax) || 0); return { scope: s, lines: ls, own, sub: own, tax, total: own + tax }; });
 }
-function esTotals(){ const d = EST.doc, b = esBreak(d), sub = b.reduce((a, x) => a + x.sub, 0), tax = b.length ? b.reduce((a, x) => a + x.tax, 0) : (Number(d.tax) || 0); return { sub, tax, total: sub + tax }; }
+// Each scope on its own (a split): its own lines + its own General + its own tax.
+function esScopeP(d){
+  const br = esBreak(d), multi = br.length > 1; if(!multi) return br.map(x => Object.assign({ general: 0, genLines: null, hasSplit: false, mTax: x.tax }, x));
+  const G = esSum(esGenLines(d)), fb = esShare(G, br.map(x => x.own));
+  return br.map((x, i) => { const sl = d.lines.filter(l => isGen(l) && l.forScope === x.scope && !blockEmpty(l)).map(esLive), has = sl.length > 0, g = has ? esSum(sl) : fb[i], st = d.splitTax && d.splitTax[x.scope] != null ? d.splitTax[x.scope] : (d.scopeTax || {})[x.scope], tax = Number(st) || 0, sub = x.own + g;
+    return { scope: x.scope, lines: x.lines, own: x.own, general: g, genLines: has ? sl : null, hasSplit: has, sub, tax, total: sub + tax, mTax: x.tax }; });
+}
+function esMasterTotals(d){ const b = esBreak(d), G = b.length > 1 ? esSum(esGenLines(d)) : 0, sub = b.reduce((a, x) => a + x.own, 0) + G, tax = b.length ? b.reduce((a, x) => a + x.tax, 0) : (Number(d.tax) || 0); return { sub, tax, total: sub + tax }; }
+function esTab(d){ const sc = esScopeList(d); return EST && EST.tab && EST.tab !== 'master' && sc.length > 1 && sc.includes(EST.tab) ? EST.tab : 'master'; }
+function esTotals(){ const d = EST.doc, t = esTab(d); if(t !== 'master'){ const p = esScopeP(d).find(x => x.scope === t); if(p) return { sub: p.sub, tax: p.tax, total: p.total }; } return esMasterTotals(d); }
+// Keeps the scope tabs in step with the scopes in use: a new scope's General starts as a copy of the Master's (the Estimator then reprices it); a scope that is gone loses its tab.
+function esSplitSync(d){
+  const sc = esScopeList(d); let ch = false;
+  if(sc.length > 1){
+    const mg = d.lines.find(l => isGen(l) && !l.forScope);
+    sc.forEach(sn => { if(!d.lines.some(l => isGen(l) && l.forScope === sn)){ const c = mg ? JSON.parse(JSON.stringify(mg)) : genNew(null, false); c.id = uid_(); c.forScope = sn; c.scope = sn; c.fromMaster = true; c.source = 'manual'; delete c.reviewed; (c.rows || []).forEach(r => { r.id = uid_(); }); d.lines.push(c); ch = true; } });
+    d.splitTax = d.splitTax || {}; sc.forEach(sn => { if(d.splitTax[sn] == null){ d.splitTax[sn] = Number((d.scopeTax || {})[sn]) || 0; ch = true; } });
+  }
+  const n0 = d.lines.length; d.lines = d.lines.filter(l => !(l.forScope && !(sc.length > 1 && sc.includes(l.forScope)))); if(d.lines.length !== n0) ch = true;
+  if(sc.length <= 1 && d.splitTax){ delete d.splitTax; ch = true; }
+  return ch;
+}
 // Called after a line changes scope: keeps the tax figure sensible when the estimate goes from one scope to several, or back.
 function esSyncTax(d, before){
   const sc = esScopeList(d);
   if(sc.length > 1 && before <= 1){
-    const subs = sc.map(s => d.lines.filter(l => lnScope(l) === s).reduce((a, l) => a + (Number(l.amount) || 0), 0)), all = subs.reduce((a, b) => a + b, 0), tot = Number(d.tax) || 0;
+    const subs = sc.map(s => d.lines.filter(l => !isGen(l) && lnScope(l) === s).reduce((a, l) => a + (Number(l.amount) || 0), 0)), all = subs.reduce((a, b) => a + b, 0), tot = Number(d.tax) || 0;
     d.scopeTax = {}; let left = Math.round(tot * 100) / 100;
     sc.forEach((s, i) => { const v = i === sc.length - 1 ? left : Math.round((all ? tot * subs[i] / all : 0) * 100) / 100; d.scopeTax[s] = v; left = Math.round((left - v) * 100) / 100; });
   }else if(sc.length <= 1 && before > 1){ d.tax = Math.round(Object.values(d.scopeTax || {}).reduce((a, v) => a + (Number(v) || 0), 0) * 100) / 100; delete d.scopeTax; }
@@ -2686,24 +2719,32 @@ function histRow(x){
   return `<div class="hist-row"><b>${esc(x.name || 'System')}</b>${x.username ? ' (' + esc(x.username) + ')' : ''} · ${esc(HIST_ACT[x.action] || x.action)} · ${new Date(x.at).toLocaleString()}${body}</div>`;
 }
 function esDirty(el){ EST.dirty = true; const bar = $('#esBar'); if(bar) bar.style.display = 'flex'; const t = esTotals(); $('#esSub').textContent = esMoney(t.sub); $('#esTotal').textContent = esMoney(t.total); const n = $('#esNeeds'); if(n) n.textContent = EST.doc.lines.filter(l => l.source === 'ai' && !l.reviewed).length;
+  const gs = $('#esGenSub'); if(gs) gs.textContent = esMoney(esSum(esGenLines(EST.doc)));
   esBreak(EST.doc).forEach(x => { document.querySelectorAll('[data-ssub="' + x.scope + '"]').forEach(e => { e.textContent = esMoney(x.sub); }); document.querySelectorAll('[data-stot="' + x.scope + '"]').forEach(e => { e.textContent = esMoney(x.total); }); }); }
 function totalsHtml(d, ro, t){
-  const br = esBreak(d);
-  if(br.length > 1) return `<div class="es-totals es-multi">${br.map(x => `<div class="es-sc-h"><span>${esc(x.scope)}</span><b data-ssub="${esc(x.scope)}">${esMoney(x.sub)}</b></div><div><span>State &amp; Local Tax, ${esc(x.scope)}</span><span class="es-price"><span>$</span><input data-st="${esc(x.scope)}" type="number" step="0.01" min="0" value="${Number(x.tax) || 0}" ${ro ? 'disabled' : ''}></span></div>`).join('')}
-    <div><span>Subtotal</span><b id="esSub">${esMoney(t.sub)}</b></div><div class="tot"><span>Total</span><b id="esTotal">${esMoney(t.total)}</b></div></div>`;
+  const br = esBreak(d), tab = esTab(d);
+  if(tab !== 'master'){ const p = esScopeP(d).find(x => x.scope === tab) || { tax: 0 };
+    return `<div class="es-totals"><div><span>Subtotal, ${esc(tab)} only</span><b id="esSub">${esMoney(t.sub)}</b></div><div><span>State &amp; Local Tax, ${esc(tab)}</span><span class="es-price"><span>$</span><input id="esSpTax" type="number" step="0.01" min="0" value="${Number(p.tax) || 0}" ${ro ? 'disabled' : ''}></span></div><div class="tot"><span>${esc(tab)} total</span><b id="esTotal">${esMoney(t.total)}</b></div></div>`; }
+  if(br.length > 1) return `<div class="es-totals es-multi"><div class="es-sc-h"><span>General <small style="font-weight:400;color:var(--text-dim)">· whole job</small></span><b id="esGenSub">${esMoney(esSum(esGenLines(d)))}</b></div>${br.map(x => `<div class="es-sc-h"><span>${esc(x.scope)}</span><b data-ssub="${esc(x.scope)}">${esMoney(x.sub)}</b></div><div><span>State &amp; Local Tax, ${esc(x.scope)}</span><span class="es-price"><span>$</span><input data-st="${esc(x.scope)}" type="number" step="0.01" min="0" value="${Number(x.tax) || 0}" ${ro ? 'disabled' : ''}></span></div>`).join('')}
+    <div><span>Subtotal</span><b id="esSub">${esMoney(t.sub)}</b></div><div class="tot"><span>Total, whole job</span><b id="esTotal">${esMoney(t.total)}</b></div></div>`;
   return `<div class="es-totals"><div><span>Subtotal</span><b id="esSub">${esMoney(t.sub)}</b></div><div><span>State &amp; Local Tax</span><span class="es-price"><span>$</span><input id="esTax" type="number" step="0.01" min="0" value="${Number(d.tax) || 0}" ${ro ? 'disabled' : ''}></span></div><div class="tot"><span>Total</span><b id="esTotal">${esMoney(t.total)}</b></div></div>`;
 }
 async function esSaveNow(el){
   const d = EST.doc;
-  try{ const out = JSON.parse(JSON.stringify(d)); out.lines = out.lines.filter(l => !(isGen(l) && blockEmpty(l))); out.lines.forEach(l => { l.amount = Number(l.amount) || 0; }); out.tax = esTotals().tax; if(out.scopeTax){ Object.keys(out.scopeTax).forEach(k => { out.scopeTax[k] = Number(out.scopeTax[k]) || 0; }); }
+  try{ const out = JSON.parse(JSON.stringify(d)); out.lines = out.lines.filter(l => !(isGen(l) && blockEmpty(l))); out.lines.forEach(l => { l.amount = Number(l.amount) || 0; }); out.tax = esMasterTotals(d).tax; if(out.splitTax){ Object.keys(out.splitTax).forEach(k => { out.splitTax[k] = Number(out.splitTax[k]) || 0; }); } if(out.scopeTax){ Object.keys(out.scopeTax).forEach(k => { out.scopeTax[k] = Number(out.scopeTax[k]) || 0; }); }
     const r = await api('PUT', '/bids/' + EST.bid.id + '/estimate', { estimate: out, updatedAt: EST.updatedAt }); EST.updatedAt = r.updatedAt; EST.dirty = false; Object.keys(HO_CACHE).forEach(k => delete HO_CACHE[k]); const bar = $('#esBar'); if(bar) bar.style.display = 'none'; return true; }
   catch(e){ const er = $('#esErr'); if(er) er.textContent = (e.error === 'lost_clone_instead' || e.error === 'closed_clone_instead' || e.error === 'archived') ? 'This bid is closed, so it is kept as it is. Clone it to make changes.' : e.error === 'changed_elsewhere' ? 'Someone else saved a newer version. Reload to see it.' : 'Could not save (' + e.message + ').'; return false; }
 }
 // ---------- sending: one master estimate, or split into one estimate per scope ----------
 function esPieces(d, mode, numbers){
-  const br = esBreak(d), mk = (groups, number, label) => { const sub = groups.reduce((a, g) => a + g.sub, 0), tax = groups.reduce((a, g) => a + g.tax, 0); return { number, label, date: iso(new Date()), preparedFor: d.preparedFor, notes: d.notes, groups: JSON.parse(JSON.stringify(groups)), sub, tax, total: sub + tax }; };
-  if(mode === 'split' && br.length > 1){ const m = mk(br, (d.number || '') ? d.number + '_MASTER' : '', 'Master (all scopes)'); m.master = true; return [m].concat(br.map((g, i) => mk([g], (d.number || '') ? d.number + '_' + esScopeCode(g.scope) : '', g.scope))); }   // every split export also carries the master, so the full estimate and its parts are always filed together
-  return [mk(br.length ? br : [{ scope: ES_DEF, lines: [], sub: 0, tax: Number(d.tax) || 0, total: Number(d.tax) || 0 }], d.number || '', br.length > 1 ? 'Master (all scopes)' : '')];
+  const P = esScopeP(d), multiSc = P.length > 1, mgL = multiSc ? esGenLines(d) : [], G = esSum(mgL), cp = o => JSON.parse(JSON.stringify(o));
+  const scaled = (ls, amt) => { const tot = esSum(ls); let run = 0; return ls.map((l, i) => { const a = i === ls.length - 1 ? esR(amt - run) : esR(tot ? (Number(l.amount) || 0) * amt / tot : 0); run = esR(run + a); return Object.assign({}, l, { amount: a }); }); };
+  const mk = (groups, number, label, gen) => { const sub = groups.reduce((a, g) => a + g.sub, 0) + (gen ? gen.amount : 0), tax = groups.reduce((a, g) => a + g.tax, 0); const o = { number, label, date: iso(new Date()), preparedFor: d.preparedFor, notes: d.notes, groups: cp(groups), sub, tax, total: sub + tax }; if(gen && gen.lines.length) o.general = cp(gen); return o; };
+  const mGrp = x => ({ scope: x.scope, lines: x.lines, sub: x.own, tax: x.mTax, total: x.own + x.mTax });
+  // The Master prints the Master's General for the whole job. Each split prints that scope's own General (its own quantities), and its own tax.
+  const sGrp = x => ({ scope: x.scope, lines: x.lines, sub: x.own, tax: x.tax, total: x.own + x.tax }), sGen = x => ({ amount: x.general, lines: x.genLines ? x.genLines : scaled(mgL, x.general) });
+  if(mode === 'split' && multiSc){ const m = mk(P.map(mGrp), (d.number || '') ? d.number + '_MASTER' : '', 'Master (all scopes)', { amount: G, lines: mgL }); m.master = true; return [m].concat(P.map(x => mk([sGrp(x)], (d.number || '') ? d.number + '_' + esScopeCode(x.scope) : '', x.scope, sGen(x)))); }   // every split export also carries the master, so the whole-job price and the parts are always filed together
+  return [mk(P.length ? P.map(x => multiSc ? mGrp(x) : sGrp(x)) : [{ scope: ES_DEF, lines: [], sub: 0, tax: Number(d.tax) || 0, total: Number(d.tax) || 0 }], d.number || '', multiSc ? 'Master (all scopes)' : '', multiSc ? { amount: G, lines: mgL } : null)];
 }
 function esSendDialog(el, first){
   const d = EST.doc, multi = esScopeList(d).length > 1, canRec = !EST.ro || (EST.bid.status === 'Bidding' && canWrite() && !EST.bid.projectId); let mode = multi ? 'split' : 'single', nums = [];
@@ -2712,7 +2753,7 @@ function esSendDialog(el, first){
     const pcs = esPieces(d, mode, nums), money = esMoney, dirty = EST.dirty;
     back.innerHTML = `<div class="pk" role="dialog" aria-label="Export or submit" style="max-width:600px"><div class="pk-h"><b>Export / submit this estimate</b><span style="flex:1"></span><button class="btn small ghost" id="sdX" type="button">Close</button></div>
       <div style="padding:14px 16px;overflow:auto">
-      ${dirty ? '<div class="ho-warn" style="margin:0 0 10px">You have unsaved changes. “Record as submitted” saves them first, so the record matches what you print.</div>' : ''}
+      ${d.lines.some(l => l.fromMaster) && multi ? '<div class="ho-warn" style="margin:0 0 10px">A scope tab still has General copied from the Master. Open each scope tab and reprice it, then tick “Priced for this scope”.</div>' : ''}${dirty ? '<div class="ho-warn" style="margin:0 0 10px">You have unsaved changes. “Record as submitted” saves them first, so the record matches what you print.</div>' : ''}
       ${multi ? `<div style="font-size:13px;margin-bottom:8px"><b>This estimate has ${esScopeList(d).length} scopes.</b> It goes out as one file per scope, plus a _MASTER file with every scope together. Each scope has its own number and total.</div>` : '<div style="font-size:13px;color:var(--text-dim);margin-bottom:8px">One scope of work, so this goes out as a single estimate.</div>'}
       <div style="margin-top:12px">${pcs.map((pc, i) => `<div class="es-pc"><div style="flex:1;min-width:0"><b>${esc(pc.label || 'Estimate')}</b><b style="display:block;font-size:15px;margin-top:2px">${money(pc.total)}</b></div>
         <div style="font-size:12px;text-align:right">Estimate #<b style="display:block;font-size:12.5px;font-family:ui-monospace,Menlo,monospace">${esc(pc.number)}</b></div><button class="btn small" data-sdo="${i}" type="button">View / Print / PDF</button></div>`).join('')}</div>
@@ -2729,7 +2770,7 @@ function esSendDialog(el, first){
       rec.disabled = true; back.querySelector('#sdm').textContent = 'Saving…';
       (d.submissions = d.submissions || []).push({ id: uid_(), at: Date.now(), by: ME && ME.name || '', mode: mode === 'split' && multi ? 'split' : 'single', pieces: pc });
       if(!(await esSaveNow(el))){ d.submissions.pop(); rec.disabled = false; back.querySelector('#sdm').textContent = 'Could not save. Try again.'; return; }
-      if(mode === 'split' && multi){ try{ const sv = await api('POST', '/bids/' + EST.bid.id + '/split-pdfs', { pieces: pc }); EST.splitSaved = (sv.files || []).length; back.querySelector('#sdm').textContent = 'Downloading…'; for(const f of (sv.files || [])){ try{ const r = await fetch(GO_CONFIG.API + '/api/media/' + f.id + '/file?download=1', { headers: { Authorization: 'Bearer ' + TOKEN } }); if(!r.ok) continue; const u = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = u; a.download = f.name || 'Estimate.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000); await new Promise(z => setTimeout(z, 500)); }catch(e2){} } }catch(e){ EST.splitSaved = -1; } }   // each split is also filed in Media & Documents under Splits
+      if(mode === 'split' && multi){ try{ const sv = await api('POST', '/bids/' + EST.bid.id + '/split-pdfs', { pieces: pc }); EST.splitSaved = (sv.files || []).length; back.querySelector('#sdm').textContent = 'Downloading…'; for(const f of (sv.files || [])){ try{ const r = await fetch(GO_CONFIG.API + '/api/media/' + f.id + '/file?download=1', { headers: { Authorization: 'Bearer ' + TOKEN } }); if(!r.ok) continue; const u = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = u; a.download = f.name || 'Estimate.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000); await new Promise(z => setTimeout(z, 1200)); }catch(e2){} } }catch(e){ EST.splitSaved = -1; } }   // each split is also filed in Media & Documents under Splits
       const mb = back.querySelector('#sdb');
       try{ if(mb && mb.checked && !mb.disabled){ await api('PATCH', '/bids/' + EST.bid.id, { status: 'Bidding' }); EST.bid.status = 'Bidding'; const bb = BIDS.find(x => x.id === EST.bid.id); if(bb) bb.status = 'Bidding'; EST.ro = !canWrite() || !!EST.bid.projectId || estLocked(EST.bid); } }catch(e){}
       close(); if(EST.splitSaved === -1) alert('The estimate was recorded, but the split PDFs could not be filed in Media & Documents. Try again.'); EST.splitSaved = 0; esDraw(el); refresh();
@@ -2741,13 +2782,13 @@ function esSubmissionsCard(d){
   const sb = d.submissions || []; if(!sb.length) return '';
   const fd = ms => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   const one = (x, ri) => { const i = sb.length - 1 - ri, sp = x.mode === 'split', mast = sp && x.pieces[0] && x.pieces[0].master; return `<div class="es-sent"><b>${esc(fd(x.at))}</b> by ${esc(x.by || '')}<br><span style="color:var(--text-dim)">${sp ? (mast ? 'Master + ' + (x.pieces.length - 1) + ' split' + (x.pieces.length - 1 === 1 ? '' : 's') : 'Split into ' + x.pieces.length) : 'One master file'}</span><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${x.pieces.map((pc, j) => `<button class="btn small ghost" data-sent="${i}.${j}" type="button">#${esc(pc.number)}${pc.label && sp && !pc.master ? ' ' + esc(pc.label) : ''}</button>`).join('')}</div></div>`; };
-  const rev = sb.slice().reverse(), recent = rev.slice(0, 2), older = rev.slice(2);
-  return `<div class="es-card"><h4>Sent</h4>${recent.map((x, k) => one(x, k)).join('')}${older.length ? `<div id="esSentMore" style="display:none;max-height:300px;overflow:auto;border-top:1px solid var(--line,#dde);margin-top:6px">${older.map((x, k) => one(x, k + 2)).join('')}</div><button class="btn small ghost" id="esSentTog" type="button" style="margin-top:8px;width:100%" aria-expanded="false">Show ${older.length} older ▾</button>` : ''}</div>`;
+  const rev = sb.slice().reverse();
+  return `<div class="es-card"><h4>Sent</h4><div id="esSentBox" data-n="${rev.length}">${rev.map((x, k) => one(x, k)).join('')}</div></div>`;
 }
 function esCloneCard(){
   const b = EST.bid; if(!b || (b.status === 'Draft' && !b.archived) || !canWrite()) return '';
   const fd = v => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
-  if(b.status === 'Lost') return `<div class="es-card" style="border-left:4px solid #D32F2F"><h4>Lost${b.decidedOn ? ' · ' + esc(fd(b.decidedOn)) : ''}</h4><div class="es-hint">Kept exactly as it was submitted, so it can't be edited. If the GC comes back (new terms, an addendum, a changed scope, or a different contractor fell through), clone it and revise the copy.</div><button class="es-bigbtn es-bluebtn" id="esClone" type="button" style="margin-top:8px">Clone To Revise</button></div>`;
+  if(b.status === 'Lost') return `<div class="es-card" style="border-left:4px solid #D32F2F"><h4>Lost${b.decidedOn ? ' · ' + esc(fd(b.decidedOn)) : ''}</h4><div class="es-hint">Kept exactly as it was submitted, so it can't be edited. If the GC comes back (new terms, an addendum, a changed scope, or a different contractor fell through), clone it and revise the copy.</div><button class="es-bigbtn es-bluebtn" id="esClone" type="button" style="margin-top:8px">Clone To Revise</button>${ME && ME.role === 'builder' && !b.projectId && !b.archived ? '<a id="esReopen" class="es-sub-note" style="cursor:pointer;text-decoration:underline;display:block;margin-top:10px">Reopen as Submitted (Builder only)</a>' : ''}</div>`;
   if(estLocked(b)) return `<div class="es-card" style="border-left:4px solid #5B6FA8"><h4>${esc(stLabel(b.status))}${b.archived ? ' · Archived' : ''}</h4><div class="es-hint">Kept exactly as it is, so it can't be edited. To make changes, clone it and revise the copy.</div><button class="es-bigbtn es-bluebtn" id="esClone" type="button" style="margin-top:8px">Clone To Revise</button></div>`;
   return `<div class="es-card es-plain"><button class="es-bigbtn es-bluebtn" id="esClone" type="button" title="Makes a new draft copy with its own project number. This one is not changed.">Clone This Bid</button></div>`;
 }
@@ -2783,7 +2824,7 @@ function esNextWire(el){
   const on = (sel, fn) => { const x = el.querySelector(sel); if(x) x.onclick = fn; };
   on('#esUnmark', () => esSetStatus(el, 'Draft'));
   on('#esWon', () => { if(confirm('Mark this bid as Won? You then fill out the Scope of Work and hand off to the Project Manager.')) esSetStatus(el, 'Won'); });
-  on('#esLost', () => { if(confirm('Mark this bid as Lost? It moves to Archive and stays exactly as it was submitted.')) esSetStatus(el, 'Lost'); });
+  on('#esLost', async () => { if(await esConfirmLost()) esSetStatus(el, 'Lost'); });
   on('#esNxSow', () => { if(BID_TAB === 'sow'){ const x = document.getElementById('sowPane2'); if(x) x.scrollIntoView({ behavior: 'smooth', block: 'start' }); } else { BID_TAB = 'sow'; render(); } });
   on('#esNxOpen', () => { BID_TAB = 'sow'; render(); });
   on('#esNxHand', () => { const x = document.getElementById('hoBox'); if(x) x.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
@@ -2795,6 +2836,16 @@ function esSubmitCard(){
   if(b.status === 'Bidding' || b.status === 'Won') return `<div class="es-card es-submit done" id="esNextBox">${esBoxHtml(b, HO_CACHE[b.id + ':' + b.status + ':' + (b.projectId || '')])}</div>`;
   return `<div class="es-card es-submit done"><div class="es-sub-state">${b.status === 'Bidding' ? 'Submitted' : esc(b.status)}${b.bidSubmitted ? ' · ' + esc(fd(b.bidSubmitted)) : ''}</div>${b.status === 'Bidding' && canWrite() && !EST.bid.projectId ? '<a id="esUnmark" class="es-sub-note" style="cursor:pointer;text-decoration:underline">Move back to Draft</a>' : ''}</div>${false ? `<div class="es-card" style="margin-top:12px"><h4>When the GC decides</h4><div class="es-hint">Record the answer here. <b>Won</b> opens the hand-off to the Project Manager below. <b>Lost</b> keeps the bid on file (under Archive) and counts it in your win rate.</div><div style="display:flex;gap:8px;margin-top:8px"><button class="es-bigbtn es-bluebtn" id="esWon" type="button" style="flex:1">Mark As Won</button><button class="btn" id="esLost" type="button" style="flex:1">Mark As Lost</button></div></div>` : ''}`;}
 // Second layer before a bid is submitted: it locks the bid, so the Estimator confirms once more.
+// Marking a whole bid Lost locks it for good (only a Clone revives it), so it needs its own deliberate Confirm.
+function esConfirmLost(){
+  return new Promise(res => {
+    const back = document.createElement('div'); back.className = 'pk-back';
+    back.innerHTML = `<div class="pk" role="alertdialog" aria-label="Confirm Lost" style="max-width:460px;height:auto"><div class="pk-h"><b>Mark this bid as Lost?</b></div><div style="padding:16px 18px;font-size:13.5px;line-height:1.5"><b>This cannot be undone.</b> The bid is locked exactly as it was submitted. To revive this estimate you would need to Clone it and revise the copy.<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="btn" id="clNo" type="button">Cancel</button><button class="btn primary" id="clYes" type="button" style="background:#B3261E;border-color:#B3261E">Confirm Lost</button></div></div></div>`;
+    const done = v => { back.remove(); res(v); };
+    document.body.appendChild(back); back.onclick = e => { if(e.target === back) done(false); };
+    back.querySelector('#clNo').onclick = () => done(false); back.querySelector('#clYes').onclick = () => done(true); back.querySelector('#clNo').focus();
+  });
+}
 function esConfirmSubmit(){
   return new Promise(res => {
     const back = document.createElement('div'); back.className = 'pk-back';
@@ -2849,17 +2900,26 @@ function rowSetExt(l, r, el){
   paintSpread(l, el); esDirty(el);
 }
 function esDraw(el){
-  if(!EST.ro) genEnsure(EST.doc);
+  if(!EST.ro){ genEnsure(EST.doc); if(esSplitSync(EST.doc)) EST.dirty = true; }
+  const tab = esTab(EST.doc); EST.tab = tab;
   const d = EST.doc, ro = EST.ro, t = esTotals(), pf = d.preparedFor || {}, needs = d.lines.filter(l => l.source === 'ai' && !l.reviewed).length, ai = d.lines.some(l => l.source === 'ai');
   const rowHtml = (l, r) => `<div class="es-row ${r.head ? 'head' : ''}" data-row="${r.id}" data-line="${l.id}">${ro ? '' : '<span class="es-grip es-rgrip" draggable="true" title="Drag this row (to another line too)">⠿</span>'}<textarea rows="1" data-rf="${r.id}" ${ro ? 'disabled' : ''}>${esc(r.text)}</textarea>${r.priced ? rowPriceHtml(l, r, ro) : ''}${ro ? '' : `<button class="es-x" data-rdel="${r.id}" data-line="${l.id}" type="button" title="Remove this row">×</button>`}</div>`;
   const lineHtml = l => `<div class="es-line ${(l.source === 'ai' && !l.reviewed) || l.repriceCheck ? 'needs' : ''}" data-lid="${l.id}">
     <div class="es-lh">${ro || isGen(l) ? '' : '<span class="es-grip es-lgrip" draggable="true" title="Drag to reorder this line">⠿</span>'}<textarea rows="1" class="es-title" data-lt="${l.id}" ${ro ? 'disabled' : ''}>${esc(l.title)}</textarea>
       ${`<span class="es-price"><span>$</span><input data-la="${l.id}" type="number" step="0.01" min="0" value="${Number(l.amount) || 0}" ${ro ? 'disabled' : ''}></span>`}</div>
-    <div class="es-meta">${l.fromEstimate ? `<span class="es-chip" style="background:#FFDC4B66;color:#5c4700" title="This line comes from estimate #${esc(l.fromEstimate)}">#${esc(l.fromEstimate)}</span>` : ''}${ro ? (esScopeList(d).length > 1 ? `<span class="es-chip" style="background:#eef0f6;color:#013CAE">${esc(lnScope(l))}</span>` : '') : (isGen(l) ? '' : `<select class="es-sc" data-lsc="${l.id}" title="Which scope of work this line belongs to">${ES_SCOPES.concat(ES_SCOPES.includes(lnScope(l)) ? [] : [lnScope(l)]).map(o => `<option ${o === lnScope(l) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`)}${l.repriceCheck ? '<span class="es-chip flag">Check price</span>' + (ro ? '' : `<label class="es-rev"><input type="checkbox" data-lprice="${l.id}"> Price checked</label>`) : ''}${l.alt ? `<span class="es-chip alt">${esc(l.alt)}</span>` : ''}${l.source === 'ai' ? `<span class="es-chip ai">Estimator AI draft</span>${(l.flags || []).map(f => `<span class="es-chip flag">${esc(f)}</span>`).join('')}` : ''}${ro ? '' : (l.source === 'ai' ? `<label class="es-rev"><input type="checkbox" data-lrev="${l.id}" ${l.reviewed ? 'checked' : ''}> Reviewed</label>` : '')}${ro || isGen(l) ? '' : `<button class="es-x txt" data-ldel="${l.id}" type="button">Remove line</button>`}</div>
+    <div class="es-meta">${l.fromEstimate ? `<span class="es-chip" style="background:#FFDC4B66;color:#5c4700" title="This line comes from estimate #${esc(l.fromEstimate)}">#${esc(l.fromEstimate)}</span>` : ''}${ro ? (esScopeList(d).length > 1 ? `<span class="es-chip" style="background:#eef0f6;color:#013CAE">${isGen(l) ? (l.forScope ? esc(l.forScope) + ' only' : 'Whole job') : esc(lnScope(l))}</span>` : '') : (isGen(l) ? (esScopeList(d).length > 1 ? `<span class="es-chip" style="background:#eef0f6;color:#013CAE" title="${l.forScope ? 'Priced for ' + esc(l.forScope) + ' alone: its own quantities and its own price.' : 'The whole job: priced for everything together.'}">${l.forScope ? esc(l.forScope) + ' only' : 'Whole job'}</span>${l.fromMaster && !ro ? `<span class="es-chip flag">${l.scopeAi ? 'AI first pass: review the quantities' : 'Copied from Master: reprice for this scope'}</span><label class="es-rev"><input type="checkbox" data-gok="${l.id}"> Priced for this scope</label>` : ''}` : '') : `<select class="es-sc" data-lsc="${l.id}" title="Which scope of work this line belongs to">${ES_SCOPES.concat(ES_SCOPES.includes(lnScope(l)) ? [] : [lnScope(l)]).map(o => `<option ${o === lnScope(l) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`)}${l.repriceCheck ? '<span class="es-chip flag">Check price</span>' + (ro ? '' : `<label class="es-rev"><input type="checkbox" data-lprice="${l.id}"> Price checked</label>`) : ''}${l.alt ? `<span class="es-chip alt">${esc(l.alt)}</span>` : ''}${l.source === 'ai' ? `<span class="es-chip ai">Estimator AI draft</span>${(l.flags || []).map(f => `<span class="es-chip flag">${esc(f)}</span>`).join('')}` : ''}${ro ? '' : (l.source === 'ai' ? `<label class="es-rev"><input type="checkbox" data-lrev="${l.id}" ${l.reviewed ? 'checked' : ''}> Reviewed</label>` : '')}${ro || isGen(l) ? '' : `<button class="es-x txt" data-ldel="${l.id}" type="button">Remove line</button>`}</div>
     ${l.source === 'ai' && l.aiNote ? `<div class="es-ainote">${esc(l.aiNote)}</div>` : ''}
     ${l.source === 'ai' && l.assumptions && l.assumptions.length ? `<div class="es-assume"><b>Assumed:</b> ${l.assumptions.map(x => esc(x)).join(' · ')}</div>` : ''}
     <div class="es-rows" data-rows="${l.id}">${(l.rows || []).map(r => rowHtml(l, r)).join('')}</div>
     ${ro ? '' : `${lineBuild(l)}<div class="es-add"><button type="button" data-rpre="${l.id}" title="Add every catalog item that typically goes in this section, at quantity 0">+ Pre-Populate</button><button type="button" data-rcat="${l.id}">+ From Catalog</button><button type="button" data-radd="${l.id}">+ Manual Entry</button><button type="button" data-modadd="${l.id}" title="Add a number that moves this section's price up or down">+ Custom Price</button></div>`}</div>`;
+  const scList = esScopeList(d), multiTabs = scList.length > 1;
+  const scopePane = sn => { const P = esScopeP(d).find(x => x.scope === sn) || { lines: [], general: 0, genLines: null };
+    const gl = d.lines.filter(l => isGen(l) && l.forScope === sn && (!ro || !blockEmpty(l)));
+    const own = P.lines.map(l => `<div class="es-line" style="opacity:.92"><div class="es-lh"><b style="flex:1;padding:6px 4px">${esc(l.title)}</b><span class="es-price" style="font-weight:700">${esMoney(l.amount)}</span></div><div class="es-rows">${(l.rows || []).filter(rowLive).map(r => `<div class="es-row ${r.head ? 'head' : ''}"><span style="flex:1;padding:4px;white-space:pre-wrap">${esc(r.text)}</span></div>`).join('')}</div></div>`).join('');
+    return `<div class="es-card" style="margin:10px 0;border-left:4px solid #013CAE"><b>${esc(sn)} only.</b> This is the price if the customer hires Lucas for ${esc(sn)} alone. Its General has its own quantities and its own price. The ${esc(sn)} work lines below are shared with the Master: change them on the Master tab.${ro || !gl.length ? '' : `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn small primary" type="button" data-sai="${esc(sn)}" ${EST.scopeAiBusy ? 'disabled' : ''}>${EST.scopeAiBusy ? 'Working…' : 'Propose ' + esc(sn) + ' quantities (AI)'}</button>${scList.length > 2 ? `<button class="btn small ghost" type="button" data-sai="*" ${EST.scopeAiBusy ? 'disabled' : ''}>Propose for every scope</button>` : ''}</div>`}</div>
+      ${gl.filter(g => g.scopeAi).map(g => `<div class="es-card" style="margin:10px 0;border-left:4px solid #B8860B"><b>AI first pass: check these.</b> ${esc(g.scopeAi.summary || '')}${g.scopeAi.changes.length ? `<ul style="margin:6px 0 0 18px;padding:0">${g.scopeAi.changes.map(c => `<li>${esc(c.text)}: ${c.from} to <b>${c.to}</b>${c.why ? ' <span class="mut">(' + esc(c.why) + ')</span>' : ''}${c.to === 0 ? ' <span class="mut">· not printed on this scope</span>' : ''}</li>`).join('')}</ul>` : '<div class="mut" style="margin-top:4px">It left every quantity as it was.</div>'}${ro ? '' : `<div style="margin-top:6px"><a data-saidis="${g.id}" style="cursor:pointer;text-decoration:underline">Dismiss this note</a></div>`}</div>`).join('')}
+      ${gl.length ? gl.map(lineHtml).join('') : `<div class="es-card" style="margin:10px 0">General is shared across the scopes by price (${esMoney(P.general)}) because this estimate was made before scope tabs.</div>`}${own}`; };
+  const tabsHtml = multiTabs ? `<div class="es-tabs">${['master'].concat(scList).map(t => `<button type="button" class="es-tab ${t === tab ? 'on' : ''}" data-etab="${esc(t)}">${t === 'master' ? 'Master (all scopes)' : esc(t)}</button>`).join('')}${ro ? '' : '<button type="button" class="es-tab add" id="esAddScope">+ Add scope</button>'}</div>` : (ro ? '' : '<div class="es-tabs"><button type="button" class="es-tab add" id="esAddScope" title="Price part of the job on its own, for a customer who may hire us for only some of it">Split into scopes</button></div>');
   EST.el = el;
   el.innerHTML = `${catBanner()}<div class="es-wrap"><div class="es-main"><div class="bp-bar" id="esBar" style="display:none"><span>You have unsaved changes to the estimate</span><span id="esErr" style="color:#FFB4A9"></span><span style="flex:1"></span><button class="btn small" id="esDiscard" type="button">Discard</button><button class="btn small primary" id="esSave" type="button">Save estimate</button></div>
     <div id="aiBox" class="es-aibox"></div>
@@ -2870,8 +2930,9 @@ function esDraw(el){
       <div class="es-two" style="margin-top:6px"><span></span><div class="es-kv"><label>Estimate #</label><span class="es-kvv" id="esNum" title="Made for you from the bid number">${esc(d.number || EST.bid.code || '')}</span><span></span><span class="es-kvnote" id="esNumNote">Changes if bid gets split${EST.bid.legacyNumber ? '<br>Legacy estimate #' + esc(EST.bid.legacyNumber) : ''}</span><label>Date Submitted</label><span class="es-kvv" id="esDateSub">${EST.bid.bidSubmitted ? esc(fmtDate(EST.bid.bidSubmitted)) : '<span class="mut">Set when submitted</span>'}</span></div></div>
       <div class="es-desc">Description</div>
       ${d.clonedFrom ? `<div class="es-card" id="esCloneBanner" style="margin-bottom:12px;border-left:4px solid #B8860B"><b>Cloned from ${esc(d.clonedFrom.code || 'an earlier bid')}${d.clonedFrom.number ? ' (Estimate #' + esc(d.clonedFrom.number) + (d.clonedFrom.date ? ', ' + esc(d.clonedFrom.date) : '') + ')' : ''}.</b> The original is unchanged. Material costs move, so each line is marked <i>Check price</i>: update the amount if needed, then tick “Price checked”. <span id="esPriceLeft">${d.lines.filter(l => l.repriceCheck).length ? d.lines.filter(l => l.repriceCheck).length + ' left.' : 'All prices checked.'}</span>${ro || !d.lines.some(l => l.repriceCheck) ? '' : ' <a id="esPriceAll" style="cursor:pointer;text-decoration:underline">Mark all checked</a>'}</div>` : ''}
-      <div id="esLines">${d.lines.filter(l => !(ro && blockEmpty(l))).map(lineHtml).join('') || '<div class="empty" style="padding:30px">No lines yet. Add a line, or let the Estimator AI draft them from this bid\'s documents.</div>'}</div>
-      ${ro ? '' : '<div class="es-addline"><button class="btn small" id="esAddLine" type="button" title="Add a new section (its own price); add items to it with From Catalog or Manual Entry">+ Section</button></div>'}
+      ${tabsHtml}
+      <div id="esLines">${tab === 'master' ? (d.lines.filter(l => !l.forScope && !(ro && blockEmpty(l))).map(lineHtml).join('') || '<div class="empty" style="padding:30px">No lines yet. Add a line, or let the Estimator AI draft them from this bid\'s documents.</div>') : scopePane(tab)}</div>
+      ${ro || tab !== 'master' ? '' : '<div class="es-addline"><button class="btn small" id="esAddLine" type="button" title="Add a new section (its own price); add items to it with From Catalog or Manual Entry">+ Section</button></div>'}
       ${totalsHtml(d, ro, t)}
       <div class="es-notes"><b>Notes:</b><div id="esNotesAuto" class="es-auto">${noteSplit(d.notes).auto.map(l => '<div>' + esc(l) + '</div>').join('')}</div><textarea rows="2" id="esNotesX" placeholder="${ro ? '' : 'Anything else the customer should see…'}" ${ro ? 'disabled' : ''}>${esc(noteSplit(d.notes).extra.join('\n'))}</textarea>${ro ? '' : '<div style="margin-top:6px"><span id="esNotesHint" style="font-size:12px;color:var(--text-dim)"></span></div>'}</div>
       <div class="es-terms">Standard Terms &amp; Conditions are added automatically when the estimate is sent.</div>
@@ -2884,6 +2945,7 @@ function esDraw(el){
       <div id="hoBox"></div>${esSubmissionsCard(d)}</aside></div>`;
   if(EST.bid) handoffBox(EST.bid, el);
   esWire(el); aiPaint(el); twPaint();
+  if(EST.dirty && !EST.ro){ const bar = $('#esBar'); if(bar) bar.style.display = 'flex'; }
 }
 // ---------- Estimator AI: draft the estimate from the bid's email and documents ----------
 // The server reads the files and returns a DRAFT (a few minutes). The Estimator reviews it: lines are marked "Estimator AI draft", prices
@@ -2946,6 +3008,7 @@ async function aiApply(el, run){
   EST.dirty = true; esDraw(el); esDirty(el);
   await esSaveNow(el); const bar = $('#esBar'); if(bar && !EST.dirty) bar.style.display = 'none';
   aiPaint(el);
+  if(esScopeList(d).length > 1) esScopeAi(el, null, true);   // a multi-scope draft also gets a first pass at each scope's own General quantities (quietly; the Estimator reviews it)
 }
 
 // ---- Questions from the AI: one round, up to 5, answered with a tap (or typed), applied once to the AI lines you have not reviewed ----
@@ -3022,8 +3085,50 @@ function aiPaint(el){
   const gb = $('#aiGcAdd'); if(gb) gb.onclick = () => { if(EST.dirty && !confirm('You have unsaved changes to this estimate. Leave anyway? (Save first to keep them.)')) return; CRM_PRE = Object.assign(gcFromDoc(d), { name: gb.dataset.name }); VIEW = 'crm'; OPEN_BID = null; render(); };
   aiQWire(el);
 }
+// AI first pass at each scope tab's own General quantities. Only catalog rows are touched, quantity only; the Estimator reviews each change (shown on the tab) and edits as needed.
+async function esScopeAi(el, only, quiet){
+  const d = EST.doc; if(EST.ro || EST.scopeAiBusy) return;
+  const P = esScopeP(d), mg = d.lines.find(l => isGen(l) && !l.forScope), pick = [];
+  P.forEach(x => { if(only && x.scope !== only) return; const g = d.lines.find(l => isGen(l) && l.forScope === x.scope); const rows = g ? (g.rows || []).filter(r => r.priced && r.catalogId) : []; if(g && rows.length) pick.push({ x, g, rows }); });
+  if(!pick.length){ if(!quiet) alert('There are no catalog General rows on that tab to size.'); return; }
+  EST.scopeAiBusy = true; pick.forEach(z => { z.g.scopeAiBusy = true; }); esDraw(el);
+  try{
+    const r = await api('POST', '/bids/' + EST.bid.id + '/estimate/scope-quantities', { reading: d.aiRun && d.aiRun.reading || '', master: ((mg && mg.rows) || []).filter(q => q.priced && q.catalogId).map(q => ({ text: q.text, qty: q.qty, price: q.price })),
+      scopes: pick.map(z => ({ scope: z.x.scope, lines: z.x.lines.map(l => ({ title: l.title, amount: l.amount, rows: (l.rows || []).filter(rowLive).map(q => q.text) })), rows: z.rows.map(q => ({ id: q.id, text: q.text, qty: q.qty, price: q.price })) })) });
+    (r.scopes || []).forEach(o => { const z = pick.find(p => p.x.scope === o.scope); if(!z) return; const changes = [];
+      (o.rows || []).forEach(a => { const q = z.g.rows.find(w => w.id === a.id); if(!q || !q.catalogId) return; const from = Number(q.qty) || 0, to = Math.max(0, Math.round(Number(a.qty) || 0)); if(from === to) return;
+        q.qty = to; q.text = String(q.text || '').replace(/QTY\s+\d+/, 'QTY ' + to); rowSetExtQuiet(z.g, q); changes.push({ text: String(q.text || '').replace(/\s*-\s*QTY\s+\d+\s*$/, '').slice(0, 90), from, to, why: a.why || '' }); });
+      z.g.scopeAi = { at: Date.now(), summary: o.summary || '', changes }; z.g.fromMaster = true; });
+    EST.dirty = true;
+  }catch(e){ if(!quiet) alert('The AI could not propose quantities: ' + (e && e.message || 'error') + '. You can set them by hand on each scope tab.'); }
+  EST.scopeAiBusy = false; d.lines.forEach(l => { delete l.scopeAiBusy; }); esDraw(el); esDirty(el);
+}
+// "+ Add scope" / "Split into scopes": the customer may award part of the job on its own. Works on a blank estimate (start split from scratch) and on a bid already in progress
+// (each existing section is sorted into a scope in one step). The scope tabs follow; each new tab's General starts as a copy of the Master's.
+function esAddScope(el){
+  const d = EST.doc, used = esScopeList(d), first = used.length <= 1;
+  const items = d.lines.filter(l => !isGen(l) && !l.forScope && !blockEmpty(l)), opts = ES_SCOPES.filter(x => !used.includes(x));
+  const back = document.createElement('div'); back.className = 'pk-back'; const close = () => back.remove();
+  const scSel = (id, cur) => `<select data-ls="${id}" class="es-sc">${ES_SCOPES.concat(ES_SCOPES.includes(cur) ? [] : [cur]).map(o => `<option ${o === cur ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  back.innerHTML = `<div class="pk" role="dialog" aria-label="Scopes" style="max-width:560px"><div class="pk-h"><b>${first ? 'Split into scopes' : 'Add a scope'}</b><span style="flex:1"></span><button class="btn small ghost" id="asX" type="button">Close</button></div>
+    <div style="padding:14px 16px;overflow:auto"><div style="font-size:13px;margin-bottom:10px">${first ? 'The customer may hire us for only part of this job. Pick the scopes: you get a Master tab (everything together) plus a tab for each scope, each priced on its own. General is copied to every tab for you to reprice.' : 'Add another scope the customer could award on its own.'}</div>
+    ${items.length ? `<div style="font-weight:700;font-size:13px;margin:8px 0 4px">Which scope is each section in?</div>${items.map(l => `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line,#ddd)"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.title)} <span class="mut">${esMoney(l.amount)}</span></span>${scSel(l.id, lnScope(l))}</div>`).join('')}` : ''}
+    <div style="font-weight:700;font-size:13px;margin:12px 0 4px">${items.length ? 'Add an empty section for another scope' : 'Scopes in this bid'}</div><div style="display:flex;flex-wrap:wrap;gap:12px">${opts.map(o => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-aso="${esc(o)}"> ${esc(o)}</label>`).join('') || '<span class="mut">Every standard scope is already in use.</span>'}</div>
+    <div id="asErr" style="color:#b00020;font-size:12.5px;margin-top:8px"></div><div style="margin-top:12px"><button class="btn primary small" id="asGo" type="button">${first ? 'Create the scope tabs' : 'Add'}</button></div></div></div>`;
+  back.querySelector('#asX').onclick = close; back.onclick = e => { if(e.target === back) close(); };
+  back.querySelector('#asGo').onclick = () => {
+    const before = esScopeList(d).length, picks = [...back.querySelectorAll('[data-aso]:checked')].map(x => x.dataset.aso);
+    const want = new Set(items.map(l => { const sel = back.querySelector(`[data-ls="${l.id}"]`); return sel ? sel.value : lnScope(l); }).concat(picks));
+    if(want.size < 2){ back.querySelector('#asErr').textContent = 'Choose at least two scopes (a section in each, or tick another scope).'; return; }
+    items.forEach(l => { const sel = back.querySelector(`[data-ls="${l.id}"]`); if(sel && sel.value !== lnScope(l)) l.scope = sel.value; });
+    picks.forEach(sn => { if(esScopeList(d).includes(sn)) return; const seed = d.lines.find(l => !l.forScope && l.skey && !isGen(l) && lnScope(l) === sn && blockEmpty(l));
+      if(seed){ (seed.rows = seed.rows || []).push({ id: uid_(), text: 'Materials & Installation', head: true }); } else d.lines.push({ id: uid_(), title: 'NEW SECTION', amount: 0, source: 'manual', scope: sn, rows: [{ id: uid_(), text: 'Materials & Installation', head: true }] }); });
+    esSyncTax(d, before); EST.tab = 'master'; EST.dirty = true; close(); esDraw(el);
+  };
+  document.body.appendChild(back);
+}
 function esWire(el){
-  { const tg = el.querySelector('#esSentTog'); if(tg) tg.onclick = () => { const m = el.querySelector('#esSentMore'), open = m.style.display === 'none'; m.style.display = open ? '' : 'none'; tg.setAttribute('aria-expanded', open); tg.textContent = open ? 'Hide older ▴' : 'Show ' + m.children.length + ' older ▾'; }; }
+  { const sb = el.querySelector('#esSentBox'); if(sb && sb.children.length > 3){ let h = 0; for(let k = 0; k < 3; k++) h += sb.children[k].offsetHeight; sb.style.maxHeight = (h + 4) + 'px'; sb.style.overflowY = 'auto'; } }   // the newest three show; the whole list scrolls for anything older
   const d = EST.doc, L = id => d.lines.find(l => l.id === id), grow = ta => { const sz = [0, 12, 11.5, 11]; for(const f of sz){ ta.style.fontSize = f ? f + 'px' : ''; ta.style.height = 'auto'; const cs = getComputedStyle(ta), lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) * 1.4), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom); if(Math.round((ta.scrollHeight - pad) / lh) <= 3) break; } ta.style.height = ta.scrollHeight + 'px'; };   // one size for every line item; only text running past 3 lines shrinks (to 11px at the smallest)
   el.querySelectorAll('textarea').forEach(grow);
   const on = (sel, ev, fn) => el.querySelectorAll(sel).forEach(x => x.addEventListener(ev, e => fn(x, e)));
@@ -3039,6 +3144,12 @@ function esWire(el){
   on('[data-lrev]', 'change', x => { L(x.dataset.lrev).reviewed = x.checked; esDirty(el); x.closest('.es-line').classList.toggle('needs', !x.checked); });
   on('[data-rf]', 'input', x => { const r = d.lines.flatMap(l => l.rows || []).find(r => r.id === x.dataset.rf); r.text = x.value; grow(x); esDirty(el); });
   on('#esTax', 'input', x => { d.tax = x.value; esDirty(el); });
+  on('#esSpTax', 'input', x => { (d.splitTax = d.splitTax || {})[EST.tab] = x.value; esDirty(el); });
+  on('[data-etab]', 'click', x => { EST.tab = x.dataset.etab; esDraw(el); });
+  on('[data-gok]', 'change', x => { const g = L(x.dataset.gok); if(g){ delete g.fromMaster; EST.dirty = true; esDraw(el); } });
+  on('#esAddScope', 'click', () => esAddScope(el));
+  on('[data-sai]', 'click', x => esScopeAi(el, x.dataset.sai === '*' ? null : x.dataset.sai, false));
+  on('[data-saidis]', 'click', x => { const g = L(x.dataset.saidis); if(g){ delete g.scopeAi; esDraw(el); } });
   on('[data-st]', 'input', x => { (d.scopeTax = d.scopeTax || {})[x.dataset.st] = x.value; esDirty(el); });
   on('[data-lsc]', 'change', x => { const before = esScopeList(d).length; L(x.dataset.lsc).scope = x.value; esSyncTax(d, before); EST.dirty = true; esDraw(el); esDirty(el); });
   on('#esNotesX', 'input', x => { d.notes = noteSplit(d.notes).auto.concat(x.value.split('\n')); grow(x); esDirty(el); });
@@ -3058,6 +3169,9 @@ function esWire(el){
   on('#esMark', 'click', () => esSetStatus(el, 'Bidding'));
   esNextWire(el);
   on('#esClone', 'click', () => cloneBid(EST.bid.id));
+  on('#esReopen', 'click', async () => { if(!confirm('Reopen this bid as Submitted? This is a Builder-only recovery. Every scope goes back to open and the change is written to the bid history.')) return; const id = EST.bid.id;
+    try{ const sc = await api('GET', '/bids/' + id + '/scopes').catch(() => null); if(sc && sc.sections && sc.sections.length > 1) await api('POST', '/bids/' + id + '/scopes', { all: 'Open' }); else await api('PATCH', '/bids/' + id, { status: 'Bidding' });
+      ARCH_LOADED = false; await refresh(); await loadArch(); openBid(id, BIDS_ARCH.concat(BIDS).filter((v, i, a) => a.findIndex(z => z.id === v.id) === i)); render(); }catch(e){ alert('Could not reopen the bid (' + (e && e.message || 'error') + ').'); } });
   on('#esSend', 'click', () => { if(!window.EstimatePrint.open(esPieces(d, 'single', [])[0])) esSendDialog(el, 'single'); });   // straight to the printable estimate; the longer dialog stays on Split Export
   on('#esSendSplit', 'click', () => esSendDialog(el, 'split'));
   on('[data-sent]', 'click', x => { const [i, j] = x.dataset.sent.split('.').map(Number); if(!window.EstimatePrint.open(d.submissions[i].pieces[j])) alert('Your browser blocked the new window. Allow pop-ups for this site and try again.'); });
