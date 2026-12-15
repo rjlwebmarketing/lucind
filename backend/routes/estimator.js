@@ -348,8 +348,14 @@ async function sowDrift(bidId, tasks){
 }
 async function boardSkills(){ try{ const b = await require('../lib/handoff').readBoard(); return Array.isArray(b.board.skills) ? b.board.skills.map(String) : []; }catch(e){ return []; } }
 router.get('/bids/:id/sow', R, wrap(async (req, res) => {
-  const id = Number(req.params.id) || 0, sw = await readSow(id), [b] = await pool.query('SELECT start_date, end_date FROM est_bids WHERE id = ?', [id]);
-  res.json(Object.assign(sw, { drift: await sowDrift(id, sw.tasks), skills: await boardSkills(), bidStart: b.length ? b[0].start_date || '' : '', bidEnd: b.length ? b[0].end_date || '' : '' }));
+  const id = Number(req.params.id) || 0, sw = await readSow(id), [b] = await pool.query('SELECT start_date, end_date, project_id FROM est_bids WHERE id = ?', [id]), skills = await boardSkills();
+  let live = false;
+  if(b.length && b[0].project_id){   // handed off: the Project Manager owns these now, so show the project's live values (read only here)
+    try{ const bd = (await require('../lib/handoff').readBoard()).board, p = (bd.projects || []).find(x => String(x.id) === String(b[0].project_id));
+      if(p){ live = true; sw.schedule = cleanSchedule({ crewNeeded: p.crewNeeded, estimatedHours: p.estimatedHours, manDays: p.manDays, requiredSkills: p.requiredSkills, plannedStart: p.plannedStart, plannedEnd: p.plannedEnd }); } }catch(e){}
+  } else if(b.length){   // not handed off: the dates are the bid's own (Overview & Files), so both screens always agree
+    if(ISO_D(b[0].start_date)) sw.schedule.plannedStart = b[0].start_date; if(ISO_D(b[0].end_date)) sw.schedule.plannedEnd = b[0].end_date; }
+  res.json(Object.assign(sw, { live, drift: await sowDrift(id, sw.tasks), skills, bidStart: b.length ? b[0].start_date || '' : '', bidEnd: b.length ? b[0].end_date || '' : '' }));
 }));
 // Propose the Scope & Schedule from the estimate (and the bid's dates). Nothing is applied: the Estimator reviews it and accepts or dismisses.
 const addWorkdays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); let left = Math.max(0, Math.round(n)); while(left > 0){ d.setDate(d.getDate() + 1); if(d.getDay() !== 0 && d.getDay() !== 6) left--; } return d.toISOString().slice(0, 10); };
@@ -402,6 +408,8 @@ router.put('/bids/:id/sow', W, wrap(async (req, res) => {
   for(const [k, t] of ot) if(!nt.has(k)) what.push('Removed task ' + q(t));
   if(!what.length && cur.tasks.map(t => t.id).join() !== tasks.map(t => t.id).join()) what.push('Reordered tasks');
   { const a = cur.schedule, c = sched; for(const k of ['crewNeeded', 'estimatedHours', 'manDays', 'plannedStart', 'plannedEnd']) if(String(a[k] == null ? '' : a[k]) !== String(c[k] == null ? '' : c[k])) what.push('Schedule: ' + k + ' ' + (a[k] == null || a[k] === '' ? '(blank)' : a[k]) + ' to ' + (c[k] == null || c[k] === '' ? '(blank)' : c[k])); if(a.requiredSkills.join('|') !== c.requiredSkills.join('|')) what.push('Schedule: skillsets changed'); }
+  { const [bd] = await pool.query('SELECT start_date, end_date FROM est_bids WHERE id = ?', [id]);   // planned dates are the bid's dates: keep Overview & Files in step
+    if(bd.length && ((bd[0].start_date || '') !== sched.plannedStart || (bd[0].end_date || '') !== sched.plannedEnd)) await pool.query('UPDATE est_bids SET start_date = ?, end_date = ?, updated_at = ? WHERE id = ?', [sched.plannedStart || null, sched.plannedEnd || null, now, id]); }
   const flip = complete !== cur.complete;
   if(what.length || flip) await history(id, req.user, flip ? (complete ? 'sow_complete' : 'sow_reopened') : 'sow', { what: what.slice(0, 25), more: what.length > 25 ? what.length - 25 : undefined, tasks: tasks.length });
   await audit(req.user, 'estimator.sow_save', 'bid', id, { tasks: tasks.length, complete }, req.ip);
