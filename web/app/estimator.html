@@ -1022,7 +1022,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.31.1"></script>
+<script src="/app/media.js?v=10.31.2"></script>
 <script src="/app/estimate-print.js?v=10.16.0"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -1860,7 +1860,7 @@ const swLabel = { 3: 'Scope of Work', 4: 'Hand off', 5: 'GC contract PDF' };
 function swTiles(b, sowDone){   // keep the top cards in step with the Scope of Work and hand-off state
   const off = !!b.projectId, won = b.status === 'Won';
   const set = (n, state, body) => { const t = document.getElementById('swT' + n); if(!t) return; t.className = 'es-card sw-tile ' + state; const bb = document.getElementById('swB' + n); bb.className = 'sw-b ' + state; bb.textContent = state === 'done' ? '✓' : n; document.getElementById('swX' + n).innerHTML = body; };
-  set(3, off || sowDone ? 'done' : 'now', off || sowDone ? 'Complete' : '<a href="#" id="swGo3">Complete below ↓</a>');
+  set(3, off || sowDone ? 'done' : 'now', off || sowDone ? 'Complete' : 'Complete below ↓');
   set(4, off ? 'done' : won && sowDone ? 'now' : 'wait', off ? 'Done. Locked as the original contract.' : won && sowDone ? 'Ready to hand off' : won ? 'Unlocks when the Final Details &amp; Scope are complete' : 'Unlocks after Won and a complete Final Details &amp; Scope');
   const hg = document.getElementById('hoGo'); if(hg) hg.disabled = !(won && sowDone) || hg.dataset.empty === '1';
   const g = document.getElementById('swGo3'); if(g) g.onclick = ev => { ev.preventDefault(); const x = document.getElementById('sowPane2'); if(x) x.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
@@ -1876,14 +1876,14 @@ async function handoffTab(el, b, ro){
     ${tile(4, 'wait', 'Hand off to PM', '', '<div id="hoBox" style="margin-top:8px"></div>')}
     ${tile(5, off && b.awaitingContract ? 'now' : off ? 'done' : 'wait', 'GC contract PDF', off ? (b.awaitingContract ? 'Add it below when it arrives' : 'On file') : 'Can come later, after hand-off')}
   </div>
-  <div class="es-hint" style="margin:0 0 4px"><b>Best completed after you receive the physical contract,</b> in case the estimate has to be reworked first. You can fill these in now and edit them any time before hand-off. The Project Manager can change them too.</div>
+  <h3 style="margin:4px 0 2px;font-size:17px">Final Details &amp; SOW</h3><div class="es-hint" style="margin:0 0 10px;font-weight:700">Best completed after you receive the physical contract. The Project Manager may change this later.</div>
   <div id="sowPane2"></div><div id="gcBox" class="sw-in"></div></div>`;
   swTiles(b, !!(h0 && h0.sow && h0.sow.complete));
   esNextWire(el); handoffBox(b, el);
   await sowPane($('#sowPane2'), b, ro, false);
 }
 async function sowPane(el, b, ro, lockedOnly){
-  let S = { tasks: [], complete: false, updatedAt: null, schedule: {}, suggestion: null, drift: { changed: [], removed: [], added: [] }, skills: [] }, timer = null, saving = false, note = '', dismiss = false;
+  let S = { tasks: [], complete: false, updatedAt: null, schedule: {}, suggestion: null, drift: { changed: [], removed: [], added: [] }, skills: [] }, timer = null, saving = false, note = '', dismiss = false, armed = false;
   try{ S = await api('GET', '/bids/' + b.id + '/sow'); }catch(e){ el.innerHTML = '<div class="es-card">The Scope of Work could not be loaded.</div>'; return; }
   S.schedule = Object.assign({ crewNeeded: 1, estimatedHours: null, manDays: null, requiredSkills: [], plannedStart: '', plannedEnd: '', fromAi: [] }, S.schedule || {}); if(!S.schedule.plannedStart && S.bidStart) S.schedule.plannedStart = S.bidStart; if(!S.schedule.plannedEnd && S.bidEnd) S.schedule.plannedEnd = S.bidEnd;
   const sig = l => String(l.title || '').trim().toLowerCase() + '|' + (Math.round((Number(l.amount) || 0) * 100) / 100);
@@ -1903,20 +1903,21 @@ async function sowPane(el, b, ro, lockedOnly){
   function paintStatus(t){ const s2 = $('#swStatus'); if(s2) s2.textContent = t || ''; }
   function paintHead(){
     const h = $('#swHead'); if(!h) return; const n = count();
-    h.innerHTML = `<h4 style="margin:0 0 4px">Scope of Work <span class="sw-chip ${S.complete ? 'ok' : 'no'}">${S.complete ? 'Complete' : (n ? 'Not marked complete' : 'Not started')}</span></h4>
+    h.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h4 style="margin:0 0 4px">Scope of Work <span class="sw-chip ${S.complete ? 'ok' : 'no'}">${S.complete ? 'Complete' : (n ? 'Not marked complete' : 'Not started')}</span></h4>${!ro && S.tasks.length ? `<button class="btn small ${armed ? 'primary' : 'ghost'}" id="swDelAll" type="button">${armed ? 'Click again to delete all' : 'Delete all tasks'}</button>` : ''}</div>
       <div class="es-hint">Itemize job tasks simply. This carries forward.</div>`;
+    const da = $('#swDelAll'); if(da) da.onclick = () => { if(!armed){ armed = true; paintHead(); setTimeout(() => { if(armed){ armed = false; paintHead(); } }, 4000); return; } armed = false; S.tasks = []; S.drift.removed = []; S.drift.changed = []; paintRows(); paintDrift(); paintHead(); later(); };
     const m = $('#swMark'); if(m){ m.textContent = S.complete ? 'Reopen Scope of Work' : 'Mark Scope of Work Complete'; m.disabled = !n && !S.complete; }
   }
   function paintDrift(){
     const d = $('#swDrift'); if(!d) return; if(lockedOnly){ d.innerHTML=''; return; } const dr = S.drift, n = dr.changed.length + dr.removed.length;
     if(!n && !dr.added.length){ d.innerHTML = ''; return; }
-    d.innerHTML = `<div class="ho-warn" style="margin:0 0 10px">The estimate changed since these tasks were written${n ? ': <b>' + dr.changed.length + '</b> changed, <b>' + dr.removed.length + '</b> removed' : ''}${dr.added.length ? (n ? ', ' : ': ') + '<b>' + dr.added.length + '</b> new priced line' + (dr.added.length === 1 ? '' : 's') : ''}. Your tasks are kept. Look at the flagged ones, then mark the Scope of Work complete again.${dr.added.length && !ro ? ' <button class="btn small" id="swAddNew" type="button" style="margin-left:6px">Add the new lines as tasks</button>' : ''}</div>`;
+    d.innerHTML = `<div class="ho-warn" style="margin:0 0 10px">The estimate changed since these tasks were written. Be sure to review or rebuild them.${dr.added.length && !ro ? ' <button class="btn small" id="swAddNew" type="button" style="margin-left:6px">Add the new lines as tasks</button>' : ''}</div>`;
     const a = $('#swAddNew'); if(a) a.onclick = () => { dr.added.forEach(x => S.tasks.push({ id: uid(), title: x.title, detail: '', lineId: x.lineId, lineSig: x.sig })); S.drift.added = []; paintDrift(); paintRows(); later(); };
   }
   function paintSched(){
     const h = $('#swSched'); if(!h) return; const c = S.schedule, sg = S.suggestion, ai = k => (c.fromAi || []).includes(k) ? ' <span class="sw-chip no" style="font-size:10.5px">AI suggested</span>' : '';
     const dis = ro ? 'disabled' : '', fd = v => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(v || ''); return m ? m[2] + '/' + m[3] + '/' + m[1] : ''; };
-    h.innerHTML = `<h4 style="margin:0 0 4px">Final Details</h4><div class="es-hint">Your last chance to edit before hand-off. The dates are the same ones on Overview &amp; Files, so a change here shows there. This carries into the Project Manager. ${ro ? '' : '<button class="btn small" id="swAi" type="button" style="margin-left:6px" title="Reads the priced estimate and proposes crew, man-days and skillsets. You review it first.">Propose with AI</button><span id="swAiMsg" class="es-hint" style="margin-left:8px"></span>'}</div>
+    h.innerHTML = `<h4 style="margin:0 0 4px">Final Details</h4><div class="es-hint">Your last chance to edit before hand-off. This is pulled from your Estimate.${ro ? '' : '<div style="margin-top:8px"><button class="btn small" id="swAi" type="button" title="Reads the priced estimate and proposes crew, man-days and skillsets. You review it first.">Propose From Bid</button><span id="swAiMsg" class="es-hint" style="margin-left:8px"></span></div>'}</div>
       ${S.live ? '<div class="es-hint" style="margin:8px 0;font-weight:600">Handed off. These are the Project Manager\'s live values; changes they make show here. Finished work is never edited from this screen.</div>' : ''}
       ${sg ? `<div class="ho-warn" style="margin:10px 0;background:#eef4ff;border-color:#b9cdf5;color:#1d2f5c"><b>AI suggestion</b> (${esc(sg.confidence || 'low')} confidence): crew <b>${sg.crewNeeded}</b>${sg.manDays != null ? ' · <b>' + sg.manDays + '</b> man-days' : ' · no basis for man-days'}${sg.plannedEnd ? ' · ends <b>' + esc(fd(sg.plannedEnd)) + '</b>' : ''}${sg.requiredSkills.length ? '<br>Skillsets: ' + sg.requiredSkills.map(esc).join(', ') : ''}<br><span style="opacity:.85">${esc(sg.basis || '')}</span>${ro ? '' : '<div style="margin-top:8px;display:flex;gap:8px"><button class="btn small primary" id="swAiUse" type="button">Use This</button><button class="btn small" id="swAiNo" type="button">Dismiss</button></div>'}</div>` : ''}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:10px">
@@ -1926,7 +1927,8 @@ async function sowPane(el, b, ro, lockedOnly){
       </div>
       <div class="es-hint" style="margin-top:6px">Man-days = total labor days for the whole job (3 people for 8 days = 24).</div>
       <div style="font-size:12px;font-weight:600;margin:10px 0 6px">Required skillsets${ai('requiredSkills')}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px">${S.skills.length ? S.skills.map(k => `<button type="button" class="btn small ${c.requiredSkills.includes(k) ? 'primary' : ''}" data-sk="${esc(k)}" aria-pressed="${c.requiredSkills.includes(k)}" ${dis}>${esc(k)}</button>`).join('') : '<span class="es-hint">No skillsets are defined yet. The Project Manager adds them under Crew &amp; Subs.</span>'}</div>
+      ${(c.requiredSkills || []).filter(k => S.skills.length && !S.skills.includes(k)).length ? '<div class="es-hint" style="color:#B3261E;font-weight:600;margin-bottom:6px">Red skillsets are no longer in the Project Manager\'s list (renamed or removed). Click one to remove it, then pick the current name. They are left off at hand-off.</div>' : ''}
+      <div style="display:flex;flex-wrap:wrap;gap:8px">${(c.requiredSkills || []).filter(k => S.skills.length && !S.skills.includes(k)).map(k => `<button type="button" class="btn small" data-sk="${esc(k)}" style="border-color:#B3261E;color:#B3261E" ${dis}>${esc(k)} ✕</button>`).join('')}${S.skills.length ? S.skills.map(k => `<button type="button" class="btn small ${c.requiredSkills.includes(k) ? 'primary' : ''}" data-sk="${esc(k)}" aria-pressed="${c.requiredSkills.includes(k)}" ${dis}>${esc(k)}</button>`).join('') : '<span class="es-hint">No skillsets are defined yet. The Project Manager adds them under Crew &amp; Subs.</span>'}</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:12px">
         <label style="font-size:12px;font-weight:600">Planned start<input data-s="plannedStart" type="date" value="${esc(c.plannedStart || '')}" ${dis} style="width:100%;margin-top:4px"></label>
         <label style="font-size:12px;font-weight:600">Planned end${ai('plannedEnd')}<input data-s="plannedEnd" type="date" value="${esc(c.plannedEnd || '')}" ${dis} style="width:100%;margin-top:4px"></label>
@@ -1948,7 +1950,7 @@ async function sowPane(el, b, ro, lockedOnly){
       const up = row.querySelector('[data-up]'), dn = row.querySelector('[data-dn]'), rm = row.querySelector('[data-rm]');
       if(up) up.onclick = () => { [S.tasks[i - 1], S.tasks[i]] = [S.tasks[i], S.tasks[i - 1]]; paintRows(); later(); };
       if(dn) dn.onclick = () => { [S.tasks[i + 1], S.tasks[i]] = [S.tasks[i], S.tasks[i + 1]]; paintRows(); later(); };
-      if(rm) rm.onclick = () => { if(!(S.tasks[i].title || '').trim() || confirm('Remove this task?')){ S.tasks.splice(i, 1); paintRows(); later(); } };
+      if(rm) rm.onclick = () => { S.tasks.splice(i, 1); paintRows(); later(); };
     });
   }
   el.innerHTML = `<div class="sw-two"><div><div class="es-card" id="swSched"></div></div><div><div class="es-card"><div id="swHead" style="margin-bottom:10px"></div><div id="swDrift"></div><div id="swRows"></div>
@@ -2438,7 +2440,7 @@ async function catalog(el){
         box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.31.1 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.31.2 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });

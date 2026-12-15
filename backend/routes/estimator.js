@@ -71,8 +71,23 @@ async function autoLose(){
   }
 }
 
+// After hand-off the Project Manager owns the dates: the bid's own dates (Overview & Files, Calendar, Map) follow the project, so every screen agrees.
+let lastDateSync = 0;
+async function syncProjectDates(){
+  if(Date.now() - lastDateSync < 30000) return; lastDateSync = Date.now();
+  try{
+    const [rows] = await pool.query("SELECT id, start_date, end_date, project_id FROM est_bids WHERE project_id IS NOT NULL AND project_id <> ''");
+    if(!rows.length) return;
+    const by = new Map(((await require('../lib/handoff').readBoard()).board.projects || []).map(p => [String(p.id), p]));
+    for(const r of rows){
+      const p = by.get(String(r.project_id)); if(!p) continue;
+      const s = ISO_D(p.plannedStart), e = ISO_D(p.plannedEnd); if(!s && !e) continue;
+      if((s && s !== (r.start_date || '')) || (e && e !== (r.end_date || ''))) await pool.query('UPDATE est_bids SET start_date = ?, end_date = ?, updated_at = ? WHERE id = ?', [s || r.start_date || null, e || r.end_date || null, Date.now(), r.id]);
+    }
+  }catch(x){ console.error('project date sync failed', x); }
+}
 router.get('/bids', R, wrap(async (req, res) => {
-  await autoLose();
+  await autoLose(); await syncProjectDates();
   const [rows] = await pool.query('SELECT * FROM est_bids' + (req.query.archived === '1' ? '' : ' WHERE archived = 0') + ' ORDER BY id DESC');   // deleted bids are archived too, so they show only under Archived (flagged "deleted")
   // Won + handed off but no GC contract on file yet -> awaitingContract (drives the "Awaiting Contract" bubble and the Add Contract button)
   const have = new Set((await pool.query('SELECT project_id FROM est_contracts'))[0].map(x => String(x.project_id)));
@@ -113,6 +128,7 @@ router.patch('/bids/:id', W, wrap(async (req, res) => {
   if(!r.length) return res.status(404).json({ error: 'not_found' });
   const cur = r[0], b = req.body || {};
   if(DATE_KEYS.some(k => !dateOk(b[k]))) return res.status(400).json({ error: 'bad_date' });
+  if(cur.project_id && ((b.startDate !== undefined && String(b.startDate || '') !== String(cur.start_date || '')) || (b.endDate !== undefined && String(b.endDate || '') !== String(cur.end_date || '')))) return res.status(409).json({ error: 'pm_owns_dates', message: 'This bid was handed off. The Project Manager owns the dates now.' });
   if(b.status !== undefined && !STATUSES.includes(b.status)) return res.status(400).json({ error: 'bad_status' });
   { const loc = b.locationName !== undefined ? b.locationName : cur.location_name, st = b.storeNumber !== undefined ? b.storeNumber : cur.store_number, ct = b.city !== undefined ? b.city : cur.city, sa = b.state !== undefined ? b.state : cur.state;
     if(String(loc || '').trim() && (b.locationName !== undefined || b.storeNumber !== undefined || b.city !== undefined || b.state !== undefined)) b.name = composeName(loc, st, ct, sa); }
@@ -399,7 +415,7 @@ router.put('/bids/:id/sow', W, wrap(async (req, res) => {
   const cur = await readSow(id);
   if(complete){ const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [id]); let ed = null; try{ ed = e.length ? JSON.parse(e[0].doc) : null; }catch(x){}   // marking complete confirms the tasks against the estimate as it is now
     const by = new Map(((ed && ed.lines) || []).map(l => [String(l.id || ''), l])); tasks.forEach(t => { const l = t.lineId && by.get(t.lineId); if(l) t.lineSig = lineSig(l); }); }
-  const sched = cleanSchedule(body.schedule || cur.schedule, await boardSkills().then(a => a.length ? a : undefined));
+  const sched = cleanSchedule(body.schedule || cur.schedule);   // a skillset the PM renamed stays visible (flagged red on screen) until the Estimator removes it; hand-off leaves it off
   if(cur.updatedAt != null && body.updatedAt != null && Number(body.updatedAt) !== cur.updatedAt) return res.status(409).json({ error: 'changed_elsewhere' });
   const now = Date.now(), doc = JSON.stringify({ tasks, schedule: sched, suggestion: body.suggestion === null ? null : cur.suggestion });
   await pool.query('INSERT INTO est_sow (bid_id, doc, complete, updated_at, updated_by) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE doc = VALUES(doc), complete = VALUES(complete), updated_at = VALUES(updated_at), updated_by = VALUES(updated_by)', [id, doc, complete ? 1 : 0, now, req.user.name]);
