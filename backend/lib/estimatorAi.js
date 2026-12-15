@@ -314,9 +314,13 @@ async function draftForBid(bidId, onStage){
   const [cat] = await pool.query('SELECT name, category, unit, unit_price, stock_no FROM est_catalog WHERE active = 1 ORDER BY category, name LIMIT 250');
   const catText = cat.length ? cat.map(c => '- ' + c.name + ' [' + c.category + (c.stock_no ? ', stock ' + c.stock_no : '') + '] ' + (c.unit_price == null ? 'no price yet' : '$' + Number(c.unit_price).toFixed(2) + ' per ' + c.unit)).join('\n') : '(the catalog is empty)';
   const b = bid[0];
+  // A bid started as a Split Bid: the customer may award each scope on its own, so the scopes must stay separate (this overrides rule 7's "one scope").
+  let splitNote = ''; try{ const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [bidId]); const ed = e.length ? JSON.parse(e[0].doc) : null;
+    if(ed && ed.bidMode === 'split'){ const sc = [...new Set((ed.lines || []).filter(l => l && !l.forScope && l.kind !== 'general' && l.scope).map(l => String(l.scope)))];
+      splitNote = '\n\nTHIS IS A SPLIT BID: the customer may award each scope on its own' + (sc.length ? ' (the estimator set up these scopes: ' + sc.join(', ') + ')' : '') + '. Ignore rule 7 about keeping every line in one scope. Put each line in the scope it belongs to (Structural Steel, Roofing, Machine, Material Supply Only, Alternative Work). Keep ONE GENERAL line for the whole job; the estimator sizes each scope\'s own General afterwards.'; } }catch(e){}
   const rules = await companyRules(b.customer), topics = await knownTopics(), gcs = await gcLib.list(true).catch(() => []);
   const head = 'Bid on file: "' + b.name + '"' + (b.customer ? ', customer ' + b.customer : '') + (b.store_number ? ', store ' + b.store_number : '') + (b.city ? ', ' + b.city + (b.state ? ', ' + b.state : '') : '') + '. Today is ' + new Date().toISOString().slice(0, 10) + '.' + rules.text + topics.text + gcLib.promptBlock(gcs) + '\n\nLUCAS PRODUCT CATALOG (the only price source besides earlier submitted estimates and the email):\n' + catText +
-    '\n\nThe GC\'s email and the documents follow. Draft the estimate now.';
+    splitNote + '\n\nThe GC\'s email and the documents follow. Draft the estimate now.';
   const blocks = [{ type: 'text', text: head }].concat(g.blocks);
   onStage && onStage('Drafting the estimate');
   const model = modelName();
