@@ -866,6 +866,29 @@ router.get('/catalog', PB_R, wrap(async (req, res) => {
   const hist = await require('../lib/catalogHistory').statsMap(pool).catch(() => new Map());
   res.json({ items: rows.map(r => Object.assign(catShape(r, canCost(req)), { history: hist.get(Number(r.id)) || null })), categories: await catList(), units: UNITS, structure: require('../lib/structure').STRUCT });
 }));
+// Export the catalog to Excel (falls back to CSV if the library is missing). Cost columns only for people allowed to see cost.
+router.get('/catalog/export', PB_R, wrap(async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM est_catalog ORDER BY active DESC, category, name');
+  const hist = await require('../lib/catalogHistory').statsMap(pool).catch(() => new Map());
+  const cost = canCost(req);
+  const cols = ['ID', 'Category', 'Name', 'Stock #', 'Description', 'Unit', 'Unit price', 'Taxable', 'Status', 'Source', 'Notes', 'History bids', 'History min', 'History median', 'History max', 'History last']
+    .concat(cost ? ['Material cost', 'Labor cost'] : []);
+  const data = rows.map(r => { const h = hist.get(Number(r.id)) || {}; const s = catShape(r, cost);
+    return [Number(r.id), s.category, s.name, s.stockNo || '', s.description || '', s.unit || '', s.unitPrice == null ? '' : s.unitPrice, s.taxable ? 'Yes' : 'No', s.active ? 'Active' : 'Trash', s.source || '', s.notes || '',
+      h.n || '', h.min == null ? '' : h.min, h.median == null ? '' : h.median, h.max == null ? '' : h.max, h.last == null ? '' : h.last]
+      .concat(cost ? [s.materialCost == null ? '' : s.materialCost, s.laborCost == null ? '' : s.laborCost] : []); });
+  let ExcelJS = null; try{ ExcelJS = require('exceljs'); }catch(e){}
+  if(ExcelJS){
+    const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('Catalog');
+    ws.addRow(cols).font = { bold: true }; data.forEach(d => ws.addRow(d)); ws.views = [{ state: 'frozen', ySplit: 1 }];
+    ws.columns.forEach((c, i) => { c.width = [6, 14, 40, 12, 40, 7, 11, 8, 8, 12, 30][i] || 12; });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); res.setHeader('Content-Disposition', 'attachment; filename="catalog.xlsx"');
+    return res.send(Buffer.from(await wb.xlsx.writeBuffer()));
+  }
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8'); res.setHeader('Content-Disposition', 'attachment; filename="catalog.csv"');
+  res.send('\ufeff' + [cols].concat(data).map(r => r.map(q).join(',')).join('\r\n'));
+}));
 // Catalog from history (Builder only): preview what every bid can teach the catalog, apply the ticked items, undo a run.
 const catHist = require('../lib/catalogHistory');
 router.get('/catalog/history', PB_R, builderOnly, wrap(async (req, res) => { res.json(Object.assign(await catHist.scan(pool), { runs: await catHist.runs(pool) })); }));

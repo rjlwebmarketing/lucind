@@ -14,7 +14,12 @@ async function ensure(pool){
 }
 const r2 = n => Math.round(n * 100) / 100;
 // Capitalise the first letter of every word (and after / - ( "), leaving the rest as typed so TPO, RTU, AHU stay as they are.
-function titleCase(s){ return String(s || '').replace(/(^|[\s\/\-("“])([a-z])/g, (m, a, b) => a + b.toUpperCase()); }
+const ACRO = new Set('TPO RTU AHU HVAC CMU EPDM PVC HSS SDS VTR OSB LLC USA OSHA AISC ASTM NC TN GA FL ID PSI GC PM'.split(' '));
+function titleCase(s){
+  let t = String(s || '');
+  if(t && !/[a-z]/.test(t)) t = t.replace(/\S+/g, tok => /\d/.test(tok) ? tok : tok.replace(/[A-Za-z][A-Za-z']*/g, w => ACRO.has(w) ? w : w.toLowerCase()));   // a SHOUTED name: lower it first, keep known acronyms (TPO, RTU...)
+  return t.replace(/(^|[\s\/\-("“])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+}
 const norm = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const q = (arr, p) => { if(!arr.length) return null; const a = arr.slice().sort((x, y) => x - y), i = (a.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return r2(a[lo] + (a[hi] - a[lo]) * (i - lo)); };
 function stats(obs){   // obs: [{p, d}]
@@ -46,8 +51,8 @@ async function gather(pool){
       for(const r of rows){ if(r.catalogId && Number(r.price) > 0){ const it = items.find(x => Number(x.id) === Number(r.catalogId)); if(it) add(obs, Number(it.id), { p: Number(r.price), d, real: true }); } }   // a real unit price from a current estimate
       const stockRows = rows.map(r => STOCK_RE.exec(r.text)).filter(Boolean), bodyRows = rows.filter(r => !r.head && !STOCK_RE.test(r.text) && !r.catalogId);
       const m = l.map || {}, amt = Number(l.amount) || 0;
-      if(m.item){ const it = byName.get(norm(m.item)); if(it && amt > 0) add(obs, Number(it.id), { p: amt, d }); else if(!it) add(svc, 'map:' + norm(m.item), { name: m.item, key: l.skey, amt, d }); }
-      else if(!stockRows.length && amt > 0 && l.skey !== 'GENERAL'){ const t = cleanTitle(l.title); if(t && t.length <= 60) add(svc, 'svc:' + norm(t), { name: t, key: l.skey || '', amt, d }); }
+      if(m.item){ const it = byName.get(norm(m.item)); if(it && amt > 0) add(obs, Number(it.id), { p: amt, d }); else if(!it) add(svc, 'map:' + norm(m.item), { name: m.item, key: l.skey, amt, d, bid: b.id }); }
+      else if(!stockRows.length && amt > 0 && l.skey !== 'GENERAL'){ const t = cleanTitle(l.title); if(t && t.length <= 60) add(svc, 'svc:' + norm(t), { name: t, key: l.skey || '', amt, d, bid: b.id }); }
       for(const sr of stockRows){ const k = norm(sr[1]); const it = byStock.get(k);
         const one = stockRows.length === 1 && amt > 0;   // a line priced for one material: its price is that material's line price
         if(it){ if(one) add(obs, Number(it.id), { p: amt, d }); }
@@ -67,7 +72,12 @@ async function scan(pool){
   const stockHave = new Set(active.map(i => norm(i.stock_no)).filter(Boolean)); const nameHave = new Set(active.map(i => norm(i.name)));
   for(const [k, c] of g.cand){ if(c.n < 2 || stockHave.has(k)) continue; const st = stats(c.obs); const nm = titleCase(c.desc.replace(/\s*\((bulk stock)\)\s*$/i, '').slice(0, 120));
     out.adds.push({ key: 'new:stock:' + k, name: nm, category: 'Materials', stockNo: c.stock, description: c.desc, unit: 'ea', price: st ? useP(st) : null, bids: c.n, priced: st ? st.n : 0, min: st && st.min, max: st && st.max, basis: st && st.basis, why: 'material with a Stock# on ' + c.n + ' estimates' }); }
-  for(const [k, arr] of g.svc){ if(arr.length < 3 || nameHave.has(k.replace(/^(map|svc):/, ''))) continue; const st = stats(arr.map(a => ({ p: a.amt, d: a.d }))); const nm = titleCase(arr[0].name), key = arr[0].key;
+  // Services: lines the outline already recognises ("map:") are real items. A free-typed title ("svc:") is only trusted when it is plainly a service (rental, transport, crane...)
+  // and is not a place name, a fragment of a sentence or a section heading, because those showed up as junk items ("Beach, FL", "Be Separated").
+  const SERVICE_WORD = /\b(rental|rent|crane|forklift|lift|transport|delivery|pick ?up|mobilization|welding|permit|inspection|testing|scaffold|dumpster|disposal|travel|per diem|engineering|bond)\b/i;
+  const JUNK = /(,\s*[A-Z]{2}\b)|#|\b(separated|operations|subcontractor|profit|overhead|total|subtotal|alternate|option|note|notes|exclusions?|included|see)\b|^(be|to|and|or|the|a|of|for|with|per|see)\b/i;
+  for(const [k, arr] of g.svc){ if(arr.length < 3 || nameHave.has(k.replace(/^(map|svc):/, ''))) continue;
+    if(k.startsWith('svc:') && (!SERVICE_WORD.test(arr[0].name) || JUNK.test(arr[0].name) || new Set(arr.map(a => a.bid)).size < 3)) continue; const st = stats(arr.map(a => ({ p: a.amt, d: a.d }))); const nm = titleCase(arr[0].name), key = arr[0].key;
     out.adds.push({ key: 'new:' + k, name: nm, category: /rental|crane|forklift|tank|transport|delivery|pickup/i.test(nm) ? 'Transport' : (SCOPE_OF_KEY[key] === 'Roofing' ? 'Installation' : 'Fabrication'), stockNo: '', description: '', unit: 'ea', price: st ? useP(st) : null, bids: arr.length, priced: st ? st.n : 0, min: st && st.min, max: st && st.max, basis: st && st.basis, section: key || '', why: 'appears on ' + arr.length + ' estimates' }); }
   out.adds.sort((a, b) => b.bids - a.bids); out.prices.sort((a, b) => b.n - a.n); out.diffs.sort((a, b) => b.n - a.n);
   const st = new Map(); for(const [id, o] of g.obs){ const s = stats(o); if(s) st.set(id, s); } out.withHistory = st.size;
