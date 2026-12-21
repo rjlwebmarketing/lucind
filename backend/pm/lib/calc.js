@@ -60,6 +60,7 @@ function moneySummary(p){
   const chgDraft = moneySum(chg.filter(a => !a.submitted), a => a.amount);
   const billed = moneyRound(progBilled + chgBilled);
   const received = moneySum(apps, a => a.received);
+  const retPctRaw = m.retention && m.retention.pct !== '' && m.retention.pct != null ? Number(m.retention.pct) : 0, retPct = retPctRaw > 0 && retPctRaw <= 100 ? retPctRaw : 0, retHeld = moneyRound(billed * retPct / 100);   // retainage the GC holds back: the pay-app amounts are the gross billed
   const toBillProgress = moneyRound(Math.max(0, earned - progBilled - progDraft));
   const toBillChange = moneyRound(Math.max(0, coApproved - chgBilled - chgDraft));
   const deals = moneyLive(m.subDeals);
@@ -76,7 +77,7 @@ function moneySummary(p){
     !props.some(x => (!x.phaseId || x.phaseId === (d.phaseId || '')) && !(x.personId && x.personId === d.personId)));
   return {
     orig, pct, coApproved, coProposed, contract, earned, progBilled, progDraft, chgBilled, chgDraft, billed, received,
-    outstanding: moneyRound(billed - received), toBillProgress, toBillChange, toBill: moneyRound(toBillProgress + toBillChange),
+    retPct, retHeld, outstanding: moneyRound(billed - received), outstandingNet: moneyRound(Math.max(0, billed - received - retHeld)), toBillProgress, toBillChange, toBill: moneyRound(toBillProgress + toBillChange),
     committed, subPaid, subRequested, subOwed: moneyRound(Math.max(0, committed - subPaid - subRequested)),
     laborCost: lab.total, laborByPhase: lab.byPhase, laborUnknown: lab.unknown, laborPeople: lab.people || [], totalCost: moneyRound(committed + lab.total),
     margin, marginPct: contract > 0 ? moneyRound(margin / contract * 100) : null, cash: moneyRound(received - subPaid),
@@ -219,7 +220,7 @@ function projectCloseReadiness(p){
   const checks = [
     { key: 'completed', ok: !!p && p.status === 'Completed', label: 'The work is marked Completed', detail: 'Set the project status to Completed when the field work is done.' },
     { key: 'billed', ok: !money || (s.pct >= 100 && s.toBill <= 0.5 && draftsN === 0), label: 'Everything is billed to the GC', detail: !money ? '' : (s.pct < 100 ? 'Percent complete is ' + s.pct + '%.' : (s.toBill > 0.5 ? usd(s.toBill) + ' is still ready to bill.' : (draftsN ? draftsN + ' payment request(s) were never sent.' : ''))) },
-    { key: 'received', ok: !money || s.outstanding <= 0.5 || !!(p && p.handoff && p.handoff.at), label: 'The GC has paid everything billed, or it was handed off to Collections', detail: s.outstanding > 0.5 ? 'The GC still owes ' + usd(s.outstanding) + '. Hand it off to Collections to close out anyway.' : '' },
+    { key: 'received', ok: !money || s.outstandingNet <= 0.5 || !!(p && p.handoff && p.handoff.at), label: 'The GC has paid everything billed except retainage, or it was handed off to Collections', detail: s.outstandingNet > 0.5 ? 'The GC still owes ' + usd(s.outstandingNet) + (s.retHeld > 0.5 ? ' (not counting ' + usd(s.retHeld) + ' retainage, which AR / AP collects after close-out)' : '') + '. Hand it off to Collections to close out anyway.' : '' },
     { key: 'subs', ok: !money || (s.subRequested <= 0.5 && moneyRound(s.committed - s.subPaid) <= 0.5), label: 'Every sub is paid', detail: s.subRequested > 0.5 ? usd(s.subRequested) + ' in sub checks is requested but not marked paid.' : (moneyRound(s.committed - s.subPaid) > 0.5 ? usd(s.committed - s.subPaid) + ' is still owed to subs.' : '') },
     { key: 'changeorders', ok: s.coProposed <= 0.5, label: 'No change orders are still pending', detail: s.coProposed > 0.5 ? usd(s.coProposed) + ' in change orders is only proposed (approve, reject or void it).' : '' },
     { key: 'detached', ok: !deals.some(d => d.status === 'paused'), label: 'No sub is detached', detail: 'A sub is detached while the money is being worked out.' },
@@ -233,7 +234,7 @@ function projectCloseSnapshot(p){
   moneyLive(m.subDeals).forEach(d => moneyLive(d.payments).forEach(y => { const yy = moneyYearOf(moneyPaidDate(y)); if(yy) ys.add(yy); }));
   ys.forEach(y => { const a = moneyYearActivity(p, y); years[y] = { billed: a.billed, received: a.received, subPaid: a.subPaid, outStart: a.outStart, outEnd: a.outEnd }; });
   const keep = {};
-  ['orig','pct','coApproved','coProposed','contract','earned','progBilled','progDraft','chgBilled','chgDraft','billed','received','outstanding','toBillProgress','toBillChange','toBill','committed','subPaid','subRequested','subOwed','laborCost','totalCost','margin','marginPct','cash','hasMoney'].forEach(k => { keep[k] = s[k]; });
+  ['orig','pct','retPct','retHeld','coApproved','coProposed','contract','earned','progBilled','progDraft','chgBilled','chgDraft','billed','received','outstanding','toBillProgress','toBillChange','toBill','committed','subPaid','subRequested','subOwed','laborCost','totalCost','margin','marginPct','cash','hasMoney'].forEach(k => { keep[k] = s[k]; });
   return { summary: keep, years };
 }
 // Everything dated in one month, for the Pay Apps calendar: { days: { iso: [event] }, windows: { iso: [label] }, reminders: { iso: [label] } }

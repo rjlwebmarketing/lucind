@@ -500,6 +500,19 @@ async function upgradeTemplatesV1032(){
   await pool.query('INSERT INTO role_permissions (role_key, perm_key, level) VALUES (?,?,?)', ['owner', 'owner.main', 'write']);
   await setSetting('tpl_v1032_owner', '1');
 }
+// v10.33: AR / AP. Only the Owner and the AR / AP role get the pane (the Builder holds every pane already).
+async function upgradeTemplatesV1033(){
+  await pool.query(`CREATE TABLE IF NOT EXISTS ar_items (project_id VARCHAR(64) NOT NULL PRIMARY KEY, data MEDIUMTEXT NOT NULL, updated_at BIGINT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS ar_tasks (id BIGINT AUTO_INCREMENT PRIMARY KEY, title VARCHAR(300) NOT NULL, project_id VARCHAR(64) NULL, due VARCHAR(10) NULL, done_at BIGINT NULL,
+    created_by BIGINT NULL, created_by_name VARCHAR(120) NULL, created_at BIGINT NOT NULL, KEY (due)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  if(await getSetting('tpl_v1033_ar', '') === '1') return;
+  for(const rk of ['owner', 'ar_ap']){
+    const [r] = await pool.query('SELECT 1 FROM roles WHERE role_key = ?', [rk]); if(!r.length) continue;
+    await pool.query("DELETE FROM role_permissions WHERE role_key = ? AND perm_key = 'ar.main'", [rk]);
+    await pool.query('INSERT INTO role_permissions (role_key, perm_key, level) VALUES (?,?,?)', [rk, 'ar.main', 'write']);
+  }
+  await setSetting('tpl_v1033_ar', '1');
+}
 // v10: the PM can view the product catalog (to price change orders / addendums); only Owner and Estimator edit it. Adds the new pane to roles seeded earlier.
 async function upgradeTemplatesV10(){
   if(await getSetting('tpl_v10_catalog', '') === '1') return;
@@ -586,6 +599,6 @@ async function ensureSchema(){
   try{ await upgradeCatalogGeneral(); }catch(e){ console.error('catalog General upgrade failed', e); }
   try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN sections VARCHAR(600) NULL'); }catch(e){}
   try{ await upgradeCatalogStructure(); }catch(e){ console.error('catalog structure upgrade failed', e); }
-  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV1032(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeTemplatesV1012(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder();
+  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV1032(); await upgradeTemplatesV1033(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeTemplatesV1012(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder();
 }
 module.exports = { ensureSchema, getSetting, setSetting, USERNAME_RE, usernameFromEmail, freeUsername };

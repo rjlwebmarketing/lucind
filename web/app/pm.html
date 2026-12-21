@@ -5614,6 +5614,7 @@ function moneySummary(p){
   const chgDraft = moneySum(chg.filter(a => !a.submitted), a => a.amount);
   const billed = moneyRound(progBilled + chgBilled);
   const received = moneySum(apps, a => a.received);
+  const retPctRaw = m.retention && m.retention.pct !== '' && m.retention.pct != null ? Number(m.retention.pct) : 0, retPct = retPctRaw > 0 && retPctRaw <= 100 ? retPctRaw : 0, retHeld = moneyRound(billed * retPct / 100);   // retainage the GC holds back: the pay-app amounts are the gross billed
   const toBillProgress = moneyRound(Math.max(0, earned - progBilled - progDraft));
   const toBillChange = moneyRound(Math.max(0, coApproved - chgBilled - chgDraft));
   const deals = moneyLive(m.subDeals);
@@ -5633,7 +5634,7 @@ function moneySummary(p){
     !props.some(x => (!x.phaseId || x.phaseId === (d.phaseId || '')) && !(x.personId && x.personId === d.personId)));
   return {
     orig, pct, coApproved, coProposed, contract, earned, progBilled, progDraft, chgBilled, chgDraft, billed, received,
-    outstanding: moneyRound(billed - received), toBillProgress, toBillChange, toBill: moneyRound(toBillProgress + toBillChange),
+    retPct, retHeld, outstanding: moneyRound(billed - received), outstandingNet: moneyRound(Math.max(0, billed - received - retHeld)), toBillProgress, toBillChange, toBill: moneyRound(toBillProgress + toBillChange),
     committed, subPaid, subRequested, subOwed: moneyRound(Math.max(0, committed - subPaid - subRequested)),
     laborCost: lab.total, laborByPhase: lab.byPhase, laborUnknown: lab.unknown, laborPeople: lab.people || [], totalCost: moneyRound(committed + lab.total),
     margin, contractNet, taxIn, marginPct: contractNet > 0 ? moneyRound(margin / contractNet * 100) : null, cash: moneyRound(received - subPaid),
@@ -5776,7 +5777,7 @@ function projectCloseReadiness(p){
   const checks = [
     { key: 'completed', ok: !!p && p.status === 'Completed', label: 'The work is marked Completed', detail: 'Set the project status to Completed when the field work is done.' },
     { key: 'billed', ok: !money || (s.pct >= 100 && s.toBill <= 0.5 && draftsN === 0), label: 'Everything is billed to the GC', detail: !money ? '' : (s.pct < 100 ? 'Percent complete is ' + s.pct + '%.' : (s.toBill > 0.5 ? usd(s.toBill) + ' is still ready to bill.' : (draftsN ? draftsN + ' payment request(s) were never sent.' : ''))) },
-    { key: 'received', ok: !money || s.outstanding <= 0.5 || !!(p && p.handoff && p.handoff.at), label: 'The GC has paid everything billed, or it was handed off to Collections', detail: s.outstanding > 0.5 ? 'The GC still owes ' + usd(s.outstanding) + '. Hand it off to Collections to close out anyway.' : '' },
+    { key: 'received', ok: !money || s.outstandingNet <= 0.5 || !!(p && p.handoff && p.handoff.at), label: 'The GC has paid everything billed except retainage, or it was handed off to Collections', detail: s.outstandingNet > 0.5 ? 'The GC still owes ' + usd(s.outstandingNet) + (s.retHeld > 0.5 ? ' (not counting ' + usd(s.retHeld) + ' retainage, which AR / AP collects after close-out)' : '') + '. Hand it off to Collections to close out anyway.' : '' },
     { key: 'subs', ok: !money || (s.subRequested <= 0.5 && moneyRound(s.committed - s.subPaid) <= 0.5), label: 'Every sub is paid', detail: s.subRequested > 0.5 ? usd(s.subRequested) + ' in sub checks is requested but not marked paid.' : (moneyRound(s.committed - s.subPaid) > 0.5 ? usd(s.committed - s.subPaid) + ' is still owed to subs.' : '') },
     { key: 'changeorders', ok: s.coProposed <= 0.5, label: 'No change orders are still pending', detail: s.coProposed > 0.5 ? usd(s.coProposed) + ' in change orders is only proposed (approve, reject or void it).' : '' },
     { key: 'detached', ok: !deals.some(d => d.status === 'paused'), label: 'No sub is detached', detail: 'A sub is detached while the money is being worked out.' },
@@ -5790,7 +5791,7 @@ function projectCloseSnapshot(p){
   moneyLive(m.subDeals).forEach(d => moneyLive(d.payments).forEach(y => { const yy = moneyYearOf(moneyPaidDate(y)); if(yy) ys.add(yy); }));
   ys.forEach(y => { const a = moneyYearActivity(p, y); years[y] = { billed: a.billed, received: a.received, subPaid: a.subPaid, outStart: a.outStart, outEnd: a.outEnd }; });
   const keep = {};
-  ['orig','pct','coApproved','coProposed','contract','earned','progBilled','progDraft','chgBilled','chgDraft','billed','received','outstanding','toBillProgress','toBillChange','toBill','committed','subPaid','subRequested','subOwed','laborCost','totalCost','margin','contractNet','taxIn','marginPct','cash','hasMoney'].forEach(k => { keep[k] = s[k]; });
+  ['orig','pct','retPct','retHeld','coApproved','coProposed','contract','earned','progBilled','progDraft','chgBilled','chgDraft','billed','received','outstanding','toBillProgress','toBillChange','toBill','committed','subPaid','subRequested','subOwed','laborCost','totalCost','margin','contractNet','taxIn','marginPct','cash','hasMoney'].forEach(k => { keep[k] = s[k]; });
   return { summary: keep, years };
 }
 // Everything dated in one month, for the Pay Apps calendar: { days: { iso: [event] }, windows: { iso: [label] }, reminders: { iso: [label] } }
@@ -6426,7 +6427,7 @@ const PATHWAY_STAGES = [
     steps: ['Dispatch: pick the crew or sub for each job and phase. Licenses and insurance are checked first.', 'Ask subs for proposals; pick a primary sub and a backup.', 'Track progress: each Scope of Work task moves 0 / 25 / 50 / 75 / 100%.', 'Add change orders when the customer changes the work. Photos, bills of lading and delivery pictures go in Files.'],
     makes: ['Crew & sub assignments', 'Sub prices & proposals', 'Progress % per task', 'Change orders', 'Job photos & paperwork'] },
   { key: 'bill', grp: 'pm', connector: true, title: 'Ready To Bill', status: 'partly', rule: 'Progress and approved change orders set what can be billed this period.',
-    carries: ['% complete (from the Scope of Work)', 'Approved change orders', 'Sub costs'], stays: 'Not built yet: retainage is not yet subtracted in pay-app amounts.' },
+    carries: ['% complete (from the Scope of Work)', 'Approved change orders', 'Sub costs'], stays: 'Retainage is worked out from the pay apps (billed x retention %) and shown on the Money screen; the pay-app amounts stay the gross billed.' },
   { key: 'pay', grp: 'pm', who: 'Project Manager', title: 'Bill The Customer, Pay The Subs', status: 'partly', starts: 'A billing window opens for the customer / GC.',
     steps: ['Pay app: the contract lines, % complete and change orders for this period, billed to the customer / GC.', 'Retainage is held back and tracked on the project.', 'Pay each sub: the "cut a check" email goes to the Payables contact.', 'Customer billing windows (for example Sam\'s Club) remind the PM when to bill.'],
     makes: ['Pay apps', 'Retainage held', 'Sub payments'] },
@@ -6434,9 +6435,9 @@ const PATHWAY_STAGES = [
     carries: ['Final pay app', 'Everything on the project, saved as a packet'], stays: 'The packet is filed in Google Drive (needs the Drive connection).' },
   { key: 'collect', grp: '', connector: true, title: 'Hand-Off To AR / AP', status: 'live', rule: 'The PM hands the closed project over; the app drafts the email.',
     carries: ['Closed project packet', 'Retainage still owed', 'Customer / GC contacts'], stays: 'Today this is an email draft to the Collections contact (Builder > Core Contacts).' },
-  { key: 'ar', grp: 'ar', who: 'AR / AP', title: 'Collect Retainage', status: 'none', starts: 'A closed project with retainage still owed to us.',
-    steps: ['Receive the hand-off from the PM.', 'Follow up with the customer / GC on the retainage owed (not built yet: planned AR / AP area).', 'Record when it is paid and close the item (not built yet).'],
-    makes: ['Retainage follow-up (future)', 'Retainage received (future)'] }
+  { key: 'ar', grp: 'ar', who: 'AR / AP', title: 'Collect Retainage', status: 'live', starts: 'A closed project with retainage still owed to us.',
+    steps: ['Receive the hand-off from the PM.', 'Follow up with the customer / GC on the retainage owed (AR / AP menu > Retainage; a calendar, tasks and reminders keep it on track).', 'Record when it is paid. The item closes itself when nothing is owed.'],
+    makes: ['Retainage requests', 'Retainage received'] }
 ];
 const PATHWAY_GROUPS = { est: { label: 'Estimator', sub: 'Win the job', cls: 'pw-g-est' }, pm: { label: 'Project Manager', sub: 'Build, bill and pay', cls: 'pw-g-pm' }, ar: { label: 'AR / AP', sub: 'Collect retainage', cls: 'pw-g-ar' } };
 // ---- Progress statuses (shared by Pathways and the Progress Report). The code carries a default; the Builder can change any of them on the report page and the change is saved on the board. ----
@@ -6461,12 +6462,12 @@ const PROGRESS_ITEMS = [
   { key: 'p.progress', br: 'pm', t: 'Progress', d: 'Each task 0 to 100%; the job\'s % complete feeds the pay app.', s: 'next' },
   { key: 'p.changes', br: 'pm', t: 'Changes', d: 'Change orders sit beside the locked original contract.', s: 'live' },
   { key: 'p.files', br: 'pm', t: 'Files', d: 'Plans, photos, bills of lading. Phone upload for drivers is not built.', s: 'partly' },
-  { key: 'p.bill', br: 'pm', t: 'Bill customer / GC', d: 'Pay apps from the contract, % complete and changes. Retainage math is still to finish.', s: 'partly' },
+  { key: 'p.bill', br: 'pm', t: 'Bill customer / GC', d: 'Pay apps from the contract, % complete and changes. Retainage held is worked out and shown.', s: 'live' },
   { key: 'p.paysubs', br: 'pm', t: 'Pay the subs', d: 'Each sub\'s payment, with the "cut a check" email drafted to Payables.', s: 'live' },
   { key: 'p.close', br: 'pm', t: 'Close out', d: 'Marks the job finished and files the whole project packet in Google Drive.', s: 'live' },
   { key: 'a.receive', br: 'ar', t: 'Receive hand-off', d: 'The PM hands the closed project over; the app drafts the email to the Collections contact.', s: 'live' },
-  { key: 'a.follow', br: 'ar', t: 'Follow up on retainage', d: 'Track what each customer / GC still owes and who is chasing it.', s: 'none' },
-  { key: 'a.paid', br: 'ar', t: 'Record payment', d: 'Mark retainage received and close the item.', s: 'none' }
+  { key: 'a.follow', br: 'ar', t: 'Follow up on retainage', d: 'Track what each customer / GC still owes and who is chasing it.', s: 'live' },
+  { key: 'a.paid', br: 'ar', t: 'Record payment', d: 'Mark retainage received and close the item.', s: 'live' }
 ];
 const PROGRESS_BRANCHES = {
   est: { name: 'Estimator', goal: 'Win The Job', blurb: 'Start a bid from an email and plan set, finish the estimate, submit it, and follow it as Draft, Bidding, Won or Lost.', cls: 'e' },
@@ -6792,7 +6793,7 @@ function openContactsPage(){
       get: () => ({ name: (ms.collections || {}).name || '', email: (ms.collections || {}).email || '' }), set: v => { ms.collections = v; } },
     { key: 'ops', title: 'Payables ("Cut A Check")', used: 'The "cut a check" email for paying a sub (Pay Apps > Subcontractors) goes to this person.',
       get: () => ({ name: ms.opsName || '', email: ms.opsEmail || '' }), set: v => { ms.opsName = v.name; ms.opsEmail = v.email; } },
-    { key: 'retainage', title: 'Retainage Follow-Up', used: 'Who follows up on retainage owed to us. Reserved for the AR / AP area, which is not built yet; nothing sends to this person today.',
+    { key: 'retainage', title: 'Retainage Follow-Up', used: 'Who follows up on retainage owed to us. Shown on the AR / AP screens as the collections contact for the company.',
       get: () => ct.retainage || { name: '', email: '' }, set: v => { ct.retainage = v; } },
     { key: 'service', title: 'Customer Replies (Service Address)', used: 'The reply-to address on notices the app drafts for subs (for example certificate-of-insurance requests). Blank uses Service@LucasIndustrial.us.',
       get: () => ct.service || { name: '', email: '' }, set: v => { ct.service = v; } }
@@ -7148,7 +7149,7 @@ function paintMoney(){
       <div class="field"><label>GC contract received</label><input id="m_crecv" type="date" value="${mInp(m.retention && m.retention.contractReceived)}"></div></div>
       <div id="mnyContract" data-pid="${esc(MNY.pid)}"></div>
       ${line('Approved change orders', mUsd(s.coApproved))}${line('Current contract value', mUsd(s.contract), true)}
-      ${line('Earned to date (original × % complete)', mUsd(s.earned))}${line('Billed to the GC', mUsd(s.billed))}${line('Received from the GC', mUsd(s.received))}${line('Still owed to us', mUsd(s.outstanding), true)}
+      ${line('Earned to date (original × % complete)', mUsd(s.earned))}${line('Billed to the GC', mUsd(s.billed))}${line('Received from the GC', mUsd(s.received))}${s.retHeld > 0 ? line('Of that, retainage held by the GC (' + s.retPct + '%, collected by AR / AP after close-out)', mUsd(s.retHeld)) : ''}${line('Still owed to us', mUsd(s.outstanding), true)}
       ${line('Sub cost committed', mUsd(s.committed))}${(s.laborCost > 0 || s.laborUnknown.length) ? line('In-house labor (W-2 + temps, estimated)', s.laborCost > 0 ? (moneyStaff() ? mUsd(s.laborCost) : 'counted in the margin') : 'not estimated') : ''}${s.laborUnknown.length ? `<div class="hint" style="margin:2px 0 6px;">${s.laborUnknown.map(u => esc(u.label || 'This job') + ': ' + (u.reason === 'mandays' ? 'add man-days to estimate the in-house crew cost' : 'no wage on file for ' + esc((u.names || []).join(', ')))).join(' · ')}</div>` : ''}${line('Margin (contract excl. tax − costs)', mUsd(s.margin) + (s.marginPct == null ? '' : ' (' + s.marginPct.toFixed(1) + '%)'))}${line('Cash so far (received − paid to subs)', mUsd(s.cash))}
       <div style="margin-top:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         ${s.toBill > 0.5 ? `<span>Ready to bill now: <strong class="mono">${mUsd(s.toBill)}</strong>${s.toBillChange > 0.5 ? ` (progress ${mUsd(s.toBillProgress)} + change orders ${mUsd(s.toBillChange)})` : ''}</span><button class="btn small primary" data-m="pa-suggest" type="button">Create request</button>` : '<span class="hint" style="margin:0;">Nothing new to bill at this % complete.</span>'}

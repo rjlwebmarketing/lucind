@@ -1026,8 +1026,9 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.32.4"></script>
-<script src="/app/estimate-print.js?v=10.32.4"></script>
+<script src="/app/media.js?v=10.33.0"></script>
+<script src="/app/estimate-print.js?v=10.33.0"></script>
+<script src="/app/ar.js?v=10.33.0"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1041,6 +1042,7 @@ const has = k => PERMS[k] && PERMS[k] !== 'none';
 // Everyone can read every bid. Only its own Estimator (or an Owner / Builder) can change it, and only one person edits at a time; the server enforces both, this just shows it.
 const isOwnerish = () => !!ME && (ME.role === 'builder' || (ME.roles || [ME.role]).includes('owner'));
 // Owner mode (?owner=1): the Owner tab of the platform opens this same app with the company-wide screens instead of the Estimator's own.
+const AR_MODE = (() => { try{ return new URLSearchParams(location.search).get('ar') === '1'; }catch(e){ return false; } })();
 const OWNER_MODE = (() => { try{ return new URLSearchParams(location.search).get('owner') === '1'; }catch(e){ return false; } })();
 const myBid = b => !b || b.ownerId == null || isOwnerish() || (!!ME && Number(b.ownerId) === Number(ME.id));
 let LOCKS = {}, BLK = null, BLK_T = null;   // LOCKS: bid id -> who has it open (for the list). BLK: this page's lock on the open bid.
@@ -1113,17 +1115,19 @@ async function boot(){
     const r = await fetch(GO_CONFIG.API + '/api/auth/me', { headers: { Authorization: 'Bearer ' + TOKEN } });
     if(!r.ok) throw new Error('auth'); const me = await r.json(); ME = me.user; PERMS = me.permissions;
   }catch(e){ $('#gateDesc').textContent = 'Your sign-in has ended.'; $('#gateGo').style.display = ''; return; }
-  if(!has('estimator.estimates')){ $('#gateDesc').textContent = 'You do not have access to the Estimator.'; return; }
+  if(AR_MODE ? !has('ar.main') : !has('estimator.estimates')){ $('#gateDesc').textContent = AR_MODE ? 'You do not have access to AR / AP.' : 'You do not have access to the Estimator.'; return; }
   $('#gate').classList.add('hidden'); $('#gate').style.display = 'none';
-  if(OWNER_MODE && isOwnerish()){ VIEW = 'ov'; const bt = $('#brandTitle'); if(bt) bt.textContent = 'Owner'; $('#quotaWidget').style.display = 'none'; }
+  if(AR_MODE){ arInit(); VIEW = 'ardash'; const bt = $('#brandTitle'); if(bt) bt.textContent = 'AR / AP'; $('#quotaWidget').style.display = 'none'; }
+  else if(OWNER_MODE && isOwnerish()){ VIEW = 'ov'; const bt = $('#brandTitle'); if(bt) bt.textContent = 'Owner'; $('#quotaWidget').style.display = 'none'; }
   // (name/user and company line live in the app footer now)
   $('#mobileNavToggle').onclick = () => { $('#sidebar').classList.toggle('mobile-open'); $('#mobileNavBackdrop').classList.toggle('open'); };
   $('#mobileNavBackdrop').onclick = closeNav;
   await refresh(true);
-  twLoad();   // silent first look, so a later change can be compared with it
+  if(!AR_MODE) twLoad();   // silent first look, so a later change can be compared with it
 }
 const closeNav = () => { $('#sidebar').classList.remove('mobile-open'); $('#mobileNavBackdrop').classList.remove('open'); };
 async function refresh(first){
+  if(AR_MODE){ BIDS = []; STATUSES = []; QUOTA = null; render(); return; }
   try{
     const [b, q] = await Promise.all([api('GET', '/bids'), api('GET', '/quota' + (OWNER_MODE && isOwnerish() ? '?all=1' : ''))]);
     BIDS = b.bids; STATUSES = b.statuses; QUOTA = q; await loadLocks();
@@ -1132,10 +1136,11 @@ async function refresh(first){
   if(first) setTimeout(dueReminders, 700);
 }
 setInterval(() => { if(!document.hidden) dueReminders(); }, 30 * 60 * 1000);
-const NAV = () => OWNER_MODE && isOwnerish() ? [['ov', 'Dashboard'], ['oest', 'Estimators'], ['opm', 'Project Managers'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['calendar', 'Calendar'], ['map', 'Map']].filter(Boolean) : [['dashboard', 'Dashboard'], ['bids', 'Bids'], has('estimator.customers') ? ['crm', 'CRM'] : null, ['analytics', 'Analytics'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['map', 'Map'], ['calendar', 'Calendar'], has('estimator.pricebook') ? ['catalog', 'Catalog'] : null].filter(Boolean);
+const NAV = () => AR_MODE ? [['ardash', 'Dashboard'], ['arret', 'Retainage'], ['arcal', 'Calendar'], ['artasks', 'Tasks'], ['arcrm', 'Customers & GCs']] : OWNER_MODE && isOwnerish() ? [['ov', 'Dashboard'], ['oest', 'Estimators'], ['opm', 'Project Managers'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['calendar', 'Calendar'], ['map', 'Map']].filter(Boolean) : [['dashboard', 'Dashboard'], ['bids', 'Bids'], has('estimator.customers') ? ['crm', 'CRM'] : null, ['analytics', 'Analytics'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['map', 'Map'], ['calendar', 'Calendar'], has('estimator.pricebook') ? ['catalog', 'Catalog'] : null].filter(Boolean);
 const ICON = { ov: '<path d="M3 12l9-9 9 9"/><path d="M5 10v10h14V10"/>', oest: '<circle cx="9" cy="8" r="3"/><path d="M3 20c.8-3 3-4.5 6-4.5s5.2 1.500 6 4.500"/><path d="M16 11h5M16 15h5"/>', opm: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', crm: '<path d="M4 4h13a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4z"/><path d="M4 4v16"/><circle cx="11.5" cy="10" r="2.5"/><path d="M7 16.5c.8-2 2.4-3 4.5-3s3.7 1 4.5 3"/>', analytics: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', catalog: '<path d="M4 4h16v4H4z"/><path d="M4 12h16v4H4z"/><path d="M4 20h16"/>', dashboard: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>', bids: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h6"/>', crew: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', map: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>', calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' };
 function quotaWidget(){
   // Same box as Logistics Health in the PM: big figure, label under it, small grey line under that. Not clickable.
+  if(AR_MODE){ $('#quotaWidget').style.display = 'none'; return; }
   const q = QUOTA, w = $('#quotaWidget'), mine = !!(ME && (ME.role === 'builder' || isOwnerish() || (ME.roles || [ME.role]).includes('estimator')));   // estimators see their own month; the Owner and Builder see the company's
   w.style.display = mine ? '' : 'none';
   if(!q || !mine){ w.innerHTML = ''; return; }
@@ -1166,10 +1171,10 @@ function render(){
   $('#navList').querySelectorAll('button').forEach(b => b.onclick = () => { VIEW = b.dataset.view; OPEN_BID = null; closeNav(); render(); });
   $('#mobileTopBarTitle').textContent = (NAV().find(n => n[0] === VIEW) || [0, ''])[1];
   quotaWidget();
-  try{ const nm = (NAV().find(n => n[0] === VIEW) || [0, 'Estimator'])[1]; document.title = nm + ' | Lucas Industrial'; if(window.parent !== window) window.parent.postMessage({ type: 'title', page: 'Estimator · ' + nm }, location.origin); }catch(e){}
+  try{ const nm = (NAV().find(n => n[0] === VIEW) || [0, AR_MODE ? 'AR / AP' : 'Estimator'])[1]; document.title = nm + ' | Lucas Industrial'; if(window.parent !== window) window.parent.postMessage({ type: 'title', page: 'Estimator · ' + nm }, location.origin); }catch(e){}
   const m = $('#main'); m.classList.toggle('flush', VIEW === 'map' || VIEW === 'calendar'); m.style.cssText = '';
   if(OPEN_BID && (VIEW === 'bids' || (OWNER_MODE && VIEW === 'oest'))){ histSync(); return bidPage(m); }
-  ({ dashboard, bids, analytics: analyticsView, ov: ownerOverview, oest: ownerEstimators, opm: ownerPms, crew, crm, map, calendar, catalog })[VIEW](m);
+  ({ ardash: arDash, arret: arRet, arcal: arCal, artasks: arTasks, arcrm: arCrm, dashboard, bids, analytics: analyticsView, ov: ownerOverview, oest: ownerEstimators, opm: ownerPms, crew, crm, map, calendar, catalog })[VIEW](m);
   histSync();
 }
 
@@ -1285,7 +1290,7 @@ async function oTimeline(){
   const box = $('#oTime'); if(!box) return; let r; try{ r = await api('GET', '/timeline'); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
   if(!$('#oTime')) return;
   const W = 1000, H = 330, L = 56, R = 16, T = 32, B = 34, n = r.months.length, band = (W - L - R) / n, ph = H - T - B;
-  const all = [].concat(r.past.bids, r.past.awarded, r.past.billed, r.ahead.won, r.ahead.expected).filter(v => v != null);
+  const all = [].concat(r.past.bids, r.past.awarded, r.past.billed, r.ahead.won, r.ahead.expected, r.retainage ? r.retainage.past : [], r.retainage ? r.retainage.ahead : []).filter(v => v != null);
   const raw = Math.max(1000, ...all), mag = Math.pow(10, Math.floor(Math.log10(raw))), top = Math.ceil(raw / mag * 2) / 2 * mag || 1000;
   const y = v => T + ph - (v / top) * ph, x = i => L + band * i + band / 2, ci = r.curIndex, dim = new Date(+r.today.slice(0, 4), +r.today.slice(5, 7), 0).getDate(), tx = L + band * (ci + (+r.today.slice(8, 10) - 0.5) / dim);
   const mon = m => anMonthLong ? anMonthLong(m) : m, short = m => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m.slice(5, 7) - 1];
@@ -1297,12 +1302,12 @@ async function oTimeline(){
   g += `<rect x="${tx.toFixed(1)}" y="${T}" width="${(W - R - tx).toFixed(1)}" height="${ph}" fill="#eef3fb" opacity=".7"/>`;
   r.months.forEach((m, i) => { if(i % 3 !== ci % 3) return; g += `<text x="${x(i).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#6b7c7d">${short(m)} ${m.slice(2, 4)}</text>`; });
   g += `<text x="${L + 8}" y="${T + 14}" font-size="11" fill="#6b7c7d" font-weight="700">PAST</text><text x="${W - R - 8}" y="${T + 14}" font-size="11" fill="#2a5db0" font-weight="700" text-anchor="end">AHEAD</text>`;
-  g += line(r.past.billed, '#6250d6', '', 'Billed') + line(r.past.bids, '#2a78d6', '', 'Bids submitted') + line(r.past.awarded, '#1baf7a', '', 'Awarded') + line(r.ahead.won, '#1baf7a', '6 5', 'Won, starting') + line(r.ahead.expected, '#e6a100', '2 4', 'Expected from open bids');
+  g += (r.retainage ? line(r.retainage.past, '#c2410c', '', 'Retainage held') + line(r.retainage.ahead, '#c2410c', '6 5', 'Retainage still to collect') : '') + line(r.past.billed, '#6250d6', '', 'Billed') + line(r.past.bids, '#2a78d6', '', 'Bids submitted') + line(r.past.awarded, '#1baf7a', '', 'Awarded') + line(r.ahead.won, '#1baf7a', '6 5', 'Won, starting') + line(r.ahead.expected, '#e6a100', '2 4', 'Expected from open bids');
   g += `<line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${T - 6}" y2="${T + ph}" stroke="#13302f" stroke-width="1.6" stroke-dasharray="5 4"/><rect x="${(tx - 26).toFixed(1)}" y="${T - 28}" width="52" height="18" rx="9" fill="#13302f"/><text x="${tx.toFixed(1)}" y="${T - 15}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">Today</text>`;
   const t = r.tiles, tile = (b, l) => `<div class="an-tile"><b>${b}</b><span>${l}</span></div>`;
-  box.innerHTML = `<div class="an-tiles">${tile(moneyShort(t.billedLastMonth), 'Billed last month')}${tile(moneyShort(t.toBill), 'Still to bill on PM contracts')}${tile(moneyShort(t.wonAhead), 'Won, starts later')}${tile(moneyShort(t.outAmt), 'Out for bid · ' + t.outCount + ' submitted' + (t.drafts ? ' · ' + t.drafts + ' draft' + (t.drafts === 1 ? '' : 's') : ''))}</div>
+  box.innerHTML = `<div class="an-tiles">${tile(moneyShort(t.billedLastMonth), 'Billed last month')}${tile(moneyShort(t.toBill), 'Still to bill on PM contracts')}${t.retainageHeld != null ? tile(moneyShort(t.retainageHeld), 'Retainage held (earned, not collectable yet)') : ''}${tile(moneyShort(t.wonAhead), 'Won, starts later')}${tile(moneyShort(t.outAmt), 'Out for bid · ' + t.outCount + ' submitted' + (t.drafts ? ' · ' + t.drafts + ' draft' + (t.drafts === 1 ? '' : 's') : ''))}</div>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="Money timeline">${g}</svg>
-    <div class="an-key" style="display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;margin:8px 0 2px"><span><b style="color:#2a78d6">━</b> Bids submitted</span><span><b style="color:#1baf7a">━</b> Awarded · <b style="color:#1baf7a">╍</b> won, starting later</span><span><b style="color:#e6a100">┅</b> Expected from open bids${t.winRate != null ? ' (' + t.winRate + '% dollar win rate)' : ''}</span><span><b style="color:#6250d6">━</b> Billed (pay apps sent)</span></div>
+    <div class="an-key" style="display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;margin:8px 0 2px"><span><b style="color:#2a78d6">━</b> Bids submitted</span><span><b style="color:#1baf7a">━</b> Awarded · <b style="color:#1baf7a">╍</b> won, starting later</span><span><b style="color:#e6a100">┅</b> Expected from open bids${t.winRate != null ? ' (' + t.winRate + '% dollar win rate)' : ''}</span><span><b style="color:#6250d6">━</b> Billed (pay apps sent)</span>${r.retainage ? '<span><b style="color:#c2410c">━</b> Retainage held · <b style="color:#c2410c">╍</b> still to collect</span>' : ''}</div>
     <div class="hint" style="font-size:11.5px;margin-top:6px">Won work is placed by its start date, open bids by the month they are due, billing by the month the pay app was sent.${t.undated ? ' ' + money(t.undated) + ' of won work has no start date, so it is not on the chart.' : ''}</div>`;
 }
 async function oAhead(){
@@ -2650,7 +2655,7 @@ async function catalog(el){
         box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.32.4 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.33.0 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });

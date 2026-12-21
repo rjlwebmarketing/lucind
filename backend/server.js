@@ -20,6 +20,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true, service: 'lucas-go', t
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/locks', require('./routes/locks'));
+app.use('/api/ar', require('./routes/ar'));
 app.use('/api/estimator/drive', require('./routes/drive'));
 app.use('/api/estimator', require('./routes/estimator'));
 app.use('/api/media', require('./routes/media'));

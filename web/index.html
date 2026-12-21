@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-build" content="10.32.4"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
+<meta name="app-build" content="10.33.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{
@@ -126,7 +126,7 @@ async function route(){
   // The page is newer than the server: the server has not finished updating (or its update failed). Say so instead of showing empty menus.
   if(!ME.menu){ plain('<h1>Almost there</h1><div class="mut">This page is newer than the server it talks to. The server has not finished updating, or its update failed. In Railway, open the LucInd service, Deployments, and check that the latest deployment says Active. If it says Failed, open it and read the log.</div><p><button class="btn" onclick="location.reload()">Check again</button></p>'); return; }
   // First landing after signing in: the branch of the person's first (primary) role, else the first menu item they have.
-  if(path === 'login' || path === 'login.sassy' || !path) { const m = ME.menu || [], pref = { estimator: 'estimator', pm: 'pm', owner: 'owner' }[ME.user.role], pick = m.find(x => x.key === pref) || m[0]; navTo(pick ? menuHref(pick) : '/home', true); return; }
+  if(path === 'login' || path === 'login.sassy' || !path) { const m = ME.menu || [], pref = { estimator: 'estimator', pm: 'pm', owner: 'owner', ar_ap: 'ar' }[ME.user.role], pick = m.find(x => x.key === pref) || m[0]; navTo(pick ? menuHref(pick) : '/home', true); return; }
   shell(path);
 }
 function plain(html){ document.body.classList.remove('fullpage', 'menu-open'); $('#app').innerHTML = '<div class="center"><img class="logo" src="/logo.png" alt="Lucas Industrial"><div class="box">' + html + '</div></div>'; eyeify($('#app')); }
@@ -242,10 +242,10 @@ setInterval(checkBuild, 5 * 60 * 1000);
 const MODULES = {};
 const menuItem = k => (ME.menu || []).find(m => m.key === k);
 const firstPane = m => m.sections[0].panes[0].key;
-const DESC = { estimator: 'Estimates, customers and the price book', pm: 'Projects, dispatch, crew, pay apps and close-out', owner: 'Company-wide numbers and each employee, with the power to edit anything',
+const DESC = { estimator: 'Estimates, customers and the price book', pm: 'Projects, dispatch, crew, pay apps and close-out', owner: 'Company-wide numbers and each employee, with the power to edit anything', ar: 'Collect the retainage the customer holds back, with a calendar, tasks and reminders',
   admin: 'People, audit trail, analytics and sensitive data', builder: 'Infrastructure, connections and role templates' };
 // Where a menu item goes: Project Manager opens the whole embedded app; the others open their first permitted screen.
-const FRAMED = { pm: '/app/pm.html?v=' + BUILD, estimator: '/app/estimator.html?v=' + BUILD, owner: '/app/estimator.html?owner=1&v=' + BUILD };   // branches that open as a whole app
+const FRAMED = { pm: '/app/pm.html?v=' + BUILD, estimator: '/app/estimator.html?v=' + BUILD, owner: '/app/estimator.html?owner=1&v=' + BUILD, ar: '/app/estimator.html?ar=1&v=' + BUILD };   // branches that open as a whole app
 // Screens that are one of the PM app's own tool windows, opened on their own from the Builder / Admin menus.
 const TOOLS = { 'builder.pmsettings': 'settings', 'builder.devtools': 'devTasks', 'builder.architecture': 'architecture', 'builder.pathways': 'pathways', 'builder.report': 'report', 'builder.security': 'security', 'builder.aireview': 'aireview', 'builder.data': 'data', 'admin.requests': 'requests', 'admin.contacts': 'contacts' };
 const menuHref = m => FRAMED[m.key] ? U(m.key) : U(firstPane(m));
@@ -332,7 +332,7 @@ async function tabPeople(el, canW){
 }
 // Roles are a simple checklist: tick every job the person does and their access is the combination. The first one ticked (in this order) is their "main" role, which only decides where they land after sign-in.
 const ROLE_ORDER = ['owner', 'estimator', 'pm', 'ar_ap', 'admin'];
-const ROLE_INFO = { estimator: 'Estimates, customers, price book', pm: 'Projects, crew & subs, dispatch, pay apps', ar_ap: 'Pay apps and closing out projects', admin: 'People & access, core contacts, audit log', owner: 'Everything except the Builder tools' };
+const ROLE_INFO = { estimator: 'Estimates, customers, price book', pm: 'Projects, crew & subs, dispatch, pay apps', ar_ap: 'Collects retainage after close-out (AR / AP menu), pay apps', admin: 'People & access, core contacts, audit log', owner: 'Everything except the Builder tools' };
 const roleChecklist = (roles, have) => '<div id="xr" class="rolebox">' + roles.filter(r => r.key !== 'builder').sort((a, b) => (ROLE_ORDER.indexOf(a.key) + 99) % 99 - (ROLE_ORDER.indexOf(b.key) + 99) % 99)
   .map(r => `<label class="rolerow"><input type="checkbox" value="${r.key}" ${(have || []).includes(r.key) ? 'checked' : ''}><span><b>${esc(r.label)}</b><small>${esc(ROLE_INFO[r.key] || '')}</small></span></label>`).join('') + '</div>';
 const pickedRoles = m => { const on = [...m.querySelectorAll('#xr input:checked')].map(i => i.value).sort((a, b) => (ROLE_ORDER.indexOf(a) + 99) % 99 - (ROLE_ORDER.indexOf(b) + 99) % 99); return { role: on[0] || '', extraRoles: on.slice(1) }; };

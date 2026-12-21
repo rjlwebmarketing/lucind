@@ -990,7 +990,15 @@ router.get('/future', R, ownerOnly, wrap(async (req, res) => {
 router.get('/timeline', R, ownerOnly, wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT status, amount, start_date, bid_submitted, decided_on, bid_due FROM est_bids WHERE deleted_at IS NULL AND archived = 0');
   const { board } = await handoff.readBoard();
-  res.json(lbLib.timelineBoard(rows, board, today()));
+  const out = lbLib.timelineBoard(rows, board, today());
+  try{   // v10.33: retainage held (past) and still expected to be collected (ahead)
+    const rl = require('../lib/retainage'), [ci] = [await pool.query('SELECT project_id, data FROM ar_items')], items = {}; ci[0].forEach(x => { try{ items[x.project_id] = JSON.parse(x.data); }catch(e){} });
+    const [cc] = await pool.query('SELECT project_id, retention_pct FROM est_contracts WHERE retention_pct IS NOT NULL').catch(() => [[]]), contracts = {}; cc.forEach(x => { contracts[String(x.project_id)] = Number(x.retention_pct); });
+    const series = rl.heldSeries(board, contracts, items, out.months, out.today), ci2 = out.curIndex;
+    out.retainage = { past: series.map((v, i) => i <= ci2 ? v : null), ahead: series.map((v, i) => i >= ci2 ? v : null) };
+    out.tiles.retainageHeld = rl.overview(rl.projectRows(board, contracts, items, out.today), out.today).tiles.held;
+  }catch(e){ console.error('[timeline retainage]', e.message); }
+  res.json(out);
 }));
 router.get('/pm-leaderboard', R, ownerOnly, wrap(async (req, res) => {
   const { board } = await handoff.readBoard();

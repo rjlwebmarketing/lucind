@@ -60,6 +60,7 @@ function stubFor(p, info, snap) {
   stub.assignedIds = []; stub.requiredSkills = []; stub.blockers = []; stub.contacts = [];
   stub.phases = (p.phases || []).map(ph => ({ id: ph.id, number: ph.number, status: ph.status, plannedStart: ph.plannedStart, plannedEnd: ph.plannedEnd }));
   stub.money = { contractOriginal: 0, percentComplete: 100, changeOrders: [], payApps: [], subDeals: [], notes: '' };
+  if (p.money && p.money.retention && typeof p.money.retention === 'object') stub.retention = { pct: p.money.retention.pct == null ? '' : p.money.retention.pct, contractReceived: p.money.retention.contractReceived || '' };   // AR / AP keeps working from this after close-out
   stub.closed = { at: info.closedAt, by: info.role, byName: actor.label(actor.current()), byUserId: actor.current() ? actor.current().id : null, packetName: info.pdfName, packetId: info.packetId, summary: snap.summary, years: snap.years };
   return stub;
 }
@@ -116,6 +117,10 @@ async function closeProject(projectId, role, req) {
     await pool.query('DELETE FROM project_events WHERE project_id = ?', [projectId]);
     await pool.query('INSERT INTO project_events (created_at, role, project_id, project_code, project_name, field, kind, old_value, new_value, user_id, user_name, user_username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [Date.now(), role, projectId, project.code || '', String(project.name || '').slice(0, 200), 'Project', 'changed', 'Completed', ('Closed out - packet ' + pk.pdfName).slice(0, 480)].concat(actor.cols()));
+    try {   // v10.33: a closed project with retainage still owed goes to the AR / AP area
+      const held = Number((snap.summary || {}).retHeld) || 0;
+      if (held > 0.5) await require('../../lib/notify').notify({ kind: 'ar_new', text: (project.name || 'A project') + ' was closed out with ' + '$' + Math.round(held).toLocaleString('en-US') + ' retainage to collect.', route: '/ar', toPane: 'ar.main', toLevel: 'write', from: actor.current() });
+    } catch (e) { console.error('[ar notify] failed', e.message); }
     return { ok: true, revision, name: pk.pdfName, packetId: pk.packetId, link: pdfFile.link, code: project.code };
   } finally { lock = null; }
 }
