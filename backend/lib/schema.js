@@ -493,6 +493,13 @@ async function upgradeTemplatesV5(){
   await set('estimator', 'pm.people', 'read'); await set('estimator', 'pm.calendar', 'read');
   await setSetting('tpl_v5_estimator', '1');
 }
+// v10.32: the Owner tab. Only the Owner role gets it (the Builder holds every pane already).
+async function upgradeTemplatesV1032(){
+  if(await getSetting('tpl_v1032_owner', '') === '1') return;
+  await pool.query("DELETE FROM role_permissions WHERE role_key = 'owner' AND perm_key = 'owner.main'");
+  await pool.query('INSERT INTO role_permissions (role_key, perm_key, level) VALUES (?,?,?)', ['owner', 'owner.main', 'write']);
+  await setSetting('tpl_v1032_owner', '1');
+}
 // v10: the PM can view the product catalog (to price change orders / addendums); only Owner and Estimator edit it. Adds the new pane to roles seeded earlier.
 async function upgradeTemplatesV10(){
   if(await getSetting('tpl_v10_catalog', '') === '1') return;
@@ -579,6 +586,6 @@ async function ensureSchema(){
   try{ await upgradeCatalogGeneral(); }catch(e){ console.error('catalog General upgrade failed', e); }
   try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN sections VARCHAR(600) NULL'); }catch(e){}
   try{ await upgradeCatalogStructure(); }catch(e){ console.error('catalog structure upgrade failed', e); }
-  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeTemplatesV1012(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder();
+  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV1032(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeTemplatesV1012(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder();
 }
 module.exports = { ensureSchema, getSetting, setSetting, USERNAME_RE, usernameFromEmail, freeUsername };

@@ -11,6 +11,7 @@ const lvl = x => Math.max(0, LEVELS.indexOf(x));
 const MENU = [
   { key: 'estimator', label: 'Estimator' },
   { key: 'pm', label: 'Project Manager' },
+  { key: 'owner', label: 'Owner' },
   { key: 'admin', label: 'Admin' },
   { key: 'builder', label: 'Builder', builderOnly: true }
 ];
@@ -30,6 +31,8 @@ const SECTIONS = [
   { key: 'payapps', menu: 'pm', label: 'Pay Apps', panes: [
     { key: 'payapps.main', label: 'Pay Apps' },
     { key: 'payapps.closeout', label: 'Close Out & Archive' } ] },
+  { key: 'owner', menu: 'owner', label: 'Owner', panes: [
+    { key: 'owner.main', label: 'Owner' } ] },
   { key: 'admin', menu: 'admin', label: 'Administration', panes: [
     { key: 'admin.users', label: 'Users & Access' },
     { key: 'admin.audit', label: 'Audit Log' },
@@ -61,7 +64,7 @@ const BUILDER_ONLY = k => String(k).startsWith('builder.');
 // Starting role templates (stored in the database on first boot, then editable by the Builder). `*` = every pane.
 const ROLE_DEFAULTS = {
   builder:   { label: 'Builder', system: true, perms: { '*': 'write' } },
-  owner:     { label: 'Owner', perms: { 'estimator.*': 'write', 'pm.*': 'write', 'payapps.*': 'write', 'sensitive.*': 'write', 'admin.*': 'write', 'admin.audit': 'read' } },
+  owner:     { label: 'Owner', perms: { 'estimator.*': 'write', 'pm.*': 'write', 'payapps.*': 'write', 'sensitive.*': 'write', 'admin.*': 'write', 'admin.audit': 'read', 'owner.*': 'write' } },
   estimator: { label: 'Estimator', perms: { 'estimator.*': 'write', 'pm.projects': 'read', 'pm.people': 'read', 'pm.calendar': 'read', 'sensitive.estimate_costs': 'write', 'sensitive.contract_values': 'read' } },
   pm:        { label: 'Project Manager', perms: { 'pm.*': 'write', 'pm.catalog': 'read', 'payapps.*': 'write', 'sensitive.contract_values': 'read' } },
   admin:     { label: 'Admin', perms: { 'admin.users': 'write', 'admin.audit': 'read', 'admin.requests': 'write', 'admin.contacts': 'write' } },

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-build" content="10.32.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
+<meta name="app-build" content="10.32.1"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{
@@ -242,9 +242,10 @@ setInterval(checkBuild, 5 * 60 * 1000);
 const MODULES = {};
 const menuItem = k => (ME.menu || []).find(m => m.key === k);
 const firstPane = m => m.sections[0].panes[0].key;
-const DESC = { estimator: 'Estimates, customers and the price book', pm: 'Projects, dispatch, crew, pay apps and close-out', admin: 'People, audit trail, analytics and sensitive data', builder: 'Infrastructure, connections and role templates' };
+const DESC = { estimator: 'Estimates, customers and the price book', pm: 'Projects, dispatch, crew, pay apps and close-out', owner: 'Company-wide numbers and each employee, with the power to edit anything',
+  admin: 'People, audit trail, analytics and sensitive data', builder: 'Infrastructure, connections and role templates' };
 // Where a menu item goes: Project Manager opens the whole embedded app; the others open their first permitted screen.
-const FRAMED = { pm: '/app/pm.html?v=' + BUILD, estimator: '/app/estimator.html?v=' + BUILD };   // branches that open as a whole app
+const FRAMED = { pm: '/app/pm.html?v=' + BUILD, estimator: '/app/estimator.html?v=' + BUILD, owner: '/app/estimator.html?owner=1&v=' + BUILD };   // branches that open as a whole app
 // Screens that are one of the PM app's own tool windows, opened on their own from the Builder / Admin menus.
 const TOOLS = { 'builder.pmsettings': 'settings', 'builder.devtools': 'devTasks', 'builder.architecture': 'architecture', 'builder.pathways': 'pathways', 'builder.report': 'report', 'builder.security': 'security', 'builder.aireview': 'aireview', 'builder.data': 'data', 'admin.requests': 'requests', 'admin.contacts': 'contacts' };
 const menuHref = m => FRAMED[m.key] ? U(m.key) : U(firstPane(m));

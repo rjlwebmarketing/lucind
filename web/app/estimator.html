@@ -1017,7 +1017,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
     <button id="mobileNavToggle" type="button" aria-label="Open menu"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button></div>
   <div id="mobileNavBackdrop"></div>
   <div id="sidebar">
-    <div class="brand"><div class="mark"><img class="logo-img" src="/logo.png" alt="Lucas Industrial"><h1>Bids &amp;<br>Estimation</h1></div></div>
+    <div class="brand"><div class="mark"><img class="logo-img" src="/logo.png" alt="Lucas Industrial"><h1 id="brandTitle">Bids &amp;<br>Estimation</h1></div></div>
     <div id="quotaWidget" class="sidebar-health-widget"></div>
     <nav id="navList"></nav>
   </div>
@@ -1025,8 +1025,8 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.32.0"></script>
-<script src="/app/estimate-print.js?v=10.32.0"></script>
+<script src="/app/media.js?v=10.32.1"></script>
+<script src="/app/estimate-print.js?v=10.32.1"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1039,6 +1039,8 @@ const has = k => PERMS[k] && PERMS[k] !== 'none';
 // ---- who may change a bid, and who has it open right now -------------------------------------------------------------
 // Everyone can read every bid. Only its own Estimator (or an Owner / Builder) can change it, and only one person edits at a time; the server enforces both, this just shows it.
 const isOwnerish = () => !!ME && (ME.role === 'builder' || (ME.roles || [ME.role]).includes('owner'));
+// Owner mode (?owner=1): the Owner tab of the platform opens this same app with the company-wide screens instead of the Estimator's own.
+const OWNER_MODE = (() => { try{ return new URLSearchParams(location.search).get('owner') === '1'; }catch(e){ return false; } })();
 const myBid = b => !b || b.ownerId == null || isOwnerish() || (!!ME && Number(b.ownerId) === Number(ME.id));
 let LOCKS = {}, BLK = null, BLK_T = null;   // LOCKS: bid id -> who has it open (for the list). BLK: this page's lock on the open bid.
 async function lk(path, id){
@@ -1112,6 +1114,7 @@ async function boot(){
   }catch(e){ $('#gateDesc').textContent = 'Your sign-in has ended.'; $('#gateGo').style.display = ''; return; }
   if(!has('estimator.estimates')){ $('#gateDesc').textContent = 'You do not have access to the Estimator.'; return; }
   $('#gate').classList.add('hidden'); $('#gate').style.display = 'none';
+  if(OWNER_MODE && isOwnerish()){ VIEW = 'ov'; const bt = $('#brandTitle'); if(bt) bt.textContent = 'Owner'; $('#quotaWidget').style.display = 'none'; }
   // (name/user and company line live in the app footer now)
   $('#mobileNavToggle').onclick = () => { $('#sidebar').classList.toggle('mobile-open'); $('#mobileNavBackdrop').classList.toggle('open'); };
   $('#mobileNavBackdrop').onclick = closeNav;
@@ -1121,15 +1124,15 @@ async function boot(){
 const closeNav = () => { $('#sidebar').classList.remove('mobile-open'); $('#mobileNavBackdrop').classList.remove('open'); };
 async function refresh(first){
   try{
-    const [b, q] = await Promise.all([api('GET', '/bids'), api('GET', '/quota' + (isOwnerish() ? '?all=1' : ''))]);
+    const [b, q] = await Promise.all([api('GET', '/bids'), api('GET', '/quota' + (OWNER_MODE && isOwnerish() ? '?all=1' : ''))]);
     BIDS = b.bids; STATUSES = b.statuses; QUOTA = q; await loadLocks();
   }catch(e){ $('#main').innerHTML = '<div class="empty">Could not load: ' + esc(e.message) + '</div>'; return; }
   render();
   if(first) setTimeout(dueReminders, 700);
 }
 setInterval(() => { if(!document.hidden) dueReminders(); }, 30 * 60 * 1000);
-const NAV = () => [['dashboard', 'Dashboard'], ['bids', 'Bids'], has('estimator.customers') ? ['crm', 'CRM'] : null, ['analytics', 'Analytics'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['map', 'Map'], ['calendar', 'Calendar'], has('estimator.pricebook') ? ['catalog', 'Catalog'] : null].filter(Boolean);
-const ICON = { crm: '<path d="M4 4h13a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4z"/><path d="M4 4v16"/><circle cx="11.5" cy="10" r="2.5"/><path d="M7 16.5c.8-2 2.4-3 4.5-3s3.7 1 4.5 3"/>', analytics: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', catalog: '<path d="M4 4h16v4H4z"/><path d="M4 12h16v4H4z"/><path d="M4 20h16"/>', dashboard: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>', bids: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h6"/>', crew: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', map: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>', calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' };
+const NAV = () => OWNER_MODE && isOwnerish() ? [['ov', 'Overview'], ['oest', 'Estimators'], ['opm', 'Project Managers'], has('pm.people') ? ['crew', 'Crew & Subs'] : null].filter(Boolean) : [['dashboard', 'Dashboard'], ['bids', 'Bids'], has('estimator.customers') ? ['crm', 'CRM'] : null, ['analytics', 'Analytics'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['map', 'Map'], ['calendar', 'Calendar'], has('estimator.pricebook') ? ['catalog', 'Catalog'] : null].filter(Boolean);
+const ICON = { ov: '<path d="M3 12l9-9 9 9"/><path d="M5 10v10h14V10"/>', oest: '<circle cx="9" cy="8" r="3"/><path d="M3 20c.8-3 3-4.5 6-4.5s5.2 1.500 6 4.500"/><path d="M16 11h5M16 15h5"/>', opm: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', crm: '<path d="M4 4h13a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4z"/><path d="M4 4v16"/><circle cx="11.5" cy="10" r="2.5"/><path d="M7 16.5c.8-2 2.4-3 4.5-3s3.7 1 4.5 3"/>', analytics: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', catalog: '<path d="M4 4h16v4H4z"/><path d="M4 12h16v4H4z"/><path d="M4 20h16"/>', dashboard: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>', bids: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h6"/>', crew: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', map: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>', calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' };
 function quotaWidget(){
   // Same box as Logistics Health in the PM: big figure, label under it, small grey line under that. Not clickable.
   const q = QUOTA, w = $('#quotaWidget'), mine = !!(ME && (ME.role === 'builder' || isOwnerish() || (ME.roles || [ME.role]).includes('estimator')));   // estimators see their own month; the Owner and Builder see the company's
@@ -1148,7 +1151,7 @@ function render(){
   try{ const nm = (NAV().find(n => n[0] === VIEW) || [0, 'Estimator'])[1]; document.title = nm + ' | Lucas Industrial'; if(window.parent !== window) window.parent.postMessage({ type: 'title', page: 'Estimator · ' + nm }, location.origin); }catch(e){}
   const m = $('#main'); m.classList.toggle('flush', VIEW === 'map' || VIEW === 'calendar'); m.style.cssText = '';
   if(OPEN_BID && VIEW === 'bids') return bidPage(m);
-  ({ dashboard, bids, analytics: analyticsView, crew, crm, map, calendar, catalog })[VIEW](m);
+  ({ dashboard, bids, analytics: analyticsView, ov: ownerOverview, oest: ownerEstimators, opm: ownerPms, crew, crm, map, calendar, catalog })[VIEW](m);
 }
 
 // ---------- toasts: a reminder when a bid is due soon ----------
@@ -1242,16 +1245,35 @@ function anConversion(title, months, goal){
     g += `<rect class="hit" x="${L + band * i}" y="${T}" width="${band}" height="${ph + B - 6}" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}"/>`; });
   return `<div class="an-ch"><h4>${esc(title)}</h4><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${g}</svg></div>`;
 }
-function analyticsView(el){
-  const boss = isOwnerish();
-  el.innerHTML = `<div class="page-head"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><h2>${boss ? 'Analytics' : 'My Analytics'}</h2>${boss ? '' : `<span class="hint" style="margin:0;font-size:13px">${esc((ME && (ME.name || ME.username) || '').split(' ')[0])} Only</span>`}</div></div>
-  ${boss ? `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Estimators</h3><span id="lbHead" style="margin-left:auto"></span></div><div class="panel-body" id="lbEst"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>
-  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Project Managers</h3><span class="hint" style="margin:0 0 0 auto">Active projects, margin before sales tax</span></div><div class="panel-body" id="lbPm"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>` : ''}
-  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Bids, awards and conversion</h3><span id="anHead" style="margin-left:auto"></span></div><div class="panel-body" id="anBox"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>
-  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Customer history</h3><span class="hint" style="margin:0 0 0 auto">Company-wide, every Estimator</span></div><div class="panel-body" id="custAn"></div></div>
+function anPanels(){ return `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Bids, awards and conversion</h3><span id="anHead" style="margin-left:auto"></span></div><div class="panel-body" id="anBox"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`; }
+function sharedPanels(){ return `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Customer history</h3><span class="hint" style="margin:0 0 0 auto">Company-wide, every Estimator</span></div><div class="panel-body" id="custAn"></div></div>
   <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Price Book: most bid and won</h3><span class="hint" style="margin:0 0 0 auto">Company-wide</span></div><div class="panel-body" id="pbAn"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>
-  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Tax watch by state</h3><span class="hint" style="margin:0 0 0 auto">Company-wide, every Estimator</span></div><div class="panel-body" id="twAn"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`;
-  analyticsPanel(); twAnalytics(); custAnalytics(); pbAnalytics(); if(boss){ lbEst(); lbPm(); }
+  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Tax watch by state</h3><span class="hint" style="margin:0 0 0 auto">Company-wide, every Estimator</span></div><div class="panel-body" id="twAn"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`; }
+// Everyone's own Analytics (the Owner's too: the company view is in the Owner tab).
+function analyticsView(el){
+  el.innerHTML = `<div class="page-head"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><h2>My Analytics</h2><span class="hint" style="margin:0;font-size:13px">${esc((ME && (ME.name || ME.username) || '').split(' ')[0])} Only</span></div></div>` + anPanels() + sharedPanels();
+  analyticsPanel(); twAnalytics(); custAnalytics(); pbAnalytics();
+}
+// Owner tab > Overview: the whole company.
+function ownerOverview(el){
+  AN_WHO = 'all';
+  el.innerHTML = `<div class="page-head"><div><h2>Overview</h2><div class="hint" style="margin:0">The whole company</div></div></div>` + anPanels() + `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Project Managers: company total</h3></div><div class="panel-body" id="lbPmTot"></div></div>` + sharedPanels();
+  analyticsPanel(); twAnalytics(); custAnalytics(); pbAnalytics(); lbPm({ totalOnly: true });
+}
+// Owner tab > Estimators: the leaderboard, and a click on a name opens that person's numbers and bids.
+function ownerEstimators(el){
+  el.innerHTML = `<div class="page-head"><div><h2>Estimators</h2></div></div><div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Leaderboard</h3><span id="lbHead" style="margin-left:auto"></span></div><div class="panel-body" id="lbEst"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div><div id="oDrill"></div>`;
+  lbEst();
+}
+function ownerPms(el){
+  el.innerHTML = `<div class="page-head"><div><h2>Project Managers</h2></div></div><div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Leaderboard</h3><span class="hint" style="margin:0 0 0 auto">Active projects, margin before sales tax</span></div><div class="panel-body" id="lbPm"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`;
+  lbPm();
+}
+function ownerDrill(id, name){
+  const d = $('#oDrill'); if(!d) return; AN_WHO = String(id);
+  d.innerHTML = `<div class="panel" style="margin-bottom:20px;border:2px solid var(--brand-blue,#2a78d6)"><div class="panel-head"><h3>${esc(name)}</h3><span style="margin-left:auto"><button class="btn small primary" id="oBids" type="button">Open ${esc(name.split(' ')[0])}'s bids</button></span></div><div class="panel-body"><div id="anHead" style="margin-bottom:8px"></div><div id="anBox"></div></div></div>`;
+  $('#oBids').onclick = () => { OWNER_F = Number(id); OWNER_F_NAME = name; VIEW = 'bids'; FILTER = 'all'; SEARCH = ''; BPAGE = 0; render(); };
+  analyticsPanel(); d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 const pctS = v => v == null ? '—' : v + '%';
 function custAnalytics(){
@@ -1276,13 +1298,14 @@ async function lbEst(){
   $('#lbHead').innerHTML = `<div class="an-ctl"><select id="lbPer" aria-label="Period"><option value="month" ${LB_PER === 'month' ? 'selected' : ''}>This month</option><option value="ytd" ${LB_PER === 'ytd' ? 'selected' : ''}>Year to date</option></select></div>`;
   $('#lbPer').onchange = e => { LB_PER = e.target.value; lbEst(); };
   box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Estimator</th><th>Bids</th><th>Awards</th><th>Awarded $</th><th>Lost</th><th>Conversion</th><th>Avg bid</th><th>Open pipeline</th></tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>
-    <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">${esc(r.period.label)}. Bids by submit date; awards and lost by decided date; conversion is dollars won ÷ dollars decided. Click a name to see that person's bids (you can edit them).</div>`;
-  box.querySelectorAll('[data-who]').forEach(a => a.onclick = e => { e.preventDefault(); OWNER_F = Number(a.dataset.who); OWNER_F_NAME = a.dataset.wn; VIEW = 'bids'; FILTER = 'all'; SEARCH = ''; BPAGE = 0; render(); });
+    <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">${esc(r.period.label)}. Bids by submit date; awards and lost by decided date; conversion is dollars won ÷ dollars decided. Click a name to see that person's numbers and open their bids (you can edit them).</div>`;
+  box.querySelectorAll('[data-who]').forEach(a => a.onclick = e => { e.preventDefault(); ownerDrill(a.dataset.who, a.dataset.wn); });
 }
-async function lbPm(){
-  const box = $('#lbPm'); if(!box) return; let r; try{ r = await api('GET', '/pm-leaderboard'); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
-  if(!$('#lbPm')) return; let open = null;
+async function lbPm(opt){
+  const tot = opt && opt.totalOnly; const box = tot ? $('#lbPmTot') : $('#lbPm'); if(!box) return; let r; try{ r = await api('GET', '/pm-leaderboard'); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
+  if(!box.isConnected) return; let open = null;
   const draw = () => {
+    if(tot){ const c = r.company; box.innerHTML = `<div class="an-tiles"><div class="an-tile"><b>${c.active}</b><span>Active projects</span></div><div class="an-tile"><b>${moneyShort(c.contract)}</b><span>Contract value (incl. approved COs)</span></div><div class="an-tile"><b>${moneyShort(c.billed)}</b><span>Billed to date · ${pctS(c.pctBilled)}</span></div><div class="an-tile"><b>${pctS(c.marginPct)}</b><span>Margin before sales tax</span></div></div>`; return; }
     const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ''}><td style="text-align:left">${co || !o.projects.length ? esc(o.name) : `<a href="#" data-pm="${o.id}">${esc(o.name)}</a>`}</td><td>${o.active}</td><td>${money(o.contract)}</td><td>${money(o.billed)}</td><td>${pctS(o.pctBilled)}</td><td>${money(o.committed)}</td><td>${money(o.margin)} <small>(${pctS(o.marginPct)})</small></td><td>${o.coOpenCount ? o.coOpenCount + ' · ' + money(o.coOpenAmt) : '0'}</td></tr>`
       + (open === o.id && !co ? `<tr><td colspan="8" style="text-align:left;background:var(--bg-soft,#f6f8f8)">${o.projects.map(p => `${esc(p.name)} <small>${money(p.contract)}</small>`).join(' · ')} · <a href="/pm/">Open the PM board</a></td></tr>` : '');
     box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Project Manager</th><th>Active projects</th><th>Contract value</th><th>Billed to date</th><th>% billed</th><th>Sub deals</th><th>Margin</th><th>Open COs</th></tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>
@@ -1293,7 +1316,7 @@ async function lbPm(){
 }
 async function analyticsPanel(){
   const box = $('#anBox'); if(!box) return;
-  let r; try{ r = await api('GET', '/analytics?months=' + AN_MONTHS + (isOwnerish() ? (AN_WHO === 'all' ? '&all=1' : '&userId=' + AN_WHO) : '')); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load analytics (' + esc(e.message) + ').</div>'; return; }
+  let r; try{ r = await api('GET', '/analytics?months=' + AN_MONTHS + (OWNER_MODE && isOwnerish() ? (AN_WHO === 'all' ? '&all=1' : '&userId=' + AN_WHO) : '')); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load analytics (' + esc(e.message) + ').</div>'; return; }
   if(!$('#anBox')) return;
   const t = r.totals, ms = r.months, d0 = ms.length ? anMonthLong(ms[0].month) : '', d1 = ms.length ? anMonthLong(ms[ms.length - 1].month) : '';
   const tile = (big, lbl) => `<div class="an-tile"><b>${big}</b><span>${lbl}</span></div>`;
@@ -1303,7 +1326,7 @@ async function analyticsPanel(){
       ${anColumns('Awards per month ($)', ms, ms.map(m => m.wonAmt), moneyShort, m => anMonthLong(m.month) + ': ' + m.won + ' award' + (m.won === 1 ? '' : 's') + ', ' + money(m.wonAmt), AN_C.awards)}
       ${anConversion('Conversion by month (dollars won ÷ decided)', ms, QUOTA && QUOTA.convTarget)}</div>`}
     <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">${esc(d0)} to ${esc(d1)}. Bids count in the month they were submitted; awards and conversion in the month they were decided. Archived bids are included.</div>`;
-  const hd = $('#anHead'); hd.innerHTML = `<div class="an-ctl">${r.canAll ? `<select id="anScope" aria-label="Whose numbers"><option value="all" ${AN_WHO === 'all' ? 'selected' : ''}>Everyone</option>${(r.people || []).map(p => `<option value="${p.id}" ${String(AN_WHO) === String(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}<select id="anRange" aria-label="Time range">${[6, 12, 24].map(n => `<option value="${n}" ${n === AN_MONTHS ? 'selected' : ''}>Last ${n} months</option>`).join('')}</select><button class="btn small ghost" id="anTbl" type="button">${AN_TABLE ? 'Show charts' : 'Show table'}</button></div>`;
+  const hd = $('#anHead'); hd.innerHTML = `<div class="an-ctl">${OWNER_MODE && r.canAll && VIEW === 'ov' ? '' : ''}${false ? `<select id="anScope" aria-label="Whose numbers"><option value="all" ${AN_WHO === 'all' ? 'selected' : ''}>Everyone</option>${(r.people || []).map(p => `<option value="${p.id}" ${String(AN_WHO) === String(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}<select id="anRange" aria-label="Time range">${[6, 12, 24].map(n => `<option value="${n}" ${n === AN_MONTHS ? 'selected' : ''}>Last ${n} months</option>`).join('')}</select><button class="btn small ghost" id="anTbl" type="button">${AN_TABLE ? 'Show charts' : 'Show table'}</button></div>`;
   const sc = $('#anScope'); if(sc) sc.onchange = () => { AN_WHO = sc.value; analyticsPanel(); };
   $('#anRange').onchange = e => { AN_MONTHS = Number(e.target.value); analyticsPanel(); };
   $('#anTbl').onclick = () => { AN_TABLE = !AN_TABLE; analyticsPanel(); };
@@ -1435,7 +1458,7 @@ function dashboard(el){
   el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openBid(Number(b.dataset.edit)));
   const ao = $('#anOpen'); if(ao) ao.onclick = () => { VIEW = 'analytics'; OPEN_BID = null; render(); };
   tasksPanel(); analyticsPanel();
-  if(isOwnerish()) teamQuota();
+  if(OWNER_MODE && isOwnerish()) teamQuota();
 }
 async function teamQuota(){
   let r; try{ r = await api('GET', '/quota/all'); }catch(e){ return; }
@@ -1484,7 +1507,7 @@ function bids(el){
   const listS = sortBids(list);
   el.innerHTML = `<div class="page-head"><div><h2>Bids</h2></div>${canWrite() ? '<button class="btn primary" id="newBid">+ New bid</button>' : ''}</div>
   ${canWrite() ? '' : '<div class="ro-note">You can look at bids but not change them.</div>'}
-  ${OWNER_F ? `<div class="hint" style="margin:0 0 10px">Showing ${esc(OWNER_F_NAME)}'s bids only. <a href="#" id="ownerClr">Show everyone's</a></div>` : ''}
+  ${OWNER_F ? `<div class="hint" style="margin:0 0 10px">Showing ${esc(OWNER_F_NAME)}'s bids only. <a href="#" id="ownerClr">Show everyone's</a>${OWNER_MODE ? ' · <a href="#" id="ownerBack">← Back to Estimators</a>' : ''}</div>` : ''}
   <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">${filters.map(([k, l]) => `<button class="btn small ${FILTER === k ? 'primary' : ''}" data-f="${k}">${l} <span style="opacity:.7">${cnt(k)}</span>${k === 'Won' && nAw ? ` <span style="opacity:.7">· ${nAw} need contract</span>` : ''}</button>`).join('')}<button class="btn small ${FILTER === 'archived' ? 'primary' : ''}" data-f="archived">Archive${nArch != null ? ` <span style="opacity:.7">${nArch}</span>` : ''}</button>
     <input id="bidSearch" type="search" placeholder="Search bids (name, store #, project #, customer, city…)" value="${esc(SEARCH)}" aria-label="Search bids" style="flex:1;min-width:220px;max-width:420px;margin-left:auto;padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px"></div>
   ${q && FILTER !== 'archived' ? `<div class="hint" style="margin:-8px 0 12px;font-size:12px;color:var(--text-dim)">Searching every bid, including lost and archived · ${list.length} found · <a href="#" id="bidSearchClr">clear search</a></div>` : ''}
@@ -1493,6 +1516,7 @@ function bids(el){
   si.oninput = () => { SEARCH = si.value; BPAGE = 0; const pos = si.selectionStart; bids(el); const n = $('#bidSearch'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} };
   const sc = $('#bidSearchClr'); if(sc) sc.onclick = e => { e.preventDefault(); SEARCH = ''; BPAGE = 0; bids(el); };
   const nb = $('#newBid'); if(nb) nb.onclick = newBidDialog;
+  const ob = $('#ownerBack'); if(ob) ob.onclick = e => { e.preventDefault(); OWNER_F = 0; VIEW = 'oest'; render(); };
   const oc = $('#ownerClr'); if(oc) oc.onclick = e => { e.preventDefault(); OWNER_F = 0; BPAGE = 0; bids(el); };
   el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { FILTER = b.dataset.f; SEARCH = ''; BPAGE = 0; bids(el); });
   if(FILTER === 'archived') return showArchived(el);
@@ -2553,7 +2577,7 @@ async function catalog(el){
         box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.32.0 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.32.1 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });
