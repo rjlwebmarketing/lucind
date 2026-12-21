@@ -1025,8 +1025,8 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.32.1"></script>
-<script src="/app/estimate-print.js?v=10.32.1"></script>
+<script src="/app/media.js?v=10.32.2"></script>
+<script src="/app/estimate-print.js?v=10.32.2"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1131,7 +1131,7 @@ async function refresh(first){
   if(first) setTimeout(dueReminders, 700);
 }
 setInterval(() => { if(!document.hidden) dueReminders(); }, 30 * 60 * 1000);
-const NAV = () => OWNER_MODE && isOwnerish() ? [['ov', 'Overview'], ['oest', 'Estimators'], ['opm', 'Project Managers'], has('pm.people') ? ['crew', 'Crew & Subs'] : null].filter(Boolean) : [['dashboard', 'Dashboard'], ['bids', 'Bids'], has('estimator.customers') ? ['crm', 'CRM'] : null, ['analytics', 'Analytics'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['map', 'Map'], ['calendar', 'Calendar'], has('estimator.pricebook') ? ['catalog', 'Catalog'] : null].filter(Boolean);
+const NAV = () => OWNER_MODE && isOwnerish() ? [['ov', 'Overview'], ['oest', 'Estimators'], ['opm', 'Project Managers'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['calendar', 'Calendar'], ['map', 'Map']].filter(Boolean) : [['dashboard', 'Dashboard'], ['bids', 'Bids'], has('estimator.customers') ? ['crm', 'CRM'] : null, ['analytics', 'Analytics'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['map', 'Map'], ['calendar', 'Calendar'], has('estimator.pricebook') ? ['catalog', 'Catalog'] : null].filter(Boolean);
 const ICON = { ov: '<path d="M3 12l9-9 9 9"/><path d="M5 10v10h14V10"/>', oest: '<circle cx="9" cy="8" r="3"/><path d="M3 20c.8-3 3-4.5 6-4.5s5.2 1.500 6 4.500"/><path d="M16 11h5M16 15h5"/>', opm: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', crm: '<path d="M4 4h13a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4z"/><path d="M4 4v16"/><circle cx="11.5" cy="10" r="2.5"/><path d="M7 16.5c.8-2 2.4-3 4.5-3s3.7 1 4.5 3"/>', analytics: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', catalog: '<path d="M4 4h16v4H4z"/><path d="M4 12h16v4H4z"/><path d="M4 20h16"/>', dashboard: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>', bids: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h6"/>', crew: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', map: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>', calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' };
 function quotaWidget(){
   // Same box as Logistics Health in the PM: big figure, label under it, small grey line under that. Not clickable.
@@ -1246,8 +1246,8 @@ function anConversion(title, months, goal){
   return `<div class="an-ch"><h4>${esc(title)}</h4><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${g}</svg></div>`;
 }
 function anPanels(){ return `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Bids, awards and conversion</h3><span id="anHead" style="margin-left:auto"></span></div><div class="panel-body" id="anBox"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`; }
-function sharedPanels(){ return `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Customer history</h3><span class="hint" style="margin:0 0 0 auto">Company-wide, every Estimator</span></div><div class="panel-body" id="custAn"></div></div>
-  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Price Book: most bid and won</h3><span class="hint" style="margin:0 0 0 auto">Company-wide</span></div><div class="panel-body" id="pbAn"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>
+function sharedPanels(noPb){ return `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Customer history</h3><span class="hint" style="margin:0 0 0 auto">Company-wide, every Estimator</span></div><div class="panel-body" id="custAn"></div></div>
+  ${noPb ? '' : `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Price Book: most bid and won</h3><span class="hint" style="margin:0 0 0 auto">Company-wide</span></div><div class="panel-body" id="pbAn"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`}
   <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Tax watch by state</h3><span class="hint" style="margin:0 0 0 auto">Company-wide, every Estimator</span></div><div class="panel-body" id="twAn"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`; }
 // Everyone's own Analytics (the Owner's too: the company view is in the Owner tab).
 function analyticsView(el){
@@ -1257,13 +1257,33 @@ function analyticsView(el){
 // Owner tab > Overview: the whole company.
 function ownerOverview(el){
   AN_WHO = 'all';
-  el.innerHTML = `<div class="page-head"><div><h2>Overview</h2><div class="hint" style="margin:0">The whole company</div></div></div>` + anPanels() + `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Project Managers: company total</h3></div><div class="panel-body" id="lbPmTot"></div></div>` + sharedPanels();
-  analyticsPanel(); twAnalytics(); custAnalytics(); pbAnalytics(); lbPm({ totalOnly: true });
+  el.innerHTML = `<div class="page-head"><div><h2>Overview</h2></div></div><div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Looking ahead</h3><span class="hint" style="margin:0 0 0 auto">Won work is counted by its start date</span></div><div class="panel-body" id="oAhead"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>` + anPanels() + `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Project Managers: company total</h3></div><div class="panel-body" id="lbPmTot"></div></div>` + sharedPanels(true);
+  analyticsPanel(); twAnalytics(); custAnalytics(); lbPm({ totalOnly: true }); oAhead();
+}
+async function oAhead(){
+  const box = $('#oAhead'); if(!box) return; let r; try{ r = await api('GET', '/future'); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
+  if(!$('#oAhead')) return; const c = r.company, tile = (b, l) => `<div class="an-tile"><b>${b}</b><span>${l}</span></div>`, mx = Math.max(1, ...r.byMonth.map(m => m.amount));
+  box.innerHTML = `<div class="an-tiles">${tile(moneyShort(c.wonAmt), 'Won, not started yet')}${tile(moneyShort(c.outAmt), 'Out for bid · ' + c.outCount + ' bid' + (c.outCount === 1 ? '' : 's'))}${tile(moneyShort(c.d30 + c.d90), 'Starts in the next 90 days')}${tile(moneyShort(r.pm.toBill), 'PM contracts still to bill')}</div>
+    ${r.byMonth.length ? `<div class="hint" style="margin:4px 0">Won work by start month</div><div style="display:flex;align-items:flex-end;gap:6px;height:100px">${r.byMonth.map(m => `<div title="${esc(anMonthLong(m.month))}: ${money(m.amount)}" style="flex:1;text-align:center"><div style="background:${AN_C.awards};border-radius:4px 4px 0 0;height:${Math.max(3, Math.round(m.amount / mx * 80))}px"></div><div class="ax" style="font-size:10.5px;color:var(--text-dim)">${esc(anLabel(m.month))}</div></div>`).join('')}</div>` : '<div class="hint" style="color:var(--text-dim)">No won work with a future start date.</div>'}
+    ${c.undated ? `<div class="hint" style="font-size:11.5px;margin-top:8px">${money(c.undated)} of won work has no start date, so it is not counted above.</div>` : ''}`;
 }
 // Owner tab > Estimators: the leaderboard, and a click on a name opens that person's numbers and bids.
+let OE_ERA = 'now', OE_PER = 'ytd';
 function ownerEstimators(el){
-  el.innerHTML = `<div class="page-head"><div><h2>Estimators</h2></div></div><div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Leaderboard</h3><span id="lbHead" style="margin-left:auto"></span></div><div class="panel-body" id="lbEst"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div><div id="oDrill"></div>`;
-  lbEst();
+  el.innerHTML = `<div class="page-head"><div><h2>Estimators</h2></div></div><div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Leaderboard</h3><span id="lbHead" style="margin-left:auto"></span></div><div class="panel-body"><div class="hint" id="oeNote" style="margin:0 0 8px"></div><div id="lbEst"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div></div><div id="oDrill"></div>`;
+  const hd = $('#lbHead'), note = { past: 'Past: pick a range; the last column is awarded dollars for each of the last 12 months.', now: 'Now: this month so far, and what is open today.', future: 'Future: work out for bid, and won work that has not started yet by when it starts. "Expected" is open bids × that person\'s own win rate (dollars).' };
+  hd.innerHTML = `<div class="an-ctl">${['past', 'now', 'future'].map(k => `<button class="btn small ${OE_ERA === k ? 'primary' : ''}" data-era="${k}" type="button">${k[0].toUpperCase() + k.slice(1)}</button>`).join(' ')}<select id="oePer" aria-label="Range" style="${OE_ERA === 'past' ? '' : 'display:none'}">${[['month', 'This month'], ['last', 'Last month'], ['ytd', 'Year to date'], ['lastyear', 'Last year'], ['all', 'All time']].map(([v, l]) => `<option value="${v}" ${OE_PER === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
+  $('#oeNote').textContent = note[OE_ERA];
+  hd.querySelectorAll('[data-era]').forEach(b => b.onclick = () => { OE_ERA = b.dataset.era; ownerEstimators(el); });
+  $('#oePer').onchange = e => { OE_PER = e.target.value; lbEst(); };
+  if(OE_ERA === 'future') oeFuture(); else lbEst(OE_ERA === 'now' ? 'month' : OE_PER);
+}
+async function oeFuture(){
+  const box = $('#lbEst'); if(!box) return; let r; try{ r = await api('GET', '/future'); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
+  if(!$('#lbEst')) return;
+  const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ''}><td style="text-align:left">${co ? esc(o.name) : `<a href="#" data-who="${o.id}" data-wn="${esc(o.name)}">${esc(o.name)}</a>`}</td><td>${money(o.outAmt)} <small>(${o.outCount})</small></td><td>${money(o.wonAmt)}</td><td>${money(o.d30)}</td><td>${money(o.d90)}</td><td>${money(o.later)}</td><td>${o.expected == null ? '—' : money(o.expected)}${!co && o.winRate != null ? ` <small>at ${o.winRate}%</small>` : ''}</td></tr>`;
+  box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Estimator</th><th>Out for bid</th><th>Won, not started</th><th>Starts next 30 days</th><th>Starts 31-90 days</th><th>Starts later</th><th>Expected from pipeline</th></tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>${r.company.undated ? `<div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">${money(r.company.undated)} of won work has no start date and is left out.</div>` : ''}`;
+  box.querySelectorAll('[data-who]').forEach(a => a.onclick = e => { e.preventDefault(); ownerDrill(a.dataset.who, a.dataset.wn); });
 }
 function ownerPms(el){
   el.innerHTML = `<div class="page-head"><div><h2>Project Managers</h2></div></div><div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Leaderboard</h3><span class="hint" style="margin:0 0 0 auto">Active projects, margin before sales tax</span></div><div class="panel-body" id="lbPm"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`;
@@ -1291,13 +1311,13 @@ async function pbAnalytics(){
   if(!$('#pbAn')) return;
   box.innerHTML = r.items.length ? `<table class="an-tbl"><thead><tr><th style="text-align:left">Item</th><th>Bids using it</th><th>Won</th><th>Priced in bids</th><th>Priced in won bids</th></tr></thead><tbody>${r.items.map(i => `<tr><td style="text-align:left">${esc(i.name)}</td><td>${i.bids}</td><td>${i.won}</td><td>${money(i.amount)}</td><td>${money(i.wonAmount)}</td></tr>`).join('')}</tbody></table><div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">Top 25 by number of bids, from rows picked from the Price Book.</div>` : '<div class="hint" style="color:var(--text-dim)">No bid rows are linked to the Price Book yet.</div>';
 }
-async function lbEst(){
-  const box = $('#lbEst'); if(!box) return; let r; try{ r = await api('GET', '/leaderboard?period=' + LB_PER); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
+const spark = a => { const mx = Math.max(1, ...a); return a.length ? `<span style="display:inline-flex;align-items:flex-end;gap:2px;height:24px">${a.map(v => `<i title="${money(v)}" style="width:7px;background:${AN_C.awards};border-radius:2px 2px 0 0;height:${Math.max(2, Math.round(v / mx * 22))}px"></i>`).join('')}</span>` : '—'; };
+async function lbEst(per){
+  const box = $('#lbEst'); if(!box) return; let r; try{ r = await api('GET', '/leaderboard?period=' + (per || LB_PER)); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
   if(!$('#lbEst')) return;
-  const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ''}><td style="text-align:left">${co ? esc(o.name) : `<a href="#" data-who="${o.id}" data-wn="${esc(o.name)}">${esc(o.name)}</a>`}</td><td>${o.bids}</td><td>${o.won}</td><td>${money(o.wonAmt)}</td><td>${o.lost}</td><td>${pctS(o.conversion)}</td><td>${o.avgBid == null ? '—' : money(o.avgBid)}</td><td>${money(o.openAmt)} <small>(${o.openCount})</small></td></tr>`;
-  $('#lbHead').innerHTML = `<div class="an-ctl"><select id="lbPer" aria-label="Period"><option value="month" ${LB_PER === 'month' ? 'selected' : ''}>This month</option><option value="ytd" ${LB_PER === 'ytd' ? 'selected' : ''}>Year to date</option></select></div>`;
-  $('#lbPer').onchange = e => { LB_PER = e.target.value; lbEst(); };
-  box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Estimator</th><th>Bids</th><th>Awards</th><th>Awarded $</th><th>Lost</th><th>Conversion</th><th>Avg bid</th><th>Open pipeline</th></tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>
+  const allT = r.trend ? r.trend.months.map((_, i) => Object.values(r.trend.by).reduce((a, x) => a + x[i], 0)) : [];
+  const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ''}><td style="text-align:left">${co ? esc(o.name) : `<a href="#" data-who="${o.id}" data-wn="${esc(o.name)}">${esc(o.name)}</a>`}</td><td>${o.bids}</td><td>${o.won}</td><td>${money(o.wonAmt)}</td><td>${o.lost}</td><td>${pctS(o.conversion)}</td><td>${o.avgBid == null ? '—' : money(o.avgBid)}</td><td>${money(o.openAmt)} <small>(${o.openCount})</small></td>${OE_ERA === 'past' ? `<td>${spark(co ? allT : ((r.trend && r.trend.by[o.id]) || []))}</td>` : ''}</tr>`;
+  box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Estimator</th><th>Bids</th><th>Awards</th><th>Awarded $</th><th>Lost</th><th>Conversion</th><th>Avg bid</th><th>Open pipeline</th>${OE_ERA === 'past' ? '<th>Awarded $, last 12 months</th>' : ''}</tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>
     <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">${esc(r.period.label)}. Bids by submit date; awards and lost by decided date; conversion is dollars won ÷ dollars decided. Click a name to see that person's numbers and open their bids (you can edit them).</div>`;
   box.querySelectorAll('[data-who]').forEach(a => a.onclick = e => { e.preventDefault(); ownerDrill(a.dataset.who, a.dataset.wn); });
 }
@@ -2577,7 +2597,7 @@ async function catalog(el){
         box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.32.1 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.32.2 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });
@@ -3350,17 +3370,18 @@ function crew(el){
 async function loadJobs(){ if(JOBS === null){ if(has('pm.projects')){ try{ JOBS = (await api('GET', '/active-jobs')).jobs; }catch(e){ JOBS = []; } } else JOBS = []; } return JOBS; }
 const mapYr = b => String(b.decidedOn || b.bidSubmitted || b.bidDue || b.startDate || '').slice(0, 4) || 'No date';
 async function map(el){
-  const jobs = await loadJobs();
+  const jobs = await loadJobs(), ownS = await ownSel();
   const cy = String(new Date().getFullYear()); if(MAPYEAR === null) MAPYEAR = cy;
   const tg = (k, color, label) => `<button class="btn small ${MAPSHOW[k] ? 'primary' : ''}" data-m="${k}" type="button" aria-pressed="${MAPSHOW[k] ? 'true' : 'false'}"><span class="dot" style="background:${color};width:10px;height:10px;margin-right:6px;vertical-align:-1px"></span>${label} <span style="opacity:.7" data-mc="${k}"></span></button>`;
   el.style.cssText = 'padding:0;display:flex;flex-direction:column;height:100vh';
   el.innerHTML = `<div style="padding:24px 34px 14px;flex:none">
-    <div class="page-head" style="margin-bottom:14px"><div><h2>Map - Bid Locations</h2></div></div>
+    <div class="page-head" style="margin-bottom:14px"><div><h2>Map - Bid Locations</h2></div><span>${ownS}</span></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       ${tg('jobs', '#013CAE', 'Active jobs')}${tg('drafts', '#B8BEC9', 'Drafts')}${tg('subs', '#FFDC4B', 'Submitted')}${tg('won', '#1E8449', 'Won')}${tg('lost', '#D32F2F', 'Lost')}
       <span style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-size:12px;color:var(--text-dim)">Won / Lost in</span><button class="btn small" id="myp" type="button" aria-label="Previous year">←</button><b id="myl" style="min-width:80px;text-align:center"></b><button class="btn small" id="myn" type="button" aria-label="Next year">→</button><button class="btn small" id="myt" type="button">This year</button><button class="btn small ${MAPYEAR === 'all' ? 'primary' : ''}" id="mya" type="button">All years</button></span>
     </div></div>
     <div id="estMap" style="flex:1;min-height:320px;height:auto;border:0;border-radius:0;border-top:1px solid var(--line)"></div>`;
+  { const os = el.querySelector('#ownSel'); if(os) os.onchange = () => { OWN_P = os.value; map(el); }; }
   el.querySelectorAll('[data-m]').forEach(c => c.onclick = () => { MAPSHOW[c.dataset.m] = !MAPSHOW[c.dataset.m]; c.classList.toggle('primary', MAPSHOW[c.dataset.m]); c.setAttribute('aria-pressed', MAPSHOW[c.dataset.m]); drawMarkers(); });
   const mapN = () => { const n = { jobs: jobs.filter(j => j.lat != null).length, drafts: 0, subs: 0, won: 0, lost: 0 }; BIDS.forEach(b => { if(b.lat == null || b.lon == null) return; if(b.status === 'Draft') n.drafts++; else if(b.status === 'Bidding') n.subs++; else if((b.status === 'Won' || b.status === 'Lost') && (MAPYEAR === 'all' || mapYr(b) === MAPYEAR)) n[b.status === 'Won' ? 'won' : 'lost']++; }); el.querySelectorAll('[data-mc]').forEach(x => { x.textContent = n[x.dataset.mc]; }); };
   const yPaint = () => { mapN(); $('#myl').textContent = MAPYEAR === 'all' ? 'All years' : MAPYEAR; $('#mya').classList.toggle('primary', MAPYEAR === 'all'); $('#myt').classList.toggle('primary', MAPYEAR === cy); drawMarkers(true); };
@@ -3379,8 +3400,8 @@ function drawMarkers(fit){
   const add = (lat, lon, color, stroke, html) => { if(lat == null || lon == null) return;
     const mk = new google.maps.Marker({ map: MAP, position: { lat, lng: lon }, icon: { path: google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: color, fillOpacity: 1, strokeColor: stroke, strokeWeight: 2 } });
     mk.addListener('click', () => { INFO.setContent(html); INFO.open(MAP, mk); }); MARKERS.push(mk); bounds.extend(mk.getPosition()); };
-  if(MAPSHOW.jobs) (JOBS || []).forEach(j => add(j.lat, j.lon, '#013CAE', '#fff', `<b>${esc(j.name)}</b><br>Active job · ${esc(j.status)}<br>${esc([j.city, j.state].filter(Boolean).join(', '))}<br>${fmtDate(j.start)} – ${fmtDate(j.end)}`));
-  BIDS.forEach(b => { const st = b.status;
+  if(MAPSHOW.jobs) ownJ(JOBS).forEach(j => add(j.lat, j.lon, '#013CAE', '#fff', `<b>${esc(j.name)}</b><br>Active job · ${esc(j.status)}<br>${esc([j.city, j.state].filter(Boolean).join(', '))}<br>${fmtDate(j.start)} – ${fmtDate(j.end)}`));
+  ownB().forEach(b => { const st = b.status;
     if((st === 'Draft' && !MAPSHOW.drafts) || (st === 'Bidding' && !MAPSHOW.subs) || (st === 'Won' && !MAPSHOW.won) || (st === 'Lost' && !MAPSHOW.lost) || !['Draft', 'Bidding', 'Won', 'Lost'].includes(st)) return;
     if((st === 'Won' || st === 'Lost') && MAPYEAR !== 'all' && mapYr(b) !== MAPYEAR) return;
     const col = st === 'Draft' ? '#B8BEC9' : st === 'Bidding' ? '#FFDC4B' : st === 'Won' ? '#1E8449' : '#D32F2F';
@@ -3389,22 +3410,32 @@ function drawMarkers(fit){
 }
 
 // ---------- calendar: bid due dates and active-job spans ----------
+// Owner mode: Calendar and Map show everyone's bids and jobs, with a "Whose" filter (an Estimator's bids, or a Project Manager's projects).
+let OWN_P = 'all', OWN_LIST = null;
+const ownB = () => (OWNER_MODE && OWN_P !== 'all') ? BIDS.filter(b => String(b.ownerId) === OWN_P) : BIDS;
+const ownJ = js => (OWNER_MODE && OWN_P !== 'all') ? (js || []).filter(j => String(j.pmUserId) === OWN_P) : (js || []);
+async function ownSel(){
+  if(!OWNER_MODE) return '';
+  if(!OWN_LIST){ try{ const [a, b] = await Promise.all([api('GET', '/leaderboard?period=month'), api('GET', '/pm-leaderboard')]); const seen = {}; OWN_LIST = a.rows.concat(b.rows).filter(x => x.id && !seen[x.id] && (seen[x.id] = 1)).map(x => ({ id: x.id, name: x.name })); }catch(e){ OWN_LIST = []; } }
+  return `<select id="ownSel" aria-label="Whose work"><option value="all">Everyone</option>${OWN_LIST.map(p => `<option value="${p.id}" ${OWN_P === String(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
+}
 async function calendar(el){
-  const jobs = await loadJobs();
+  const jobs = await loadJobs(), ownS = await ownSel();
   const y = CAL.getFullYear(), mo = CAL.getMonth(), first = new Date(y, mo, 1), start = new Date(y, mo, 1 - first.getDay()), todayS = iso(new Date());
   const cells = []; for(let i = 0; i < 42; i++){ const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i); cells.push(d); }
   const dayHtml = d => { const s = iso(d), ev = [];
-    BIDS.forEach(b => { if(CALSHOW.due && b.bidDue === s && (b.status === 'Draft' || b.status === 'Bidding')) ev.push(`<button class="chip due" data-bid="${b.id}" title="Bid due">Due: ${esc(b.name)}</button>`); if(CALSHOW.won && b.status === 'Won' && b.startDate && b.endDate && b.startDate <= s && s <= b.endDate) ev.push(`<button class="chip won" data-bid="${b.id}" title="Won, not yet in PM">${esc(b.name)}</button>`); });
-    jobs.forEach(j => { if(CALSHOW.job && j.start && j.end && j.start <= s && s <= j.end) ev.push(`<span class="chip job" title="Active job">${esc(j.name)}</span>`); });
+    ownB().forEach(b => { if(CALSHOW.due && b.bidDue === s && (b.status === 'Draft' || b.status === 'Bidding')) ev.push(`<button class="chip due" data-bid="${b.id}" title="Bid due">Due: ${esc(b.name)}</button>`); if(CALSHOW.won && b.status === 'Won' && b.startDate && b.endDate && b.startDate <= s && s <= b.endDate) ev.push(`<button class="chip won" data-bid="${b.id}" title="Won, not yet in PM">${esc(b.name)}</button>`); });
+    ownJ(jobs).forEach(j => { if(CALSHOW.job && j.start && j.end && j.start <= s && s <= j.end) ev.push(`<span class="chip job" title="Active job">${esc(j.name)}</span>`); });
     return `<div class="cal-day ${d.getMonth() !== mo ? 'dim' : ''} ${s === todayS ? 'today' : ''}"><span class="dn">${d.getDate()}</span>${ev.slice(0, 4).join('')}${ev.length > 4 ? `<span style="font-size:10.5px;color:var(--text-faint)">+${ev.length - 4} more</span>` : ''}</div>`; };
   el.style.cssText = 'padding:0;display:flex;flex-direction:column;height:100vh';
   const tg = (k, color, label) => `<button class="btn small ${CALSHOW[k] ? 'primary' : ''}" data-c="${k}" type="button" aria-pressed="${CALSHOW[k] ? 'true' : 'false'}"><span class="dot" style="background:${color};width:10px;height:10px;margin-right:6px;vertical-align:-1px"></span>${label}</button>`;
-  el.innerHTML = `<div style="padding:24px 34px 14px;flex:none"><div class="page-head" style="margin-bottom:14px"><div><h2>Calendar</h2></div></div>
+  el.innerHTML = `<div style="padding:24px 34px 14px;flex:none"><div class="page-head" style="margin-bottom:14px"><div><h2>Calendar</h2></div><span>${ownS}</span></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${tg('due', '#FFDC4B', 'Bid due')}${tg('job', '#6f8fd6', 'Active job')}${tg('won', '#5aa77a', 'Won bid (planned dates)')}
       <span style="margin-left:auto;display:flex;gap:8px;align-items:center"><button class="btn small" id="cp" type="button" aria-label="Previous month">←</button><b style="min-width:150px;text-align:center">${first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</b><button class="btn small" id="cn" type="button" aria-label="Next month">→</button><button class="btn small" id="ct" type="button">Today</button></span></div></div>
   <div class="cal-wrap" style="flex:1;min-height:0;display:flex;flex-direction:column;border-radius:0;border-width:1px 0 0 0"><div class="cal-head" style="margin-bottom:0">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div>${d}</div>`).join('')}</div><div class="cal-grid" style="flex:1;min-height:0;grid-template-rows:repeat(6,minmax(0,1fr))">${cells.map(dayHtml).join('')}</div></div>`;
   $('#cp').onclick = () => { CAL = new Date(y, mo - 1, 1); calendar(el); }; $('#cn').onclick = () => { CAL = new Date(y, mo + 1, 1); calendar(el); }; $('#ct').onclick = () => { CAL = new Date(); calendar(el); };
   el.querySelectorAll('[data-c]').forEach(c => c.onclick = () => { CALSHOW[c.dataset.c] = !CALSHOW[c.dataset.c]; calendar(el); });
+  const os = el.querySelector('#ownSel'); if(os) os.onchange = () => { OWN_P = os.value; calendar(el); };
   el.querySelectorAll('[data-bid]').forEach(b => b.onclick = () => openBid(Number(b.dataset.bid)));
 }
 boot();

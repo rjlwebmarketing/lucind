@@ -267,7 +267,7 @@ async function board(){
 router.get('/active-jobs', requirePerm('pm.projects', 'read'), wrap(async (req, res) => {
   const b = await board();
   res.json({ jobs: b.projects.filter(p => !p.closed && p.status !== 'Completed').map(p => ({ id: String(p.id), name: p.name || '', customer: p.customer || '', city: p.city || '', state: p.state || '',
-    lat: typeof p.lat === 'number' ? p.lat : null, lon: typeof p.lon === 'number' ? p.lon : null, status: p.status || '', start: p.plannedStart || '', end: p.plannedEnd || '' })) });
+    lat: typeof p.lat === 'number' ? p.lat : null, lon: typeof p.lon === 'number' ? p.lon : null, status: p.status || '', start: p.plannedStart || '', end: p.plannedEnd || '', pmUserId: p.pmUserId == null ? null : Number(p.pmUserId) })) });
 }));
 // No pay rates, no contact details: the PM manages the workforce.
 router.get('/crew', requirePerm('pm.people', 'read'), wrap(async (req, res) => {
@@ -974,10 +974,18 @@ router.get('/pricebook-usage', R, wrap(async (req, res) => {
 }));
 // Leaderboards: Owner / Builder only. One row per Estimator (this month or the year so far) and per Project Manager.
 router.get('/leaderboard', R, ownerOnly, wrap(async (req, res) => {
-  const per = lbLib.periodFor(req.query.period === 'ytd' ? 'ytd' : 'month', today());
+  const per = lbLib.periodFor(['ytd', 'last', 'lastyear', 'all'].includes(req.query.period) ? req.query.period : 'month', today());
   const [rows] = await pool.query('SELECT status, amount, bid_submitted, decided_on, owner_id, owner_name FROM est_bids WHERE deleted_at IS NULL');
   const [us] = await pool.query("SELECT DISTINCT u.id, u.name FROM users u WHERE u.status = 'active' AND (u.role_key = 'estimator' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'estimator'))");
-  res.json(lbLib.estimatorBoard(rows, us.map(u => ({ id: Number(u.id), name: u.name })), per));
+  const out = lbLib.estimatorBoard(rows, us.map(u => ({ id: Number(u.id), name: u.name })), per); out.trend = lbLib.trendFor(rows, today());
+  res.json(out);
+}));
+router.get('/future', R, ownerOnly, wrap(async (req, res) => {
+  const [rows] = await pool.query('SELECT status, amount, start_date, owner_id FROM est_bids WHERE deleted_at IS NULL AND archived = 0');
+  const [us] = await pool.query("SELECT DISTINCT u.id, u.name FROM users u WHERE u.status = 'active' AND (u.role_key = 'estimator' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'estimator'))");
+  const out = lbLib.futureBoard(rows, us.map(u => ({ id: Number(u.id), name: u.name })), today());
+  const { board } = await handoff.readBoard(); const pmc = lbLib.pmBoard(board, []).company; out.pm = { toBill: Math.max(0, pmc.contract - pmc.billed), contract: pmc.contract, billed: pmc.billed };
+  res.json(out);
 }));
 router.get('/pm-leaderboard', R, ownerOnly, wrap(async (req, res) => {
   const { board } = await handoff.readBoard();

@@ -5,9 +5,46 @@ const inRange = (d, a, b) => !!d && d >= a && d <= b;
 
 // period: { from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' }
 function periodFor(kind, todayIso){
-  const y = todayIso.slice(0, 4), m = todayIso.slice(0, 7);
-  if(kind === 'ytd') return { kind: 'ytd', from: y + '-01-01', to: todayIso, label: 'Jan 1 - ' + todayIso };
+  const y = Number(todayIso.slice(0, 4)), m = todayIso.slice(0, 7), mo = Number(todayIso.slice(5, 7));
+  if(kind === 'ytd') return { kind, from: y + '-01-01', to: todayIso, label: 'Jan 1 - ' + todayIso };
+  if(kind === 'lastyear') return { kind, from: (y - 1) + '-01-01', to: (y - 1) + '-12-31', label: String(y - 1) };
+  if(kind === 'all') return { kind, from: '0000-01-01', to: '9999-12-31', label: 'All time' };
+  if(kind === 'last'){ const py = mo === 1 ? y - 1 : y, pm = mo === 1 ? 12 : mo - 1, pk = py + '-' + String(pm).padStart(2, '0'); return { kind, from: pk + '-01', to: pk + '-31', label: pk }; }
   return { kind: 'month', from: m + '-01', to: m + '-31', label: m };
+}
+const addDays = (iso, n) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)).toISOString().slice(0, 10);
+// Monthly awarded dollars for the last 12 months (oldest first), per owner id.
+function trendFor(rows, todayIso){
+  const months = []; let y = +todayIso.slice(0, 4), m = +todayIso.slice(5, 7);
+  for(let i = 0; i < 12; i++){ months.unshift(y + '-' + String(m).padStart(2, '0')); m--; if(m === 0){ m = 12; y--; } }
+  const by = {};
+  for(const b of rows){ if(b.status !== 'Won' || !b.decided_on) continue; const k = String(b.decided_on).slice(0, 7), i = months.indexOf(k); if(i < 0) continue;
+    const o = Number(b.owner_id) || 0; (by[o] = by[o] || months.map(() => 0))[i] += Number(b.amount) || 0; }
+  return { months, by };
+}
+// Future: work out for bid, won but not started (by start date), and what the open bids are likely worth.
+function futureBoard(rows, people, todayIso){
+  const d30 = addDays(todayIso, 30), d90 = addDays(todayIso, 90), name = new Map(people.map(p => [Number(p.id), p.name]));
+  const by = new Map(), get = id => { const k = Number(id) || 0; if(!by.has(k)) by.set(k, { id: k, name: name.get(k) || (k ? 'Former user' : 'Unassigned'), outAmt: 0, outCount: 0, wonAmt: 0, d30: 0, d90: 0, later: 0, undated: 0, won$: 0, lost$: 0 }); return by.get(k); };
+  people.forEach(p => get(p.id));
+  const byMonth = {};
+  for(const b of rows){
+    if(b.status === 'Legacy' || b.status === 'No Bid') continue;
+    const o = get(b.owner_id), a = Number(b.amount) || 0;
+    if(b.status === 'Won') o.won$ += a; if(b.status === 'Lost') o.lost$ += a;
+    if(b.status === 'Bidding'){ o.outAmt += a; o.outCount++; }
+    if(b.status === 'Won'){
+      const sd = b.start_date ? String(b.start_date).slice(0, 10) : '';
+      if(!sd){ o.undated += a; }
+      else if(sd > todayIso){ o.wonAmt += a; if(sd <= d30) o.d30 += a; else if(sd <= d90) o.d90 += a; else o.later += a; const k = sd.slice(0, 7); byMonth[k] = (byMonth[k] || 0) + a; }
+    }
+  }
+  const fin = o => Object.assign({}, o, { expected: (o.won$ + o.lost$) > 0 ? r2(o.outAmt * o.won$ / (o.won$ + o.lost$)) : null, winRate: (o.won$ + o.lost$) > 0 ? Math.round(o.won$ / (o.won$ + o.lost$) * 1000) / 10 : null });
+  const list = [...by.values()].filter(o => o.outAmt || o.wonAmt || o.undated || people.some(p => Number(p.id) === o.id)).map(fin).sort((a, b) => b.wonAmt - a.wonAmt);
+  const tot = list.reduce((t, o) => { ['outAmt', 'outCount', 'wonAmt', 'd30', 'd90', 'later', 'undated', 'won$', 'lost$'].forEach(k => { t[k] += o[k]; }); return t; }, { outAmt: 0, outCount: 0, wonAmt: 0, d30: 0, d90: 0, later: 0, undated: 0, won$: 0, lost$: 0 });
+  const company = fin(Object.assign({ id: 0, name: 'Company' }, tot));
+  company.expected = list.reduce((a, o) => a + (o.expected || 0), 0);
+  return { rows: list, company, byMonth: Object.keys(byMonth).sort().map(k => ({ month: k, amount: r2(byMonth[k]) })) };
 }
 // rows: est_bids rows (deleted ones already left out). Legacy bids count in nothing until they are marked Won or Lost, same as the Analytics chart.
 function estimatorBoard(rows, people, per){
@@ -47,4 +84,4 @@ function pmBoard(board, users){
   const tot = rows.reduce((t, o) => { ['active', 'contract', 'billed', 'committed', 'margin', 'coOpenCount', 'coOpenAmt'].forEach(k => { t[k] += o[k]; }); return t; }, { active: 0, contract: 0, billed: 0, committed: 0, margin: 0, coOpenCount: 0, coOpenAmt: 0 });
   return { rows, company: fin(Object.assign({ id: 0, name: 'Company', projects: [] }, tot)) };
 }
-module.exports = { periodFor, estimatorBoard, pmBoard };
+module.exports = { periodFor, estimatorBoard, pmBoard, futureBoard, trendFor };

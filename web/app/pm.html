@@ -103,6 +103,8 @@
   #devTasksBtn,#requestsBtn,#settingsHubBtn,#architectureBtn,#exportDataBtn,#appVersionDisplay,#versionStatus,.sidebar-foot > div:last-of-type{display:none !important;}
   body.only-view #sidebar,body.only-view #mobileTopBar,body.only-view #assistantBar,body.only-view #suggestPill{display:none !important;}
   body.only-view #main{padding:20px 22px 40px;}
+  body.only-view .modal-back.fullpage{inset:0;}   /* no PM sidebar here, so the person page covers the whole frame instead of leaving a 220px strip of the list */
+  body.only-view.has-stale-banner .modal-back.fullpage{top:38px;}
   body.ro-mode input:disabled,body.ro-mode select:disabled,body.ro-mode textarea:disabled{opacity:1;color:var(--text);background:var(--panel-2);cursor:default;}
   body.tool-mode #sidebar,body.tool-mode #main,body.tool-mode #mobileTopBar,body.tool-mode #assistantBar,body.tool-mode #suggestPill{display:none !important;}
   /* Builder screens (Dev Backlog, System Architecture, Settings...) are pages in the Builder pane, not pop-ups: no dark overlay, no card, no Close button */
@@ -9310,17 +9312,6 @@ function renderPeople(){
   ${showingW2 ? tempPanel : ''}`}
   `;
 }
-// Where someone is booked and with whom, and why they may not be free: open projects they are assigned to (with that project's Project Manager and dates), time off, or paused.
-function personBookedWhy(p){
-  const t = new Date().toISOString().slice(0, 10), bits = [];
-  if(p.availability === 'unavailable') bits.push('Paused');
-  (p.unavailability || []).filter(u => u && (u.endDate || u.startDate) >= t).sort((a, b) => String(a.startDate).localeCompare(String(b.startDate))).slice(0, 2)
-    .forEach(u => bits.push('Off ' + fmtDate(u.startDate) + (u.endDate && u.endDate !== u.startDate ? '–' + fmtDate(u.endDate) : '') + (u.reason ? ' (' + esc(u.reason) + ')' : '')));
-  (DATA.projects || []).filter(j => j && !j.closed && j.status !== 'Completed' && (j.assignedIds || []).includes(p.id)).slice(0, 3).forEach(j => {
-    bits.push(esc(j.name || 'Project') + (j.pmName ? ' <span style="color:var(--text-faint)">· ' + esc(j.pmName) + '</span>' : '') + ((j.plannedStart || j.plannedEnd) ? ' <span style="color:var(--text-faint)">' + (j.plannedStart ? fmtDate(j.plannedStart) : '') + (j.plannedEnd ? '–' + fmtDate(j.plannedEnd) : '') + '</span>' : ''));
-  });
-  return bits.length ? bits.map(b => '<div style="font-size:12.5px;line-height:1.5">' + b + '</div>').join('') : '<span style="color:var(--text-faint);">Free</span>';
-}
 function peopleTable(list){
   if(!list.length) return '<div class="empty">None added yet.</div>';
   const isSubList = list.some(p => p.type==='sub'), isTempList = list.some(p => p.type==='temp');
@@ -9348,7 +9339,6 @@ function peopleTable(list){
         ${isSubList ? `<td data-label="Total Team Size"><input type="number" min="1" step="1" value="${p.teamSize||1}" data-quick-teamsize="${p.id}" style="width:70px;" title="Total Team Size"></td>` : ''}
         ${isSubList ? `<td data-label="Total Crews"><input type="number" min="1" step="1" value="${p.crewsAvailable||1}" data-quick-crews="${p.id}" style="width:70px;" title="Total Crews Possible"></td>` : ''}
         ${(isTempList && moneyStaff()) ? `<td data-label="Rate / Person / Day" class="mono">${moneyNum(p.dayRate) > 0 ? moneyFmtUsd(moneyNum(p.dayRate)) : '<span style="color:var(--text-faint);">default ' + moneyFmtUsd(laborSettingsNow().subRatePerPersonDay) + '</span>'}</td>` : ''}
-        <td data-label="Booked / why unavailable">${personBookedWhy(p)}</td>
         <td data-label="Avg. grade">${g!==null ? `<button class="btn small ghost" data-quick-grade="${p.id}" type="button"><span class="mono">${g.toFixed(1)}</span> / 5</button>` : `<button class="btn small ghost" data-quick-grade="${p.id}" type="button" style="color:var(--text-faint);">ungraded</button>`}</td>
         <td data-label="">
           <button class="btn small ghost" data-toggle-pause-person="${p.id}" type="button">${isPaused?'Reactivate':'Pause'}</button>
@@ -9358,7 +9348,7 @@ function peopleTable(list){
       </tr>`;
     }).join('');
   }
-  return `<table class="responsive-table"><thead><tr><th>Name</th><th>Location</th><th>Skillsets</th>${isSubList?'<th>Licensed States</th><th>Compliance</th><th>Total Team Size</th><th>Total Crews</th>':''}${(isTempList && moneyStaff())?'<th>Rate / Person / Day</th>':''}<th>Booked / why unavailable</th><th>Avg. grade</th><th></th></tr></thead><tbody>
+  return `<table class="responsive-table"><thead><tr><th>Name</th><th>Location</th><th>Skillsets</th>${isSubList?'<th>Licensed States</th><th>Compliance</th><th>Total Team Size</th><th>Total Crews</th>':''}${(isTempList && moneyStaff())?'<th>Rate / Person / Day</th>':''}<th>Avg. grade</th><th></th></tr></thead><tbody>
     ${rows(activeList)}
   </tbody></table>
   ${pausedList.length ? `
