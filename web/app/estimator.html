@@ -1025,8 +1025,8 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.32.2"></script>
-<script src="/app/estimate-print.js?v=10.32.2"></script>
+<script src="/app/media.js?v=10.32.3"></script>
+<script src="/app/estimate-print.js?v=10.32.3"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1316,9 +1316,9 @@ async function lbEst(per){
   const box = $('#lbEst'); if(!box) return; let r; try{ r = await api('GET', '/leaderboard?period=' + (per || LB_PER)); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
   if(!$('#lbEst')) return;
   const allT = r.trend ? r.trend.months.map((_, i) => Object.values(r.trend.by).reduce((a, x) => a + x[i], 0)) : [];
-  const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ''}><td style="text-align:left">${co ? esc(o.name) : `<a href="#" data-who="${o.id}" data-wn="${esc(o.name)}">${esc(o.name)}</a>`}</td><td>${o.bids}</td><td>${o.won}</td><td>${money(o.wonAmt)}</td><td>${o.lost}</td><td>${pctS(o.conversion)}</td><td>${o.avgBid == null ? '—' : money(o.avgBid)}</td><td>${money(o.openAmt)} <small>(${o.openCount})</small></td>${OE_ERA === 'past' ? `<td>${spark(co ? allT : ((r.trend && r.trend.by[o.id]) || []))}</td>` : ''}</tr>`;
-  box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Estimator</th><th>Bids</th><th>Awards</th><th>Awarded $</th><th>Lost</th><th>Conversion</th><th>Avg bid</th><th>Open pipeline</th>${OE_ERA === 'past' ? '<th>Awarded $, last 12 months</th>' : ''}</tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>
-    <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">${esc(r.period.label)}. Bids by submit date; awards and lost by decided date; conversion is dollars won ÷ dollars decided. Click a name to see that person's numbers and open their bids (you can edit them).</div>`;
+  const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ''}><td style="text-align:left">${co ? esc(o.name) : `<a href="#" data-who="${o.id}" data-wn="${esc(o.name)}">${esc(o.name)}</a>`}</td><td>${o.drafts} <small>${o.drafts ? '(' + money(o.draftAmt) + ')' : ''}</small></td><td>${o.bids}</td><td>${money(o.bidAmt)}</td><td>${o.won}</td><td>${money(o.wonAmt)}</td><td>${o.lost}</td><td>${pctS(o.conversion)}</td><td>${o.avgBid == null ? '—' : money(o.avgBid)}</td>${OE_ERA === 'past' ? `<td>${spark(co ? allT : ((r.trend && r.trend.by[o.id]) || []))}</td>` : ''}</tr>`;
+  box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Estimator</th><th>Drafts</th><th>Submitted</th><th>$ Submitted</th><th>Won</th><th>$ Won</th><th>Lost</th><th>Conversion</th><th>Average bid</th>${OE_ERA === 'past' ? '<th>Awarded $, last 12 months</th>' : ''}</tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>
+    <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">${esc(r.period.label)}. Drafts are today's (not dated). Submitted counts bids by their submit date; Won and Lost by decided date; conversion is dollars won ÷ dollars decided; average bid is $ Submitted ÷ Submitted. Click a name to see that person's numbers and open their bids (you can edit them).</div>`;
   box.querySelectorAll('[data-who]').forEach(a => a.onclick = e => { e.preventDefault(); ownerDrill(a.dataset.who, a.dataset.wn); });
 }
 async function lbPm(opt){
@@ -2597,7 +2597,7 @@ async function catalog(el){
         box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.32.2 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.32.3 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });

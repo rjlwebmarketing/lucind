@@ -49,7 +49,7 @@ function futureBoard(rows, people, todayIso){
 // rows: est_bids rows (deleted ones already left out). Legacy bids count in nothing until they are marked Won or Lost, same as the Analytics chart.
 function estimatorBoard(rows, people, per){
   const by = new Map();
-  const get = id => { const k = id == null ? 0 : Number(id); if(!by.has(k)) by.set(k, { id: k, name: '', bids: 0, bidAmt: 0, won: 0, wonAmt: 0, lost: 0, lostAmt: 0, openCount: 0, openAmt: 0 }); return by.get(k); };
+  const get = id => { const k = id == null ? 0 : Number(id); if(!by.has(k)) by.set(k, { id: k, name: '', bids: 0, bidAmt: 0, won: 0, wonAmt: 0, lost: 0, lostAmt: 0, openCount: 0, openAmt: 0, drafts: 0, draftAmt: 0 }); return by.get(k); };
   people.forEach(p => { get(p.id).name = p.name; });
   for(const b of rows){
     if(b.status === 'Legacy' || b.status === 'No Bid') continue;
@@ -59,11 +59,12 @@ function estimatorBoard(rows, people, per){
     if(b.status === 'Won' && inRange(b.decided_on, per.from, per.to)){ o.won++; o.wonAmt += amt; }
     if(b.status === 'Lost' && inRange(b.decided_on, per.from, per.to)){ o.lost++; o.lostAmt += amt; }
     if(b.status === 'Draft' || b.status === 'Bidding'){ o.openCount++; o.openAmt += amt; }
+    if(b.status === 'Draft'){ o.drafts++; o.draftAmt += amt; }
   }
-  const fin = o => Object.assign({}, o, { bidAmt: r2(o.bidAmt), wonAmt: r2(o.wonAmt), lostAmt: r2(o.lostAmt), openAmt: r2(o.openAmt),
+  const fin = o => Object.assign({}, o, { draftAmt: r2(o.draftAmt), bidAmt: r2(o.bidAmt), wonAmt: r2(o.wonAmt), lostAmt: r2(o.lostAmt), openAmt: r2(o.openAmt),
     conversion: (o.wonAmt + o.lostAmt) ? Math.round(o.wonAmt / (o.wonAmt + o.lostAmt) * 1000) / 10 : null, avgBid: o.bids ? r2(o.bidAmt / o.bids) : null });
   const list = [...by.values()].filter(o => o.bids || o.won || o.lost || o.openCount || people.some(p => p.id === o.id)).map(fin).sort((a, b) => b.wonAmt - a.wonAmt || b.bidAmt - a.bidAmt || a.name.localeCompare(b.name));
-  const tot = list.reduce((t, o) => { ['bids', 'bidAmt', 'won', 'wonAmt', 'lost', 'lostAmt', 'openCount', 'openAmt'].forEach(k => { t[k] += o[k]; }); return t; }, { bids: 0, bidAmt: 0, won: 0, wonAmt: 0, lost: 0, lostAmt: 0, openCount: 0, openAmt: 0 });
+  const tot = list.reduce((t, o) => { ['bids', 'bidAmt', 'won', 'wonAmt', 'lost', 'lostAmt', 'openCount', 'openAmt', 'drafts', 'draftAmt'].forEach(k => { t[k] += o[k]; }); return t; }, { bids: 0, bidAmt: 0, won: 0, wonAmt: 0, lost: 0, lostAmt: 0, openCount: 0, openAmt: 0, drafts: 0, draftAmt: 0 });
   return { period: per, rows: list, company: fin(Object.assign({ id: 0, name: 'Company' }, tot)) };
 }
 // board: the PM board document. users: [{id, name}] (Project Managers). Uses the same money math as the PM screens so the numbers agree.
