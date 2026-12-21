@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-build" content="10.31.10"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
+<meta name="app-build" content="10.32.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{
@@ -392,6 +392,8 @@ async function tabRoles(el){
   const isB = ME.user.role === 'builder';
   el.innerHTML = '<div class="card"><h2>Roles &amp; Templates</h2><div class="mut">The starting access for each role. Changing a template changes everyone in that role (their personal exceptions stay).</div><div style="overflow:auto"><table><tr><th>Pane</th>' + r.roles.map(x => `<th>${esc(x.label)}</th>`).join('') + '</tr>' +
     cat.sections.filter(s => !s.builderOnly).map(s => `<tr><th colspan="${r.roles.length + 1}">${esc(s.label)}</th></tr>` + s.panes.map(p => `<tr><td>${esc(p.label)}</td>` + r.roles.map(x => `<td><select data-r="${x.key}" data-k="${p.key}" ${(!isB || x.key === 'builder') ? 'disabled' : ''}>${cat.levels.map(l => `<option ${x.perms[p.key] === l ? 'selected' : ''}>${l}</option>`).join('')}</select></td>`).join('') + '</tr>').join('')).join('') + '</table></div></div>';
+  const rules = [['Estimator', 'Sees every bid and the company-wide Analytics panels. Edits only their own bids. "My Analytics" shows only their own numbers.'], ['Owner / Builder', 'See and edit everything, any employee\'s bids and projects. Person picker and leaderboards in Analytics. Can ask to take over, or take over now, when someone is editing.'], ['Project Manager', 'Sees every project and every sub\'s pricing. Edits only the projects assigned to them. Does not see W-2 pay rates.'], ['Admin', 'No Analytics for now.'], ['Everyone', 'Only one person edits a bid or project at a time. "Clone" on someone else\'s bid makes a new bid you own; the original is untouched.']];
+  el.insertAdjacentHTML('beforeend', '<div class="card" style="margin-top:16px"><h2>Who can see and change what</h2><table>' + rules.map(x => `<tr><td style="white-space:nowrap;vertical-align:top"><b>${esc(x[0])}</b></td><td>${esc(x[1])}</td></tr>`).join('') + '</table></div>');
   el.querySelectorAll('select[data-r]:not([disabled])').forEach(s => s.onchange = async () => { try{ await api('PUT', '/admin/roles/' + s.dataset.r, { perms: { [s.dataset.k]: s.value } }); }catch(e){ alert(say(e)); } });
 }
 async function builderSettings(el){

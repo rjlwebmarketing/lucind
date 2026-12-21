@@ -549,6 +549,7 @@ async function migrateGoogleSignin(){
 }
 async function ensureSchema(){
   for(const sql of DDL) await pool.query(sql);
+  await require('./editlock').ensure();
   try{ await pool.query('ALTER TABLE sessions ADD COLUMN remember INT NOT NULL DEFAULT 0'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE est_bids ADD COLUMN project_id VARCHAR(64) NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('ALTER TABLE est_bids ADD COLUMN project_code VARCHAR(16) NULL'); }catch(e){ /* already there */ }

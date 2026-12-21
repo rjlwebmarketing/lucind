@@ -17,6 +17,22 @@ router.use(requireAuth, blockUntilPasswordChanged);
 const R = requirePerm('estimator.estimates', 'read'), W = requirePerm('estimator.estimates', 'write');
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => { console.error('[estimator]', e); res.status(500).json({ error: 'server_error' }); });
 
+const editlock = require('../lib/editlock');
+const lbLib = require('../lib/leaderboards');
+// Everyone with the Estimator screens can SEE every bid; only the bid's own Estimator (or an Owner / Builder) may CHANGE it, and not while someone else has it open for editing.
+// Enforced here, not just on the page, so a hand-made request gets the same answer.
+async function bidGuard(req, res, next){
+  try{
+    const id = Number(req.params.id) || 0;
+    const [r] = await pool.query('SELECT owner_id, owner_name FROM est_bids WHERE id = ?', [id]);
+    if(!r.length) return res.status(404).json({ error: 'not_found' });
+    if(r[0].owner_id != null && !editlock.isOwnerish(req.user) && Number(r[0].owner_id) !== Number(req.user.id)) return res.status(403).json({ error: 'not_your_bid', ownerName: r[0].owner_name || '' });
+    const held = await editlock.blockedBy('bid', id, req.user);
+    if(held) return res.status(423).json({ error: 'locked', holder: held });
+    next();
+  }catch(e){ console.error('[estimator] guard', e); res.status(500).json({ error: 'server_error' }); }
+}
+const ownerOnly = (req, res, next) => editlock.isOwnerish(req.user) ? next() : res.status(403).json({ error: 'owner_only' });
 const STATUSES = ['Draft', 'Bidding', 'Won', 'Lost', 'No Bid', 'Legacy'];   // Legacy = an older bid brought in from Joist: kept in Archive, counted in no analytics until it is marked Won or Lost
 const SUBMITTED = ['Bidding', 'Won', 'Lost'];          // counts toward "bid this month"
 const DEFAULT_QUOTA = { bidTarget: 2200000, convTarget: 12 };
@@ -107,7 +123,7 @@ router.post('/bids', W, wrap(async (req, res) => {
   statusDates(row, status);
   let owner = req.user;
   if(b.ownerId && Number(b.ownerId) !== Number(req.user.id)){
-    if(!(req.perms['admin.users'] && req.perms['admin.users'] !== 'none')) return res.status(403).json({ error: 'forbidden' });
+    if(!editlock.isOwnerish(req.user)) return res.status(403).json({ error: 'forbidden' });
     const [o] = await pool.query('SELECT id, name, username FROM users WHERE id = ?', [Number(b.ownerId)]);
     if(!o.length) return res.status(400).json({ error: 'bad_owner' });
     owner = o[0];
@@ -123,7 +139,7 @@ router.post('/bids', W, wrap(async (req, res) => {
   res.json({ bid: shape(r[0]) });
 }));
 
-router.patch('/bids/:id', W, wrap(async (req, res) => {
+router.patch('/bids/:id', W, bidGuard, wrap(async (req, res) => {
   const [r] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [Number(req.params.id)]);
   if(!r.length) return res.status(404).json({ error: 'not_found' });
   const cur = r[0], b = req.body || {};
@@ -155,7 +171,7 @@ router.patch('/bids/:id', W, wrap(async (req, res) => {
 }));
 
 for(const [verb, flag] of [['archive', 1], ['unarchive', 0]]){
-  router.post('/bids/:id/' + verb, W, wrap(async (req, res) => {
+  router.post('/bids/:id/' + verb, W, bidGuard, wrap(async (req, res) => {
     const [r] = await pool.query('SELECT id FROM est_bids WHERE id = ?', [Number(req.params.id)]);
     if(!r.length) return res.status(404).json({ error: 'not_found' });
     await pool.query('UPDATE est_bids SET archived = ?, updated_at = ? WHERE id = ?', [flag, Date.now(), r[0].id]);
@@ -167,7 +183,7 @@ for(const [verb, flag] of [['archive', 1], ['unarchive', 0]]){
 // Delete / undo delete (Owner and Builder). A "delete" hides the bid everywhere (lists, search, numbers, analytics) with a short Undo on screen. The record itself is kept
 // (deleted_at + history + audit), so nothing is ever truly lost. A bid that was handed off to the PM cannot be deleted (a project depends on it).
 const DEL = requirePerm('admin.users', 'write');
-router.post('/bids/delete', DEL, wrap(async (req, res) => {
+router.post('/bids/delete', DEL, ownerOnly, wrap(async (req, res) => {
   const ids = [...new Set((Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(Number).filter(n => n > 0))].slice(0, 500);
   if(!ids.length) return res.status(400).json({ error: 'no_bids' });
   const [rows] = await pool.query('SELECT id, name, project_id, deleted_at FROM est_bids WHERE id IN (' + ids.map(() => '?').join(',') + ')', ids);
@@ -181,7 +197,7 @@ router.post('/bids/delete', DEL, wrap(async (req, res) => {
   if(deleted.length) await audit(req.user, 'bid.delete', 'bid', deleted.join(','), { count: deleted.length }, req.ip);
   res.json({ ok: true, deleted, blocked });
 }));
-router.post('/bids/undelete', DEL, wrap(async (req, res) => {
+router.post('/bids/undelete', DEL, ownerOnly, wrap(async (req, res) => {
   const ids = [...new Set((Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(Number).filter(n => n > 0))].slice(0, 500);
   if(!ids.length) return res.status(400).json({ error: 'no_bids' });
   const [rows] = await pool.query('SELECT id FROM est_bids WHERE deleted_at IS NOT NULL AND id IN (' + ids.map(() => '?').join(',') + ')', ids); const back = [], now = Date.now();
@@ -218,13 +234,13 @@ router.get('/quota', R, wrap(async (req, res) => {
   if(req.query.all === '1' && canSeeAll(req)) return res.json(await quotaFor(req.user.id, true));   // the Owner / Builder see the company's month, not a personal quota
   let uid = req.user.id;
   if(req.query.userId && Number(req.query.userId) !== Number(req.user.id)){
-    if(!(req.perms['admin.users'] && req.perms['admin.users'] !== 'none')) return res.status(403).json({ error: 'forbidden' });
+    if(!editlock.isOwnerish(req.user)) return res.status(403).json({ error: 'forbidden' });
     uid = Number(req.query.userId);
   }
   res.json(await quotaFor(uid));
 }));
 // Everyone's standing, for the Owner / Builder.
-router.get('/quota/all', requirePerm('admin.users', 'read'), wrap(async (req, res) => {
+router.get('/quota/all', requirePerm('admin.users', 'read'), ownerOnly, wrap(async (req, res) => {
   const [us] = await pool.query("SELECT DISTINCT u.id, u.name, u.username FROM users u JOIN est_bids b ON b.owner_id = u.id WHERE u.status = 'active'");
   const [q] = await pool.query("SELECT u.id, u.name, u.username FROM users u WHERE u.status = 'active' AND (u.role_key = 'estimator' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'estimator'))");
   const seen = {}; const people = [...q, ...us].filter(u => !seen[u.id] && (seen[u.id] = 1));
@@ -293,7 +309,7 @@ function estDiff(oldDoc, nu){
   if(oldDoc && rest(oldDoc) !== rest(nu)) out.push('Changed estimate details (customer, tax or terms)');
   return out;
 }
-router.put('/bids/:id/estimate', W, wrap(async (req, res) => {
+router.put('/bids/:id/estimate', W, bidGuard, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0, est = req.body && req.body.estimate;
   const [b] = await pool.query('SELECT id, archived, status FROM est_bids WHERE id = ?', [id]);
   if(!b.length) return res.status(404).json({ error: 'not_found' });
@@ -375,7 +391,7 @@ router.get('/bids/:id/sow', R, wrap(async (req, res) => {
 }));
 // Propose the Scope & Schedule from the estimate (and the bid's dates). Nothing is applied: the Estimator reviews it and accepts or dismisses.
 const addWorkdays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); let left = Math.max(0, Math.round(n)); while(left > 0){ d.setDate(d.getDate() + 1); if(d.getDay() !== 0 && d.getDay() !== 6) left--; } return d.toISOString().slice(0, 10); };
-router.post('/bids/:id/sow/suggest', W, wrap(async (req, res) => {
+router.post('/bids/:id/sow/suggest', W, bidGuard, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0; const key = process.env.ANTHROPIC_API_KEY; if(!key) return res.status(503).json({ error: 'ai_not_configured', message: 'The AI key is not set up on the server yet.' });
   const [b] = await pool.query('SELECT name, customer, city, state, start_date, end_date FROM est_bids WHERE id = ?', [id]); if(!b.length) return res.status(404).json({ error: 'not_found' });
   const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [id]); let doc = null; try{ doc = e.length ? JSON.parse(e[0].doc) : null; }catch(x){}
@@ -398,7 +414,7 @@ router.post('/bids/:id/sow/suggest', W, wrap(async (req, res) => {
 }));
 // Scope tabs: a first pass at each scope's own General quantities (the Estimator reviews and edits every number afterwards).
 // The Master's General is priced for the whole job. A scope sold alone has its own mobilizations, days and equipment, and some lines may not apply to it at all (quantity 0).
-router.post('/bids/:id/estimate/scope-quantities', W, wrap(async (req, res) => {
+router.post('/bids/:id/estimate/scope-quantities', W, bidGuard, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0, key = process.env.ANTHROPIC_API_KEY; if(!key) return res.status(503).json({ error: 'ai_not_configured', message: 'The AI key is not set up on the server yet.' });
   const [b] = await pool.query('SELECT name, customer, city, state FROM est_bids WHERE id = ?', [id]); if(!b.length) return res.status(404).json({ error: 'not_found' });
   const body = req.body || {}, str = (v, n) => String(v == null ? '' : v).slice(0, n), num = v => Math.round((Number(v) || 0) * 100) / 100;
@@ -424,7 +440,7 @@ router.post('/bids/:id/estimate/scope-quantities', W, wrap(async (req, res) => {
   await history(id, req.user, 'estimate', { what: ['The AI proposed General quantities for ' + scopes.map(z => z.scope).join(', ') + ' (to be reviewed)'] });
   res.json({ ok: true, scopes: result });
 }));
-router.put('/bids/:id/sow', W, wrap(async (req, res) => {
+router.put('/bids/:id/sow', W, bidGuard, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0, body = req.body || {};
   const [b] = await pool.query('SELECT id, archived, status, project_id FROM est_bids WHERE id = ?', [id]);
   if(!b.length) return res.status(404).json({ error: 'not_found' });
@@ -491,7 +507,7 @@ async function runAiJob(runId, bidId, user){
     await pool.query("UPDATE est_ai_runs SET status = 'failed', stage = NULL, finished_at = ?, error_code = ?, error_msg = ? WHERE id = ?", [Date.now(), code, msg.slice(0, 500), runId]).catch(() => {});
   }
 }
-router.post('/bids/:id/ai-draft', W, wrap(async (req, res) => {
+router.post('/bids/:id/ai-draft', W, bidGuard, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0;
   const [b] = await pool.query('SELECT id, archived, status FROM est_bids WHERE id = ?', [id]); if(!b.length) return res.status(404).json({ error: 'not_found' });
   if(Number(b[0].archived)) return res.status(409).json({ error: 'archived' });
@@ -510,7 +526,7 @@ router.get('/bids/:id/ai-draft', R, wrap(async (req, res) => {
 
 // ---------- Estimator AI: answers to its questions, and the Builder's review of what the Estimator keeps doing ----------
 // One round: the Estimator answers (up to 5), the AI adjusts the unreviewed AI lines once. Answers are logged quietly for the Builder's AI Review page.
-router.post('/bids/:id/ai-adjust', W, wrap(async (req, res) => {
+router.post('/bids/:id/ai-adjust', W, bidGuard, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0, b = req.body || {};
   const [r] = await pool.query('SELECT id, archived FROM est_bids WHERE id = ?', [id]); if(!r.length) return res.status(404).json({ error: 'not_found' });
   if(Number(r[0].archived)) return res.status(409).json({ error: 'archived' });
@@ -579,7 +595,7 @@ router.get('/bids/:id/scopes', R, wrap(async (req, res) => {
   const full = Number(v.bid.full_amount) || Number(v.bid.amount) || 0, won = v.sections.filter(s => s.status === 'Won');
   res.json({ sections: v.sections, master: v.master, fullAmount: full, countedAmount: Number(v.bid.amount) || 0, partial: won.length > 0 && won.length < v.sections.length, projectId: v.bid.project_id || null });
 }));
-router.post('/bids/:id/scopes', W, wrap(async (req, res) => {
+router.post('/bids/:id/scopes', W, bidGuard, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0, v = await scopeView(id); if(!v) return res.status(404).json({ error: 'not_found' });
   const cur = v.bid, body = req.body || {};
   if(v.sections.length < 2) return res.status(409).json({ error: 'one_section', message: 'This estimate has one section, so use the bid status.' });
@@ -629,7 +645,7 @@ router.post('/bids/:id/estimate-pdf', R, wrap(async (req, res) => {
   res.set('Content-Type', 'application/pdf'); res.send(buf);
 }));
 // Split Export: each piece of a split estimate is filed in the bid's Media & Documents under "Splits" as a real PDF (nothing is deleted; same file twice is filed once).
-router.post('/bids/:id/split-pdfs', W, wrap(async (req, res) => {
+router.post('/bids/:id/split-pdfs', W, bidGuard, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0, [b] = await pool.query('SELECT id, name FROM est_bids WHERE id = ?', [id]); if(!b.length) return res.status(404).json({ error: 'not_found' });
   const pcs = Array.isArray(req.body && req.body.pieces) ? req.body.pieces.slice(0, 12) : []; if(!pcs.length) return res.status(400).json({ error: 'no_pieces' });
   const fsx = require('fs'), pathx = require('path'), cryptox = require('crypto'), pdf = require('../lib/estimatePdf');
@@ -770,7 +786,7 @@ router.post('/demo-data', W, wrap(async (req, res) => {
 }));
 
 // Hand-off hook: tie a bid to the PM project it became, so the bid's documents show up inside that project. Needs write on both sides.
-router.post('/bids/:id/link-project', W, requirePerm('pm.projects', 'write'), wrap(async (req, res) => {
+router.post('/bids/:id/link-project', W, bidGuard, requirePerm('pm.projects', 'write'), wrap(async (req, res) => {
   const pid = req.body && req.body.projectId != null ? String(req.body.projectId).slice(0, 64) : '';
   const [b] = await pool.query('SELECT id FROM est_bids WHERE id = ?', [Number(req.params.id) || 0]);
   if(!b.length) return res.status(404).json({ error: 'not_found' });
@@ -834,7 +850,7 @@ router.post('/bids/:id/clone', W, wrap(async (req, res) => {
   res.json({ bid: shape(n[0]) });
 }));
 
-router.post('/bids/:id/handoff', W, wrap(async (req, res) => {
+router.post('/bids/:id/handoff', W, bidGuard, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0;
   const [b] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [id]);
   if(!b.length) return res.status(404).json({ error: 'not_found' });
@@ -869,7 +885,7 @@ router.post('/bids/:id/handoff', W, wrap(async (req, res) => {
 }));
 
 // ---- Dashboard: next steps worked out from each bid, the person's own to-dos, and the monthly analytics ----
-const canSeeAll = req => !!(req.perms && req.perms['admin.users'] && req.perms['admin.users'] !== 'none');
+const canSeeAll = req => editlock.isOwnerish(req.user);   // the Owner and Builder only (not Admin): everyone else's numbers are their own
 router.get('/tasks', R, wrap(async (req, res) => {
   const all = req.query.all === '1' && canSeeAll(req);
   const [bids] = await pool.query("SELECT * FROM est_bids WHERE archived = 0 AND status IN ('Draft', 'Bidding', 'Won')" + (all ? '' : ' AND owner_id = ?'), all ? [] : [req.user.id]);
@@ -926,9 +942,47 @@ router.get('/tax-watch', R, wrap(async (req, res) => {
 }));
 // Analytics: bid totals, conversion and awards by month. Counts archived bids too (history); "mine" unless the person may see everyone.
 router.get('/analytics', R, wrap(async (req, res) => {
-  const all = req.query.all === '1' && canSeeAll(req), n = [6, 12, 24].includes(Number(req.query.months)) ? Number(req.query.months) : 12;
-  const [rows] = await pool.query('SELECT status, amount, bid_submitted, decided_on, owner_id, created_at, updated_at FROM est_bids WHERE deleted_at IS NULL' + (all ? '' : ' AND owner_id = ?'), all ? [] : [req.user.id]);
-  res.json(Object.assign({ all, canAll: canSeeAll(req), monthsBack: n }, tasksLib.monthly(rows, today().slice(0, 7), n)));
+  const see = canSeeAll(req), n = [6, 12, 24].includes(Number(req.query.months)) ? Number(req.query.months) : 12;
+  const pick = see && req.query.userId ? Number(req.query.userId) : null, all = see && !pick && req.query.all === '1';
+  const uid = pick || req.user.id;
+  const [rows] = await pool.query('SELECT status, amount, bid_submitted, decided_on, owner_id, created_at, updated_at FROM est_bids WHERE deleted_at IS NULL' + (all ? '' : ' AND owner_id = ?'), all ? [] : [uid]);
+  let who = { id: Number(req.user.id), name: req.user.name }, people = [];
+  if(see){
+    const [us] = await pool.query("SELECT DISTINCT u.id, u.name FROM users u WHERE u.status = 'active' AND (u.id IN (SELECT owner_id FROM est_bids WHERE owner_id IS NOT NULL) OR u.role_key = 'estimator' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'estimator')) ORDER BY u.name");
+    people = us.map(u => ({ id: Number(u.id), name: u.name }));
+    if(pick){ const f = people.find(x => x.id === pick); if(f) who = f; else { const [u1] = await pool.query('SELECT id, name FROM users WHERE id = ?', [pick]); if(u1.length) who = { id: Number(u1[0].id), name: u1[0].name }; } }
+  }
+  res.json(Object.assign({ all, canAll: see, who, people, monthsBack: n }, tasksLib.monthly(rows, today().slice(0, 7), n)));
+}));
+// Company-wide Price Book use: which catalog items are bid and won most. Open to every Estimator and PM (it says nothing about who bid what).
+router.get('/pricebook-usage', R, wrap(async (req, res) => {
+  const [docs] = await pool.query('SELECT b.id, b.status, e.doc FROM est_bids b JOIN est_estimates e ON e.bid_id = b.id WHERE b.deleted_at IS NULL AND b.merged_into IS NULL');
+  const by = new Map();
+  for(const b of docs){
+    let doc = null; try{ doc = JSON.parse(b.doc); }catch(e){} if(!doc || !Array.isArray(doc.lines)) continue;
+    for(const l of doc.lines) for(const r of (l.rows || [])){
+      const id = r && Number(r.catalogId); if(!id) continue;
+      const o = by.get(id) || { id, bids: new Set(), won: new Set(), amt: 0, wonAmt: 0 }; by.set(id, o);
+      const amt = (Number(r.price) || 0) * (Number(r.qty) || 1); o.bids.add(b.id); o.amt += amt; if(b.status === 'Won'){ o.won.add(b.id); o.wonAmt += amt; }
+    }
+  }
+  const ids = [...by.keys()]; const names = new Map();
+  if(ids.length){ const [it] = await pool.query('SELECT id, name FROM est_catalog WHERE id IN (' + ids.map(() => '?').join(',') + ')', ids); it.forEach(x => names.set(Number(x.id), x.name)); }
+  const items = [...by.values()].map(o => ({ id: o.id, name: names.get(o.id) || ('Item ' + o.id), bids: o.bids.size, won: o.won.size, amount: Math.round(o.amt * 100) / 100, wonAmount: Math.round(o.wonAmt * 100) / 100 }))
+    .sort((a, b) => b.bids - a.bids || b.wonAmount - a.wonAmount).slice(0, 25);
+  res.json({ items });
+}));
+// Leaderboards: Owner / Builder only. One row per Estimator (this month or the year so far) and per Project Manager.
+router.get('/leaderboard', R, ownerOnly, wrap(async (req, res) => {
+  const per = lbLib.periodFor(req.query.period === 'ytd' ? 'ytd' : 'month', today());
+  const [rows] = await pool.query('SELECT status, amount, bid_submitted, decided_on, owner_id, owner_name FROM est_bids WHERE deleted_at IS NULL');
+  const [us] = await pool.query("SELECT DISTINCT u.id, u.name FROM users u WHERE u.status = 'active' AND (u.role_key = 'estimator' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'estimator'))");
+  res.json(lbLib.estimatorBoard(rows, us.map(u => ({ id: Number(u.id), name: u.name })), per));
+}));
+router.get('/pm-leaderboard', R, ownerOnly, wrap(async (req, res) => {
+  const { board } = await handoff.readBoard();
+  const [us] = await pool.query("SELECT DISTINCT u.id, u.name FROM users u WHERE u.status = 'active' AND (u.role_key = 'pm' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'pm'))");
+  res.json(lbLib.pmBoard(board, us.map(u => ({ id: Number(u.id), name: u.name }))));
 }));
 
 // ---- Product catalog (Price Book & Rates pane) ----------------------------------------------------

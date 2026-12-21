@@ -995,6 +995,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
   .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-dim);margin-bottom:10px;align-items:center}
   .legend label{display:flex;align-items:center;gap:6px;cursor:pointer}.dot{width:12px;height:12px;border-radius:50%;display:inline-block;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
   #estMap{width:100%;height:calc(100vh - 150px);min-height:380px;border-radius:var(--radius);border:1px solid var(--line)}
+  .lockbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff7d6;border:1px solid #e6c84a;border-radius:10px;padding:10px 14px;margin:0 0 12px;color:#3d3300;font-size:13px}.lockbar.view{background:#eef2fb;border-color:#9db4ea;color:#12285c}.tag-vo,.tag-ed{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid #9db4ea;color:#12285c;margin-left:4px}.tag-ed{border-color:#e6c84a;color:#7a5b00;background:#fff7d6}
   .ro-note{font-size:12px;color:var(--text-dim);background:var(--panel-2);border-radius:8px;padding:8px 12px;margin-bottom:14px}
   .es-catchg{background:#FFF6DB;border:1px solid #E8C860;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .es-rp{display:flex;align-items:center;gap:4px;flex:none;margin-top:2px}.es-rt{color:var(--text-dim);font-size:12.5px}.es-rq{width:54px}.es-rpi{width:92px}.es-rq,.es-rpi{border:1px solid var(--line);border-radius:8px;padding:3px 6px;font:inherit;font-size:12.5px;background:#fff}.es-rx{min-width:78px;text-align:right;font-size:13px}
@@ -1024,8 +1025,8 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.31.10"></script>
-<script src="/app/estimate-print.js?v=10.31.10"></script>
+<script src="/app/media.js?v=10.32.0"></script>
+<script src="/app/estimate-print.js?v=10.32.0"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1035,9 +1036,62 @@ let TOKEN = null; try{ TOKEN = sessionStorage.getItem('go_token') || localStorag
 let ME = null, PERMS = {}, BIDS = [], STATUSES = [], QUOTA = null, JOBS = null, CREW = null, VIEW = 'dashboard', FILTER = 'drafts', SEARCH = '', CAL = new Date(), MAPSHOW = { drafts: true, subs: true, won: true, lost: false, jobs: true };
 const canWrite = () => PERMS['estimator.estimates'] === 'write';
 const has = k => PERMS[k] && PERMS[k] !== 'none';
+// ---- who may change a bid, and who has it open right now -------------------------------------------------------------
+// Everyone can read every bid. Only its own Estimator (or an Owner / Builder) can change it, and only one person edits at a time; the server enforces both, this just shows it.
+const isOwnerish = () => !!ME && (ME.role === 'builder' || (ME.roles || [ME.role]).includes('owner'));
+const myBid = b => !b || b.ownerId == null || isOwnerish() || (!!ME && Number(b.ownerId) === Number(ME.id));
+let LOCKS = {}, BLK = null, BLK_T = null;   // LOCKS: bid id -> who has it open (for the list). BLK: this page's lock on the open bid.
+async function lk(path, id){
+  const r = await fetch(GO_CONFIG.API + '/api/locks/' + path, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}), body: JSON.stringify({ kind: 'bid', id: String(id) }), keepalive: path === 'release' });
+  return r.json().catch(() => ({}));
+}
+async function loadLocks(){ try{ const r = await fetch(GO_CONFIG.API + '/api/locks/bid', { headers: TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {} }); const j = await r.json(); LOCKS = {}; (j.locks || []).forEach(x => { LOCKS[Number(x.rec)] = x; }); }catch(e){} }
+function lockStop(){ clearInterval(BLK_T); BLK_T = null; if(BLK && BLK.mode === 'mine') lk('release', BLK.id).catch(() => {}); BLK = null; }
+function lockStart(b){
+  lockStop(); if(!b || !b.id) return;
+  if(!canWrite() || !myBid(b) || b.archived){ BLK = { id: b.id, mode: 'view' }; return; }
+  BLK = { id: b.id, mode: 'pending' };
+  const id = b.id;
+  lk('acquire', id).then(r => {
+    if(!BLK || BLK.id !== id) return;
+    if(r.ok){ BLK = { id, mode: 'mine', ask: r.lock && r.lock.ask }; clearInterval(BLK_T); BLK_T = setInterval(lockBeat, 20000); lockBar(); return; }
+    if(r.viewOnly){ BLK = { id, mode: 'view' }; render(); return; }
+    BLK = { id, mode: 'other', holder: r.holder }; BLK_T = setInterval(lockWatch, 5000); render();
+  }).catch(() => {});
+}
+async function lockBeat(){
+  if(!BLK || BLK.mode !== 'mine') return; const id = BLK.id, r = await lk('beat', id).catch(() => null); if(!r || !BLK || BLK.id !== id) return;
+  if(r.ok){ BLK.ask = r.lock && r.lock.ask; lockBar(); return; }
+  if(r.holder){ clearInterval(BLK_T); BLK = { id, mode: 'tookover', holder: r.holder }; if(EST && EST.dirty){ lockBar(); } else { render(); } }
+}
+// Someone else has it: watch for it to free up (or for us to be handed it), then open it for editing.
+async function lockWatch(){
+  if(!BLK || BLK.mode !== 'other') return; const id = BLK.id, r = await lk('acquire', id).catch(() => null); if(!r || !BLK || BLK.id !== id) return;
+  if(r.ok){ clearInterval(BLK_T); BLK = { id, mode: 'mine', ask: null }; BLK_T = setInterval(lockBeat, 20000); render(); }
+  else if(r.holder){ BLK.holder = r.holder; lockBar(); }
+}
+function lockBar(){
+  const box = document.getElementById('lockBar'); if(!box) return; const m = BLK && BLK.mode, b = OPEN_BID && OPEN_BID.id ? (OPEN_BID.pool || BIDS).find(x => x.id === OPEN_BID.id) : null;
+  const bar = (cls, txt, btns) => `<div class="lockbar ${cls}"><span>${txt}</span><span style="flex:1"></span>${btns || ''}</div>`;
+  let h = '';
+  if(m === 'view' && b && !myBid(b)) h = bar('view', '<b>View only.</b> This bid belongs to ' + esc(b.ownerName || 'another Estimator') + '. You can read everything here; saving, AI drafts, hand-off and Won / Lost are off.', canWrite() && b.status !== 'Draft' ? '<button class="btn small primary" id="lkClone" type="button">Revive as a new bid (Clone)</button>' : '');
+  else if(m === 'other' && BLK.holder){ const asked = BLK.holder.ask && ME && BLK.holder.ask.userId === ME.id;
+    h = bar('', '<b>' + esc(BLK.holder.name) + ' is editing this bid.</b> You can read it; it opens for you when ' + esc(BLK.holder.name) + ' finishes.' + (asked ? ' <i>You asked ' + esc(BLK.holder.name) + ' to hand it over.</i>' : ''), isOwnerish() ? `<button class="btn small" id="lkAsk" type="button" ${asked ? 'disabled' : ''}>Ask to take over</button><button class="btn small" id="lkTake" type="button">Take over now</button>` : ''); }
+  else if(m === 'tookover' && BLK.holder) h = bar('', '<b>' + esc(BLK.holder.name) + ' took over editing.</b> This page is now view-only' + (EST && EST.dirty ? '; your unsaved changes are still on screen so you can copy them, but they will not be saved' : '') + '.', '<button class="btn small" id="lkReload" type="button">Reload</button>');
+  else if(m === 'mine' && BLK.ask) h = bar('', '<b>' + esc(BLK.ask.name) + ' would like to edit this.</b> Save your changes, then hand over.', '<button class="btn small primary" id="lkHand" type="button">Save and hand over</button><button class="btn small" id="lkNot" type="button">Not yet</button>');
+  box.innerHTML = h;
+  const on = (id, fn) => { const x = document.getElementById(id); if(x) x.onclick = fn; };
+  on('lkClone', () => cloneBid(b.id));
+  on('lkAsk', async () => { await lk('ask', BLK.id); lockWatch(); });
+  on('lkTake', async () => { const id = BLK.id; const r = await lk('take', id); if(r.ok){ clearInterval(BLK_T); BLK = { id, mode: 'mine', ask: null }; BLK_T = setInterval(lockBeat, 20000); render(); } });
+  on('lkReload', () => { const id = OPEN_BID && OPEN_BID.id; if(id) refresh().then(() => { openBid(id); }); });
+  on('lkNot', async () => { await lk('decline', BLK.id); BLK.ask = null; lockBar(); });
+  on('lkHand', async () => { try{ if(EST && EST.dirty){ const pane = document.getElementById('esPane'); if(pane) await esSaveNow(pane); if(EST.dirty) throw new Error('unsaved'); } }catch(e){ alert('Could not save, so nothing was handed over (' + (e && e.message || 'error') + ').'); return; } const id = BLK.id; await lk('handover', id); clearInterval(BLK_T); BLK = { id, mode: 'tookover', holder: BLK.ask }; render(); });
+}
+window.addEventListener('pagehide', () => { if(BLK && BLK.mode === 'mine') lk('release', BLK.id); });
 async function api(method, path, body){
   const r = await fetch(GO_CONFIG.API + '/api/estimator' + path, { method, headers: Object.assign({ 'Content-Type': 'application/json' }, TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}), body: body === undefined ? undefined : JSON.stringify(body) });
-  const j = await r.json().catch(() => ({})); if(!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong'), j, { status: r.status }); try{ if(typeof twAfterWrite === 'function') twAfterWrite(method, path, body); }catch(e){} return j;
+  const j = await r.json().catch(() => ({})); if(!r.ok) throw Object.assign(new Error(j.error === 'locked' && j.holder ? j.holder.name + ' is editing this right now, so it cannot be saved from here.' : j.error === 'not_your_bid' ? 'This bid belongs to ' + (j.ownerName || 'another Estimator') + ', so only they (or the Owner) can change it.' : (j.error || 'Something went wrong')), j, { status: r.status }); try{ if(typeof twAfterWrite === 'function') twAfterWrite(method, path, body); }catch(e){} return j;
 }
 const money = n => n == null ? '—' : '$' + Math.round(Number(n)).toLocaleString('en-US');
 const moneyShort = n => { n = Number(n) || 0; return n >= 1e6 ? '$' + (n / 1e6).toFixed(n % 1e6 ? 2 : 0).replace(/\.?0+$/, '') + 'M' : n >= 1e3 ? '$' + Math.round(n / 1e3) + 'K' : '$' + Math.round(n); };
@@ -1067,8 +1121,8 @@ async function boot(){
 const closeNav = () => { $('#sidebar').classList.remove('mobile-open'); $('#mobileNavBackdrop').classList.remove('open'); };
 async function refresh(first){
   try{
-    const [b, q] = await Promise.all([api('GET', '/bids'), api('GET', '/quota' + (has('admin.users') ? '?all=1' : ''))]);
-    BIDS = b.bids; STATUSES = b.statuses; QUOTA = q;
+    const [b, q] = await Promise.all([api('GET', '/bids'), api('GET', '/quota' + (isOwnerish() ? '?all=1' : ''))]);
+    BIDS = b.bids; STATUSES = b.statuses; QUOTA = q; await loadLocks();
   }catch(e){ $('#main').innerHTML = '<div class="empty">Could not load: ' + esc(e.message) + '</div>'; return; }
   render();
   if(first) setTimeout(dueReminders, 700);
@@ -1078,7 +1132,7 @@ const NAV = () => [['dashboard', 'Dashboard'], ['bids', 'Bids'], has('estimator.
 const ICON = { crm: '<path d="M4 4h13a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4z"/><path d="M4 4v16"/><circle cx="11.5" cy="10" r="2.5"/><path d="M7 16.5c.8-2 2.4-3 4.5-3s3.7 1 4.5 3"/>', analytics: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', catalog: '<path d="M4 4h16v4H4z"/><path d="M4 12h16v4H4z"/><path d="M4 20h16"/>', dashboard: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>', bids: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h6"/>', crew: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', map: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>', calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' };
 function quotaWidget(){
   // Same box as Logistics Health in the PM: big figure, label under it, small grey line under that. Not clickable.
-  const q = QUOTA, w = $('#quotaWidget'), mine = !!(ME && (ME.role === 'builder' || has('admin.users') || (ME.roles || [ME.role]).includes('estimator')));   // estimators see their own month; the Owner and Builder see the company's
+  const q = QUOTA, w = $('#quotaWidget'), mine = !!(ME && (ME.role === 'builder' || isOwnerish() || (ME.roles || [ME.role]).includes('estimator')));   // estimators see their own month; the Owner and Builder see the company's
   w.style.display = mine ? '' : 'none';
   if(!q || !mine){ w.innerHTML = ''; return; }
   // like Logistics Health in the PM: the whole box is a link, here to Analytics
@@ -1157,7 +1211,7 @@ async function tasksPanel(){
   box.querySelectorAll('[data-tr]').forEach(b => b.onclick = async () => { try{ await api('DELETE', '/tasks/' + b.dataset.tr); tasksPanel(); }catch(e){ alert(e.message); } });
 }
 // ---------- dashboard: analytics (bid totals, conversion, awards by month) ----------
-let AN_MONTHS = 12, AN_ALL = false, AN_TABLE = false, AN_INIT = false;
+let AN_MONTHS = 12, AN_WHO = 'all', AN_TABLE = false, LB_PER = 'month', OWNER_F = 0, OWNER_F_NAME = '';
 const AN_C = { bids: '#2a78d6', awards: '#1baf7a', conv: '#6250d6' };
 const anLabel = k => new Date(k + '-15').toLocaleDateString('en-US', { month: 'short' }) + (k.endsWith('-01') ? " '" + k.slice(2, 4) : '');
 const anMonthLong = k => new Date(k + '-15').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -1189,15 +1243,57 @@ function anConversion(title, months, goal){
   return `<div class="an-ch"><h4>${esc(title)}</h4><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${g}</svg></div>`;
 }
 function analyticsView(el){
-  el.innerHTML = `<div class="page-head"><div><h2>Analytics</h2></div></div>
+  const boss = isOwnerish();
+  el.innerHTML = `<div class="page-head"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><h2>${boss ? 'Analytics' : 'My Analytics'}</h2>${boss ? '' : `<span class="hint" style="margin:0;font-size:13px">${esc((ME && (ME.name || ME.username) || '').split(' ')[0])} Only</span>`}</div></div>
+  ${boss ? `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Estimators</h3><span id="lbHead" style="margin-left:auto"></span></div><div class="panel-body" id="lbEst"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>
+  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Project Managers</h3><span class="hint" style="margin:0 0 0 auto">Active projects, margin before sales tax</span></div><div class="panel-body" id="lbPm"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>` : ''}
   <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Bids, awards and conversion</h3><span id="anHead" style="margin-left:auto"></span></div><div class="panel-body" id="anBox"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>
+  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Customer history</h3><span class="hint" style="margin:0 0 0 auto">Company-wide, every Estimator</span></div><div class="panel-body" id="custAn"></div></div>
+  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Price Book: most bid and won</h3><span class="hint" style="margin:0 0 0 auto">Company-wide</span></div><div class="panel-body" id="pbAn"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>
   <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Tax watch by state</h3><span class="hint" style="margin:0 0 0 auto">Company-wide, every Estimator</span></div><div class="panel-body" id="twAn"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`;
-  analyticsPanel(); twAnalytics();
+  analyticsPanel(); twAnalytics(); custAnalytics(); pbAnalytics(); if(boss){ lbEst(); lbPm(); }
+}
+const pctS = v => v == null ? '—' : v + '%';
+function custAnalytics(){
+  const box = $('#custAn'); if(!box) return;
+  const m = new Map();
+  BIDS.concat(typeof BIDS_ARCH !== 'undefined' && ARCH_LOADED ? BIDS_ARCH.filter(a => !BIDS.some(b => b.id === a.id)) : []).filter(b => !b.mergedInto && !b.deleted && b.customer).forEach(b => {
+    const k = String(b.customer).trim(), o = m.get(k) || { name: k, bids: 0, amt: 0, won: 0, wonAmt: 0, lost: 0, lostAmt: 0 }; m.set(k, o);
+    if(['Bidding', 'Won', 'Lost'].includes(b.status)){ o.bids++; o.amt += Number(b.amount) || 0; }
+    if(b.status === 'Won'){ o.won++; o.wonAmt += Number(b.amount) || 0; } if(b.status === 'Lost'){ o.lost++; o.lostAmt += Number(b.amount) || 0; } });
+  const rows = [...m.values()].filter(o => o.bids).sort((a, b) => b.amt - a.amt).slice(0, 15);
+  box.innerHTML = rows.length ? `<table class="an-tbl"><thead><tr><th style="text-align:left">Customer</th><th>Bids</th><th>Total bid</th><th>Won</th><th>Awarded $</th><th>Win rate (dollars)</th></tr></thead><tbody>${rows.map(o => `<tr><td style="text-align:left">${esc(o.name)}</td><td>${o.bids}</td><td>${money(o.amt)}</td><td>${o.won}</td><td>${money(o.wonAmt)}</td><td>${pctS((o.wonAmt + o.lostAmt) ? Math.round(o.wonAmt / (o.wonAmt + o.lostAmt) * 1000) / 10 : null)}</td></tr>`).join('')}</tbody></table><div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">Top 15 customers by total bid, across every Estimator. Win rate is dollars won ÷ dollars decided.</div>` : '<div class="hint" style="color:var(--text-dim)">No bids with a customer yet.</div>';
+}
+async function pbAnalytics(){
+  const box = $('#pbAn'); if(!box) return; let r; try{ r = await api('GET', '/pricebook-usage'); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
+  if(!$('#pbAn')) return;
+  box.innerHTML = r.items.length ? `<table class="an-tbl"><thead><tr><th style="text-align:left">Item</th><th>Bids using it</th><th>Won</th><th>Priced in bids</th><th>Priced in won bids</th></tr></thead><tbody>${r.items.map(i => `<tr><td style="text-align:left">${esc(i.name)}</td><td>${i.bids}</td><td>${i.won}</td><td>${money(i.amount)}</td><td>${money(i.wonAmount)}</td></tr>`).join('')}</tbody></table><div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">Top 25 by number of bids, from rows picked from the Price Book.</div>` : '<div class="hint" style="color:var(--text-dim)">No bid rows are linked to the Price Book yet.</div>';
+}
+async function lbEst(){
+  const box = $('#lbEst'); if(!box) return; let r; try{ r = await api('GET', '/leaderboard?period=' + LB_PER); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
+  if(!$('#lbEst')) return;
+  const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ''}><td style="text-align:left">${co ? esc(o.name) : `<a href="#" data-who="${o.id}" data-wn="${esc(o.name)}">${esc(o.name)}</a>`}</td><td>${o.bids}</td><td>${o.won}</td><td>${money(o.wonAmt)}</td><td>${o.lost}</td><td>${pctS(o.conversion)}</td><td>${o.avgBid == null ? '—' : money(o.avgBid)}</td><td>${money(o.openAmt)} <small>(${o.openCount})</small></td></tr>`;
+  $('#lbHead').innerHTML = `<div class="an-ctl"><select id="lbPer" aria-label="Period"><option value="month" ${LB_PER === 'month' ? 'selected' : ''}>This month</option><option value="ytd" ${LB_PER === 'ytd' ? 'selected' : ''}>Year to date</option></select></div>`;
+  $('#lbPer').onchange = e => { LB_PER = e.target.value; lbEst(); };
+  box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Estimator</th><th>Bids</th><th>Awards</th><th>Awarded $</th><th>Lost</th><th>Conversion</th><th>Avg bid</th><th>Open pipeline</th></tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>
+    <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">${esc(r.period.label)}. Bids by submit date; awards and lost by decided date; conversion is dollars won ÷ dollars decided. Click a name to see that person's bids (you can edit them).</div>`;
+  box.querySelectorAll('[data-who]').forEach(a => a.onclick = e => { e.preventDefault(); OWNER_F = Number(a.dataset.who); OWNER_F_NAME = a.dataset.wn; VIEW = 'bids'; FILTER = 'all'; SEARCH = ''; BPAGE = 0; render(); });
+}
+async function lbPm(){
+  const box = $('#lbPm'); if(!box) return; let r; try{ r = await api('GET', '/pm-leaderboard'); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
+  if(!$('#lbPm')) return; let open = null;
+  const draw = () => {
+    const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ''}><td style="text-align:left">${co || !o.projects.length ? esc(o.name) : `<a href="#" data-pm="${o.id}">${esc(o.name)}</a>`}</td><td>${o.active}</td><td>${money(o.contract)}</td><td>${money(o.billed)}</td><td>${pctS(o.pctBilled)}</td><td>${money(o.committed)}</td><td>${money(o.margin)} <small>(${pctS(o.marginPct)})</small></td><td>${o.coOpenCount ? o.coOpenCount + ' · ' + money(o.coOpenAmt) : '0'}</td></tr>`
+      + (open === o.id && !co ? `<tr><td colspan="8" style="text-align:left;background:var(--bg-soft,#f6f8f8)">${o.projects.map(p => `${esc(p.name)} <small>${money(p.contract)}</small>`).join(' · ')} · <a href="/pm/">Open the PM board</a></td></tr>` : '');
+    box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Project Manager</th><th>Active projects</th><th>Contract value</th><th>Billed to date</th><th>% billed</th><th>Sub deals</th><th>Margin</th><th>Open COs</th></tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>
+    <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">Contract value includes approved change orders. Margin = (contract − sub deals) ÷ contract, before sales tax. "Unassigned" projects have no Project Manager yet.</div>`;
+    box.querySelectorAll('[data-pm]').forEach(a => a.onclick = e => { e.preventDefault(); open = open === Number(a.dataset.pm) ? null : Number(a.dataset.pm); draw(); });
+  };
+  draw();
 }
 async function analyticsPanel(){
   const box = $('#anBox'); if(!box) return;
-  if(!AN_INIT){ AN_INIT = true; if(has('admin.users')) AN_ALL = true; }   // the Owner and Builder start on everyone's bids
-  let r; try{ r = await api('GET', '/analytics?months=' + AN_MONTHS + (AN_ALL ? '&all=1' : '')); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load analytics (' + esc(e.message) + ').</div>'; return; }
+  let r; try{ r = await api('GET', '/analytics?months=' + AN_MONTHS + (isOwnerish() ? (AN_WHO === 'all' ? '&all=1' : '&userId=' + AN_WHO) : '')); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load analytics (' + esc(e.message) + ').</div>'; return; }
   if(!$('#anBox')) return;
   const t = r.totals, ms = r.months, d0 = ms.length ? anMonthLong(ms[0].month) : '', d1 = ms.length ? anMonthLong(ms[ms.length - 1].month) : '';
   const tile = (big, lbl) => `<div class="an-tile"><b>${big}</b><span>${lbl}</span></div>`;
@@ -1207,8 +1303,8 @@ async function analyticsPanel(){
       ${anColumns('Awards per month ($)', ms, ms.map(m => m.wonAmt), moneyShort, m => anMonthLong(m.month) + ': ' + m.won + ' award' + (m.won === 1 ? '' : 's') + ', ' + money(m.wonAmt), AN_C.awards)}
       ${anConversion('Conversion by month (dollars won ÷ decided)', ms, QUOTA && QUOTA.convTarget)}</div>`}
     <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">${esc(d0)} to ${esc(d1)}. Bids count in the month they were submitted; awards and conversion in the month they were decided. Archived bids are included.</div>`;
-  const hd = $('#anHead'); hd.innerHTML = `<div class="an-ctl">${r.canAll ? `<select id="anScope" aria-label="Whose numbers"><option value="0" ${r.all ? '' : 'selected'}>My bids</option><option value="1" ${r.all ? 'selected' : ''}>Everyone's bids</option></select>` : ''}<select id="anRange" aria-label="Time range">${[6, 12, 24].map(n => `<option value="${n}" ${n === AN_MONTHS ? 'selected' : ''}>Last ${n} months</option>`).join('')}</select><button class="btn small ghost" id="anTbl" type="button">${AN_TABLE ? 'Show charts' : 'Show table'}</button></div>`;
-  const sc = $('#anScope'); if(sc) sc.onchange = () => { AN_ALL = sc.value === '1'; analyticsPanel(); };
+  const hd = $('#anHead'); hd.innerHTML = `<div class="an-ctl">${r.canAll ? `<select id="anScope" aria-label="Whose numbers"><option value="all" ${AN_WHO === 'all' ? 'selected' : ''}>Everyone</option>${(r.people || []).map(p => `<option value="${p.id}" ${String(AN_WHO) === String(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}<select id="anRange" aria-label="Time range">${[6, 12, 24].map(n => `<option value="${n}" ${n === AN_MONTHS ? 'selected' : ''}>Last ${n} months</option>`).join('')}</select><button class="btn small ghost" id="anTbl" type="button">${AN_TABLE ? 'Show charts' : 'Show table'}</button></div>`;
+  const sc = $('#anScope'); if(sc) sc.onchange = () => { AN_WHO = sc.value; analyticsPanel(); };
   $('#anRange').onchange = e => { AN_MONTHS = Number(e.target.value); analyticsPanel(); };
   $('#anTbl').onclick = () => { AN_TABLE = !AN_TABLE; analyticsPanel(); };
   let tip = $('#anTip'); if(!tip){ tip = document.createElement('div'); tip.id = 'anTip'; document.body.appendChild(tip); }
@@ -1339,7 +1435,7 @@ function dashboard(el){
   el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openBid(Number(b.dataset.edit)));
   const ao = $('#anOpen'); if(ao) ao.onclick = () => { VIEW = 'analytics'; OPEN_BID = null; render(); };
   tasksPanel(); analyticsPanel();
-  if(has('admin.users')) teamQuota();
+  if(isOwnerish()) teamQuota();
 }
 async function teamQuota(){
   let r; try{ r = await api('GET', '/quota/all'); }catch(e){ return; }
@@ -1384,10 +1480,11 @@ function bids(el){
   // typing in the search box looks through every bid, including archived and lost ones
   if(q && !ARCH_LOADED && FILTER !== 'archived'){ loadArch().then(() => { if(!SEARCH.trim()) return; const pos = (document.activeElement && document.activeElement.id === 'bidSearch') ? document.activeElement.selectionStart : null; bids(el); if(pos !== null){ const n = $('#bidSearch'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} } }); }
   const pool = (q ? BIDS.concat(BIDS_ARCH.filter(a => !BIDS.some(b => b.id === a.id))) : BIDS.filter(b => !isShelved(b))).filter(b => !b.mergedInto);
-  const list = pool.filter(b => q ? bidMatch(b, q) : (FILTER === 'all' || (FILTER === 'drafts' ? b.status === 'Draft' : FILTER === 'submitted' ? b.status === 'Bidding' : FILTER === 'open' ? (b.status === 'Draft' || b.status === 'Bidding') : FILTER === 'awaiting' ? !!b.awaitingContract : b.status === FILTER)));
+  const list = pool.filter(b => OWNER_F && !q ? Number(b.ownerId) === OWNER_F : true).filter(b => q ? bidMatch(b, q) : (FILTER === 'all' || (FILTER === 'drafts' ? b.status === 'Draft' : FILTER === 'submitted' ? b.status === 'Bidding' : FILTER === 'open' ? (b.status === 'Draft' || b.status === 'Bidding') : FILTER === 'awaiting' ? !!b.awaitingContract : b.status === FILTER)));
   const listS = sortBids(list);
   el.innerHTML = `<div class="page-head"><div><h2>Bids</h2></div>${canWrite() ? '<button class="btn primary" id="newBid">+ New bid</button>' : ''}</div>
   ${canWrite() ? '' : '<div class="ro-note">You can look at bids but not change them.</div>'}
+  ${OWNER_F ? `<div class="hint" style="margin:0 0 10px">Showing ${esc(OWNER_F_NAME)}'s bids only. <a href="#" id="ownerClr">Show everyone's</a></div>` : ''}
   <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">${filters.map(([k, l]) => `<button class="btn small ${FILTER === k ? 'primary' : ''}" data-f="${k}">${l} <span style="opacity:.7">${cnt(k)}</span>${k === 'Won' && nAw ? ` <span style="opacity:.7">· ${nAw} need contract</span>` : ''}</button>`).join('')}<button class="btn small ${FILTER === 'archived' ? 'primary' : ''}" data-f="archived">Archive${nArch != null ? ` <span style="opacity:.7">${nArch}</span>` : ''}</button>
     <input id="bidSearch" type="search" placeholder="Search bids (name, store #, project #, customer, city…)" value="${esc(SEARCH)}" aria-label="Search bids" style="flex:1;min-width:220px;max-width:420px;margin-left:auto;padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px"></div>
   ${q && FILTER !== 'archived' ? `<div class="hint" style="margin:-8px 0 12px;font-size:12px;color:var(--text-dim)">Searching every bid, including lost and archived · ${list.length} found · <a href="#" id="bidSearchClr">clear search</a></div>` : ''}
@@ -1396,6 +1493,7 @@ function bids(el){
   si.oninput = () => { SEARCH = si.value; BPAGE = 0; const pos = si.selectionStart; bids(el); const n = $('#bidSearch'); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} };
   const sc = $('#bidSearchClr'); if(sc) sc.onclick = e => { e.preventDefault(); SEARCH = ''; BPAGE = 0; bids(el); };
   const nb = $('#newBid'); if(nb) nb.onclick = newBidDialog;
+  const oc = $('#ownerClr'); if(oc) oc.onclick = e => { e.preventDefault(); OWNER_F = 0; BPAGE = 0; bids(el); };
   el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { FILTER = b.dataset.f; SEARCH = ''; BPAGE = 0; bids(el); });
   if(FILTER === 'archived') return showArchived(el);
   $('#bidTable').innerHTML = tableHtml(pageOf(listS)) + pagerHtml(listS.length);
@@ -1412,14 +1510,14 @@ const legacyScope = b => { if(!b.legacyNumber) return ''; const m = /Scope:\s*([
 function tableHtml(list){
   const rw = canWrite(), sel = canDelete(), ok = list.filter(delOk), allOn = ok.length > 0 && ok.every(b => SEL.has(b.id));
   return list.length ? `<div id="bulkBar"></div><table class="responsive-table"><thead><tr>${sel ? `<th style="width:32px"><input type="checkbox" id="selAll" aria-label="Select all bids shown" ${allOn ? 'checked' : ''} ${ok.length ? '' : 'disabled'}></th>` : ''}${sortTh('project', 'Project', BSORT.k, BSORT.dir)}${sortTh('location', 'Location', BSORT.k, BSORT.dir)}${sortTh('status', 'Status', BSORT.k, BSORT.dir)}${sortTh('due', 'Due', BSORT.k, BSORT.dir)}${sortTh('start', 'Job Start', BSORT.k, BSORT.dir)}${sortTh('estimator', 'Estimator', BSORT.k, BSORT.dir)}<th></th></tr></thead><tbody>
-  ${list.map(b => { const live = rw && !b.archived && b.status !== 'Lost';
+  ${list.map(b => { const rwb = rw && myBid(b), live = rwb && !b.archived && b.status !== 'Lost';
   return `<tr>${sel ? `<td data-label="" style="width:32px"><input type="checkbox" data-sel="${b.id}" aria-label="Select ${esc(dispName(b))}" ${SEL.has(b.id) ? 'checked' : ''} ${b.deleted ? 'disabled title="Already deleted"' : delOk(b) ? '' : 'disabled title="Handed off to the Project Manager, so it cannot be deleted"'}></td>` : ''}<td><button class="project-title-link" data-edit="${b.id}" type="button">${esc(dispName(b))}</button>${b.splitCount > 1 ? ` <span title="Known to be split: ${b.splitCount} estimates in this project" style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#e8eefc;color:#013CAE;vertical-align:1px">Split</span>` : ''}<br><span style="color:var(--text-faint);font-size:11.5px">${b.code ? '<span class="mono bp-code" style="margin-left:0">' + esc(b.code) + '</span>' : ''}${b.legacyNumber ? ' <span title="Number from the older system">(legacy #' + esc(b.legacyNumber) + ')</span>' : ''}${b.code && b.customer ? ' · ' : ''}${esc(b.customer || '')}${b.legacyNumber && b.amount ? ' · <b style="color:var(--text-dim)">' + money(b.amount) + '</b>' : ''}${b.legacyNumber && b.bidSubmitted ? ' · bid ' + fmtDate(b.bidSubmitted) : ''}</span></td>
     <td data-label="Location">${esc([b.city, b.state].filter(Boolean).join(', ')) || '—'}</td>
-    <td data-label="Status">${rw && (!isShelved(b) || b.status === 'Legacy') && !b.deleted ? `<select class="status-select" data-status="${b.id}"style="background:${STATUS_COL[b.status]}22;color:${STATUS_COL[b.status]};border:1px solid ${STATUS_COL[b.status]}55;border-radius:8px;padding:4px 8px;font-weight:700">${(b.status === 'Legacy' ? ['Legacy', 'Won', 'Lost'] : STATUSES.filter(x => x !== 'Legacy')).map(s => `<option value="${s}" ${s === b.status ? 'selected' : ''}>${stLabel(s)}</option>`).join('')}</select>` : statusTag(b)}</td>
+    <td data-label="Status">${rwb && (!isShelved(b) || b.status === 'Legacy') && !b.deleted ? `<select class="status-select" data-status="${b.id}"style="background:${STATUS_COL[b.status]}22;color:${STATUS_COL[b.status]};border:1px solid ${STATUS_COL[b.status]}55;border-radius:8px;padding:4px 8px;font-weight:700">${(b.status === 'Legacy' ? ['Legacy', 'Won', 'Lost'] : STATUSES.filter(x => x !== 'Legacy')).map(s => `<option value="${s}" ${s === b.status ? 'selected' : ''}>${stLabel(s)}</option>`).join('')}</select>` : statusTag(b)}</td>
     <td data-label="Due">${live ? `<input type="date" value="${esc(b.bidDue || '')}" data-date="bidDue" data-id="${b.id}" style="${dateIn}">` : fmtDate(b.bidDue)}</td>
     <td data-label="Job Start">${live ? `<input type="date" value="${esc(b.startDate || '')}" data-date="startDate" data-id="${b.id}" style="${dateIn}">` : (b.startDate ? fmtDate(b.startDate) : '—')}</td>
-    <td data-label="Estimator">${esc(b.ownerName)}</td>
-    <td>${rw && b.awaitingContract && !b.archived ? `<button class="btn primary small" data-addcontract="${b.id}" title="Upload the GC contract the customer sent. It goes into the project's files; the PM is not notified.">Add Contract</button> ` : ''}${rw && b.status !== 'Draft' && !b.deleted ? `<button class="btn small ghost" data-clone="${b.id}" title="Make a new draft copy to revise; the original stays as submitted">Clone</button> ` : ''}${b.deleted ? (canDelete() ? `<button class="btn small ghost" data-undel="${b.id}" title="Put this bid back">Restore</button>` : '') : rw ? (b.archived ? `<button class="btn small ghost" data-unarch="${b.id}">Restore</button>` : (b.status === 'Lost' || b.status === 'Legacy' ? '' : `<button class="btn small ghost" data-arch="${b.id}">Archive</button>`)) : ''}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">No bids here.</div>';
+    <td data-label="Estimator">${esc(b.ownerName)}${rw && !myBid(b) ? ' <span class="tag-vo" title="Only ' + esc(b.ownerName || 'its Estimator') + ' can change this bid. You can open and read it.">view only</span>' : ''}${LOCKS[b.id] && LOCKS[b.id].userId !== (ME && ME.id) ? ' <span class="tag-ed" title="Has it open for editing right now">' + esc(LOCKS[b.id].name) + ' editing</span>' : ''}</td>
+    <td>${rwb && b.awaitingContract && !b.archived ? `<button class="btn primary small" data-addcontract="${b.id}" title="Upload the GC contract the customer sent. It goes into the project's files; the PM is not notified.">Add Contract</button> ` : ''}${rw && b.status !== 'Draft' && !b.deleted ? `<button class="btn small ghost" data-clone="${b.id}" title="Make a new draft copy to revise; the original stays as submitted">Clone</button> ` : ''}${b.deleted ? (canDelete() ? `<button class="btn small ghost" data-undel="${b.id}" title="Put this bid back">Restore</button>` : '') : rwb ? (b.archived ? `<button class="btn small ghost" data-unarch="${b.id}">Restore</button>` : (b.status === 'Lost' || b.status === 'Legacy' ? '' : `<button class="btn small ghost" data-arch="${b.id}">Archive</button>`)) : ''}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">No bids here.</div>';
 }
 // Clone: a new Draft copy (own project number, "– Rev N" name) so the submitted bid is never changed. For when a GC comes back later.
 async function cloneBid(id){
@@ -1499,8 +1597,8 @@ function closeModal(){ $('#modalBack').classList.remove('open'); }
 // ---------- bid page: the whole bid on its own screen (no popup). Cards can be dragged into any order; media is front and centre ----------
 let OPEN_BID = null, BID_TAB = 'estimate';
 let STAGED = [];
-function openBid(id, pool){ BID_TAB = id ? 'estimate' : 'overview'; if(!id) STAGED = []; OPEN_BID = { id: id || null, pool: pool || null, isNew: !id }; VIEW = 'bids'; render(); window.scrollTo(0, 0); const m = $('#main'); if(m) m.scrollTop = 0; }
-function closeBid(){ OPEN_BID = null; render(); }
+function openBid(id, pool){ BID_TAB = id ? 'estimate' : 'overview'; if(!id) STAGED = []; OPEN_BID = { id: id || null, pool: pool || null, isNew: !id }; { const bb = id ? (pool || BIDS).find(x => x.id === id) : null; lockStart(bb); } VIEW = 'bids'; render(); window.scrollTo(0, 0); const m = $('#main'); if(m) m.scrollTop = 0; }
+function closeBid(){ lockStop(); OPEN_BID = null; loadLocks().then(() => { if(!OPEN_BID) render(); }); render(); }
 const LAYOUT_KEY = 'estBidLayout2', DEFAULT_ORDER = ['details', 'media', 'history'];
 let _layout = null;
 const getOrder = () => { return DEFAULT_ORDER.slice(); try{ const o = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); if(Array.isArray(o) && DEFAULT_ORDER.every(k => o.includes(k))) return o.filter(k => DEFAULT_ORDER.includes(k)); }catch(e){} return DEFAULT_ORDER.slice(); };
@@ -1512,7 +1610,7 @@ function bidPage(el){
   const id = OPEN_BID.id, b = id ? (OPEN_BID.pool || BIDS).find(x => x.id === id) : null;
   if(id && !b){ OPEN_BID = null; return bids(el); }
   if(BID_TAB === 'sow' && !hoTab(b)) BID_TAB = 'estimate';   // a bid moved back to Draft (or Lost) no longer has the Scope & Handoff tab
-  const ro = !canWrite() || (b && b.archived);
+  const ro = !canWrite() || (b && b.archived) || (b && (!myBid(b) || (BLK && BLK.id === b.id && ['other', 'tookover'].includes(BLK.mode))));
   const d = b || { name: '', locationName: '', storeNumber: '', customer: '', address: '', city: '', state: '', lat: null, lon: null, amount: 0, status: 'Draft', bidDue: '', bidSubmitted: '', decidedOn: '', startDate: '', endDate: '', notes: '' };
   const f = (lbl, idn, val, extra, cls) => `<div class="field ${cls || ''}"><label>${lbl}</label><input id="${idn}" value="${esc(val == null ? '' : val)}" ${ro ? 'disabled' : ''} ${extra || ''}></div>`;
   const card = (key, title, inner, extra) => `<section class="bp-card bp-${key}" data-card="${key}" ${ro && key !== 'media' ? '' : ''}><div class="bp-head"><h3>${title}</h3>${extra || ''}</div><div class="bp-body">${inner}</div></section>`;
@@ -1531,11 +1629,11 @@ function bidPage(el){
   el.innerHTML = `<div class="bp-top"><button class="btn small ghost" id="bpBack" type="button">← All bids</button>
     <div class="bp-title"><h2 id="bpTitle">${esc(d.name || 'New bid')}</h2>${b ? tag(b.status) + `<span class="bp-amt">${money(b.amount)}</span>` + (b.code ? '<span class="bp-codes"><span class="bp-code" id="bpCode">' + esc(b.code) + '</span>' + (b.legacyNumber ? '<small class="bp-legacy">Legacy estimate #' + esc(b.legacyNumber) + '</small>' : '') + '</span>' : '') + (b.ownerName ? '<span class="bp-sub" id="bpOwner">Estimator: ' + esc(b.ownerName) + '</span>' : '') : ''}${b && b.archived ? '<span class="bp-sub">Archived</span>' : ''}</div>
     <span class="sp" style="flex:1"></span></div>
-    <div id="bpPieces"></div><div id="bpSections"></div>
+    <div id="lockBar"></div><div id="bpPieces"></div><div id="bpSections"></div>
     ${b ? `<div class="bp-tabs"><button type="button" data-tab="estimate" class="${BID_TAB === 'estimate' ? 'on' : ''}">Estimate</button><button type="button" data-tab="overview" class="${BID_TAB === 'overview' ? 'on' : ''}">Overview &amp; Files</button>${hoTab(b) ? `<button type="button" data-tab="sow" class="${BID_TAB === 'sow' ? 'on' : ''}">Scope &amp; Handoff<span class="sw-dot" id="swDot"></span></button>` : ''}</div>` : ''}
     <div class="bp-bar" id="bpBar" style="display:none"><span>You have unsaved changes</span><span id="fe" style="color:#FFB4A9"></span><span style="flex:1"></span><button class="btn small" id="bpDiscard" type="button">Discard</button><button class="btn small primary" id="bpSave" type="button">Save changes</button></div>
     <div class="bp-grid" id="bpGrid">${order.map(k => cards[k]).join('')}</div>`;
-  $('#bpBack').onclick = closeBid;
+  $('#bpBack').onclick = closeBid; lockBar();
   if(b && b.legacyNumber) api('GET', '/bids/' + b.id + '/pieces').then(async r => {
     const box = $('#bpPieces'); if(!box || !r.pieces.length) return;
     const leg = b.status === 'Legacy', canSet = canWrite() && !b.projectId && !b.mergedInto && ['Legacy', 'Bidding', 'Won', 'Lost'].includes(b.status);
@@ -2455,7 +2553,7 @@ async function catalog(el){
         box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.31.10 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.32.0 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });

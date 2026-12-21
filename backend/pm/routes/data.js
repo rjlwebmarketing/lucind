@@ -99,7 +99,7 @@ router.post('/', requireAuth(), express.json({ limit: '5mb' }), wrap(async (req,
     }
     if (inRev > curRev + MAX_REVISION_JUMP) return res.status(400).json({ error: 'bad_revision' });
 
-    const { next, ignoredKeys } = store.applyWritePolicy(structuredClone(parsed), cur, role);
+    const { next, ignoredKeys, ignoredProjects } = store.applyWritePolicy(structuredClone(parsed), cur, role, req.user && req.user.id);
     next.revision = curRev + 1; // the server owns the number; the page adopts the one we return
     const stamped = projects.stampBoard(cur, next, Date.now(), { codeQueue: await codes.forNewProjects(cur, next) }); // project IDs, change log rows, work history (server-owned)
     const m = store.measureRemovals(cur, next);
@@ -148,7 +148,7 @@ router.post('/', requireAuth(), express.json({ limit: '5mb' }), wrap(async (req,
         try { await projects.writeEvents(pool, role, stamped.events, Date.now()); }
         catch (e) { console.error('project log failed', e); await audit('project_log_failed', req, role, String(e && e.message).slice(0, 200)); }
       }
-      return res.json({ revision: next.revision, stamps: stamped.stamps });
+      return res.json({ revision: next.revision, stamps: stamped.stamps, ignoredProjects: ignoredProjects || [] });
     }
   }
   res.status(503).json({ error: 'busy', message: 'The board was busy; please try again.' });

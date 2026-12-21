@@ -115,13 +115,14 @@ const can = (req, key, level) => lvl(req.perms && req.perms[key]) >= lvl(level);
 // show inside the project the bid became, for anyone who can see that project (a PM never sees the bid itself, only its documents there).
 async function folderAccess(req, type, id){
   if(type === 'bid'){
-    const [b] = await pool.query('SELECT id, name, project_id FROM est_bids WHERE id = ?', [id]); if(!b.length) return null;
+    const [b] = await pool.query('SELECT id, name, project_id, owner_id FROM est_bids WHERE id = ?', [id]); if(!b.length) return null;
+    const mine = b[0].owner_id == null || require('../lib/editlock').isOwnerish(req.user) || Number(b[0].owner_id) === Number(req.user.id);   // only a bid's own Estimator (or the Owner / Builder) adds to its files
     let viaProject = !!b[0].project_id;
     if(!viaProject && can(req, 'pm.projects', 'read')){   // an earlier revision's files are visible to the PM of the project a later revision became
       const d = await descendantsOf(id);
       if(d.length){ const [p] = await pool.query('SELECT id FROM est_bids WHERE project_id IS NOT NULL AND id IN (' + d.map(() => '?').join(',') + ') LIMIT 1', d); viaProject = p.length > 0; }
     }
-    return { name: b[0].name, view: can(req, 'estimator.estimates', 'read') || (viaProject && can(req, 'pm.projects', 'read')), add: can(req, 'estimator.estimates', 'write'), projectId: b[0].project_id };
+    return { name: b[0].name, view: can(req, 'estimator.estimates', 'read') || (viaProject && can(req, 'pm.projects', 'read')), add: mine && can(req, 'estimator.estimates', 'write'), projectId: b[0].project_id };
   }
   if(type === 'project') return { name: '', view: can(req, 'pm.projects', 'read'), add: can(req, 'pm.projects', 'write') };
   if(type === 'person') return /^[\w.\-:]{1,64}$/.test(String(id)) ? { name: '', view: can(req, 'pm.people', 'read'), add: can(req, 'pm.people', 'write') } : null;   // the PM, Owner and Builder keep these documents

@@ -1298,7 +1298,7 @@ const BACKEND_STORAGE = {
       throw new BackendError('Failed to save data', res.status, body);
     }
     const body = await res.json();
-    return { key, value, shared, revision: body.revision, stamps: body.stamps };
+    return { key, value, shared, revision: body.revision, stamps: body.stamps, ignoredProjects: body.ignoredProjects || [] };
   }
 };
 let GATE_PASSED = false;
@@ -3369,6 +3369,67 @@ async function startPresence(){
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + AUTH_TOKEN }, body: JSON.stringify({ clientId: PRESENCE.clientId }) }); }catch(e){}
   });
 }
+
+// ---- Who owns a project, and who is editing it right now ----
+// Everyone can read every project. Only its Project Manager (or the Owner / Builder) changes it, one person at a time; the server enforces this, the page just shows it.
+const PML = { id: null, mode: null, holder: null, ask: null, timer: null };
+const pmIsBoss = () => ROLE === 'builder' || ROLE === 'owner';
+async function pmLk(path, id){
+  const r = await authFetch(`${(window.GO_CONFIG && GO_CONFIG.API) || ''}/api/locks/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'project', id: String(id) }), keepalive: path === 'release' });
+  return r.json().catch(() => ({}));
+}
+function pmLockStop(){ clearInterval(PML.timer); PML.timer = null; if(PML.id && PML.mode === 'mine') pmLk('release', PML.id).catch(() => {}); PML.id = null; PML.mode = null; PML.holder = null; PML.ask = null; }
+function pmFreeze(body, on){
+  body.querySelectorAll('input,select,textarea,button').forEach(el => { if(el.id === 'cancelModalBtn' || el.id === 'offcanvasCloseBtn' || el.closest('#pmLockBar')) return; if(on){ if(!el.disabled){ el.disabled = true; el.dataset.pmfz = '1'; } } else if(el.dataset.pmfz){ el.disabled = false; delete el.dataset.pmfz; } });
+  ['saveProjBtn', 'saveProjTopBtn', 'deleteProjBtn'].forEach(i => { const b = document.getElementById(i); if(b) b.style.display = on ? 'none' : ''; });
+}
+function pmLockBar(body, d){
+  let box = document.getElementById('pmLockBar'); if(!box){ box = document.createElement('div'); box.id = 'pmLockBar'; body.insertBefore(box, body.firstChild); }
+  const bar = (txt, btns) => `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff7e0;color:#5a4300;border:1px solid #e0b84a;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:13px"><span>${txt}</span><span style="flex:1"></span>${btns || ''}</div>`;
+  const m = PML.mode, h = PML.holder, a = PML.ask; let html = '';
+  if(m === 'view') html = bar('<b>View only.</b> This project belongs to ' + esc(d.pmName || 'another Project Manager') + '. You can read everything; only they (or the Owner) can change it.');
+  else if(m === 'other' && h){ const asked = h.ask && GO_USER && Number(h.ask.userId) === Number(GO_USER.id);
+    html = bar('<b>' + esc(h.name) + ' is editing this project.</b> You can read it; one person edits at a time.' + (asked ? ' <i>You asked ' + esc(h.name) + ' to hand it over.</i>' : ''), pmIsBoss() ? `<button class="btn small" id="pmlAsk" type="button" ${asked ? 'disabled' : ''}>Ask to take over</button><button class="btn small" id="pmlTake" type="button">Take over now</button>` : ''); }
+  else if(m === 'tookover' && h) html = bar('<b>' + esc(h.name) + ' took over editing.</b> This project is now view-only here; anything you typed stays on screen but will not be saved.', '<button class="btn small" id="pmlReload" type="button">Reload</button>');
+  else if(m === 'mine' && a) html = bar('<b>' + esc(a.name) + ' would like to edit this.</b> Save your changes, then hand over.', '<button class="btn small primary" id="pmlHand" type="button">Save and hand over</button><button class="btn small" id="pmlNot" type="button">Not yet</button>');
+  box.innerHTML = html;
+  const on = (i, fn) => { const x = document.getElementById(i); if(x) x.onclick = fn; };
+  on('pmlAsk', async () => { await pmLk('ask', PML.id); pmWatch(body, d); });
+  on('pmlTake', async () => { const r = await pmLk('take', PML.id); if(r.ok){ const id = PML.id; PML.mode = null; PML.id = null; clearInterval(PML.timer); openProjectModal(id); } });
+  on('pmlReload', () => location.reload());
+  on('pmlNot', async () => { await pmLk('decline', PML.id); PML.ask = null; pmLockBar(body, d); });
+  on('pmlHand', async () => { const sv = document.getElementById('saveProjBtn'); if(sv){ sv.click(); await new Promise(r => setTimeout(r, 1500)); } const id = PML.id; await pmLk('handover', id); clearInterval(PML.timer); PML.mode = 'tookover'; PML.holder = PML.ask; PML.ask = null; pmFreeze(body, true); pmLockBar(body, d); });
+}
+async function pmWatch(body, d){   // someone else has it: see when it frees up or is handed to us
+  if(PML.mode !== 'other') return; const id = PML.id, r = await pmLk('acquire', id).catch(() => null); if(!r || PML.id !== id) return;
+  if(r.ok){ clearInterval(PML.timer); PML.mode = null; PML.id = null; openProjectModal(id); } else if(r.holder){ PML.holder = r.holder; pmLockBar(body, d); }
+}
+async function pmBeat(body, d){
+  if(PML.mode !== 'mine') return; const id = PML.id, r = await pmLk('beat', id).catch(() => null); if(!r || PML.id !== id) return;
+  if(r.ok){ PML.ask = r.lock && r.lock.ask; pmLockBar(body, d); return; }
+  if(r.holder){ clearInterval(PML.timer); PML.mode = 'tookover'; PML.holder = r.holder; pmFreeze(body, true); pmLockBar(body, d); }
+}
+function pmLockSetup(d, isNew, body){
+  pmLockStop();
+  if(isNew || !d || !d.id) return;
+  // The Owner / Builder choose which Project Manager a project belongs to.
+  if(pmIsBoss()){
+    const first = body.querySelector('.row2');
+    if(first){ const w = document.createElement('div'); w.className = 'field'; w.innerHTML = '<label>Assigned Project Manager</label><select id="f_pm"><option value="">Unassigned (any Project Manager can edit)</option></select><div class="hint">Only this person (and the Owner) can change the project; everyone can still see it.</div>'; first.parentNode.insertBefore(w, first.nextSibling);
+      authFetch(`${(window.GO_CONFIG && GO_CONFIG.API) || ''}/api/locks/pms/list`).then(r => r.json()).then(j => { const sel = document.getElementById('f_pm'); if(!sel) return; (j.pms || []).forEach(u => { const o = document.createElement('option'); o.value = u.id; o.textContent = u.name; sel.appendChild(o); }); if(d.pmUserId != null){ if(!(j.pms || []).some(u => Number(u.id) === Number(d.pmUserId))){ const o = document.createElement('option'); o.value = d.pmUserId; o.textContent = d.pmName || 'Former user'; sel.appendChild(o); } sel.value = String(d.pmUserId); } }).catch(() => {}); }
+  }
+  const theirs = ROLE === 'pm' && d.pmUserId != null && GO_USER && Number(d.pmUserId) !== Number(GO_USER.id);
+  PML.id = d.id;
+  if(theirs){ PML.mode = 'view'; pmFreeze(body, true); pmLockBar(body, d); return; }
+  PML.mode = 'pending';
+  pmLk('acquire', d.id).then(r => {
+    if(PML.id !== d.id || !document.body.contains(body)) return;
+    if(r.ok){ PML.mode = 'mine'; PML.ask = r.lock && r.lock.ask; clearInterval(PML.timer); PML.timer = setInterval(() => pmBeat(body, d), 20000); pmLockBar(body, d); return; }
+    if(r.viewOnly){ PML.mode = 'view'; pmFreeze(body, true); pmLockBar(body, d); return; }
+    PML.mode = 'other'; PML.holder = r.holder; if(!pmIsBoss()) pmFreeze(body, true); else pmFreeze(body, true); clearInterval(PML.timer); PML.timer = setInterval(() => pmWatch(body, d), 5000); pmLockBar(body, d);
+  }).catch(() => { PML.mode = null; });
+}
+window.addEventListener('pagehide', () => { if(PML.id && PML.mode === 'mine') pmLk('release', PML.id); });
 function setPresenceEditing(kind, id, label){
   PRESENCE.editing = (kind && id) ? { kind, id, label: label || '' } : null;
   paintPresence();
@@ -3585,6 +3646,7 @@ async function saveDataNow(){
         // page's idea of "latest" can never drift from the server's.
         if(saved && Number.isInteger(saved.revision)) DATA.revision = saved.revision;
         BASE_JSON = sentJson;
+        if(saved && saved.ignoredProjects && saved.ignoredProjects.length){ const nm = saved.ignoredProjects.map(x => '"' + (x.name || 'untitled') + '"').join(', '); setTimeout(() => { alert('Not saved: ' + nm + ' belongs to another Project Manager, so only they (or the Owner) can change it. The page will reload with the saved version.'); location.reload(); }, 50); }
         if(saved && saved.stamps){   // project IDs and work history are written by the server; take them in
           try{ const base = JSON.parse(sentJson); applyServerStamps(base, saved.stamps); applyServerStamps(DATA, saved.stamps); BASE_JSON = JSON.stringify(base); }catch(e){}
         }
@@ -7085,7 +7147,7 @@ function paintMoney(){
       <div id="mnyContract" data-pid="${esc(MNY.pid)}"></div>
       ${line('Approved change orders', mUsd(s.coApproved))}${line('Current contract value', mUsd(s.contract), true)}
       ${line('Earned to date (original × % complete)', mUsd(s.earned))}${line('Billed to the GC', mUsd(s.billed))}${line('Received from the GC', mUsd(s.received))}${line('Still owed to us', mUsd(s.outstanding), true)}
-      ${line('Sub cost committed', mUsd(s.committed))}${(s.laborCost > 0 || s.laborUnknown.length) ? line('In-house labor (W-2 + temps, estimated)', s.laborCost > 0 ? mUsd(s.laborCost) : 'not estimated') : ''}${s.laborUnknown.length ? `<div class="hint" style="margin:2px 0 6px;">${s.laborUnknown.map(u => esc(u.label || 'This job') + ': ' + (u.reason === 'mandays' ? 'add man-days to estimate the in-house crew cost' : 'no wage on file for ' + esc((u.names || []).join(', ')))).join(' · ')}</div>` : ''}${line('Margin (contract excl. tax − costs)', mUsd(s.margin) + (s.marginPct == null ? '' : ' (' + s.marginPct.toFixed(1) + '%)'))}${line('Cash so far (received − paid to subs)', mUsd(s.cash))}
+      ${line('Sub cost committed', mUsd(s.committed))}${(s.laborCost > 0 || s.laborUnknown.length) ? line('In-house labor (W-2 + temps, estimated)', s.laborCost > 0 ? (moneyStaff() ? mUsd(s.laborCost) : 'counted in the margin') : 'not estimated') : ''}${s.laborUnknown.length ? `<div class="hint" style="margin:2px 0 6px;">${s.laborUnknown.map(u => esc(u.label || 'This job') + ': ' + (u.reason === 'mandays' ? 'add man-days to estimate the in-house crew cost' : 'no wage on file for ' + esc((u.names || []).join(', ')))).join(' · ')}</div>` : ''}${line('Margin (contract excl. tax − costs)', mUsd(s.margin) + (s.marginPct == null ? '' : ' (' + s.marginPct.toFixed(1) + '%)'))}${line('Cash so far (received − paid to subs)', mUsd(s.cash))}
       <div style="margin-top:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         ${s.toBill > 0.5 ? `<span>Ready to bill now: <strong class="mono">${mUsd(s.toBill)}</strong>${s.toBillChange > 0.5 ? ` (progress ${mUsd(s.toBillProgress)} + change orders ${mUsd(s.toBillChange)})` : ''}</span><button class="btn small primary" data-m="pa-suggest" type="button">Create request</button>` : '<span class="hint" style="margin:0;">Nothing new to bill at this % complete.</span>'}
       </div>${windowLine}
@@ -8686,6 +8748,7 @@ function openProjectModal(id, offcanvas, returnToPersonId, prefill){
     </section></div></div>
     <div class="pj-sec" data-sec="money" hidden><div id="pjMoney">${isNew ? '<div class="hint">Every project has pay app tracking built in. Save the project first.</div>' : ''}</div></div>
   `;
+  pmLockSetup(d, isNew, body);
   let blockers = JSON.parse(JSON.stringify(d.blockers||[]));
   let contacts = JSON.parse(JSON.stringify(d.contacts||[]));
   let assignedIds = [...(d.assignedIds||[])];
@@ -9037,6 +9100,7 @@ function openProjectModal(id, offcanvas, returnToPersonId, prefill){
     };
     // Anything on the project that this form doesn't edit (money, workflow progress, ...) must survive a save.
     Object.keys(d).forEach(k => { if(!(k in newRec)) newRec[k] = d[k]; });
+    { const fp = document.getElementById('f_pm'); if(fp){ if(fp.value){ newRec.pmUserId = Number(fp.value); newRec.pmName = fp.options[fp.selectedIndex].text; } else { delete newRec.pmUserId; delete newRec.pmName; } } }
     ensureMoney(newRec);
     function commit(){
       if(isNew) DATA.projects.push(newRec);
@@ -9246,6 +9310,17 @@ function renderPeople(){
   ${showingW2 ? tempPanel : ''}`}
   `;
 }
+// Where someone is booked and with whom, and why they may not be free: open projects they are assigned to (with that project's Project Manager and dates), time off, or paused.
+function personBookedWhy(p){
+  const t = new Date().toISOString().slice(0, 10), bits = [];
+  if(p.availability === 'unavailable') bits.push('Paused');
+  (p.unavailability || []).filter(u => u && (u.endDate || u.startDate) >= t).sort((a, b) => String(a.startDate).localeCompare(String(b.startDate))).slice(0, 2)
+    .forEach(u => bits.push('Off ' + fmtDate(u.startDate) + (u.endDate && u.endDate !== u.startDate ? '–' + fmtDate(u.endDate) : '') + (u.reason ? ' (' + esc(u.reason) + ')' : '')));
+  (DATA.projects || []).filter(j => j && !j.closed && j.status !== 'Completed' && (j.assignedIds || []).includes(p.id)).slice(0, 3).forEach(j => {
+    bits.push(esc(j.name || 'Project') + (j.pmName ? ' <span style="color:var(--text-faint)">· ' + esc(j.pmName) + '</span>' : '') + ((j.plannedStart || j.plannedEnd) ? ' <span style="color:var(--text-faint)">' + (j.plannedStart ? fmtDate(j.plannedStart) : '') + (j.plannedEnd ? '–' + fmtDate(j.plannedEnd) : '') + '</span>' : ''));
+  });
+  return bits.length ? bits.map(b => '<div style="font-size:12.5px;line-height:1.5">' + b + '</div>').join('') : '<span style="color:var(--text-faint);">Free</span>';
+}
 function peopleTable(list){
   if(!list.length) return '<div class="empty">None added yet.</div>';
   const isSubList = list.some(p => p.type==='sub'), isTempList = list.some(p => p.type==='temp');
@@ -9273,6 +9348,7 @@ function peopleTable(list){
         ${isSubList ? `<td data-label="Total Team Size"><input type="number" min="1" step="1" value="${p.teamSize||1}" data-quick-teamsize="${p.id}" style="width:70px;" title="Total Team Size"></td>` : ''}
         ${isSubList ? `<td data-label="Total Crews"><input type="number" min="1" step="1" value="${p.crewsAvailable||1}" data-quick-crews="${p.id}" style="width:70px;" title="Total Crews Possible"></td>` : ''}
         ${(isTempList && moneyStaff()) ? `<td data-label="Rate / Person / Day" class="mono">${moneyNum(p.dayRate) > 0 ? moneyFmtUsd(moneyNum(p.dayRate)) : '<span style="color:var(--text-faint);">default ' + moneyFmtUsd(laborSettingsNow().subRatePerPersonDay) + '</span>'}</td>` : ''}
+        <td data-label="Booked / why unavailable">${personBookedWhy(p)}</td>
         <td data-label="Avg. grade">${g!==null ? `<button class="btn small ghost" data-quick-grade="${p.id}" type="button"><span class="mono">${g.toFixed(1)}</span> / 5</button>` : `<button class="btn small ghost" data-quick-grade="${p.id}" type="button" style="color:var(--text-faint);">ungraded</button>`}</td>
         <td data-label="">
           <button class="btn small ghost" data-toggle-pause-person="${p.id}" type="button">${isPaused?'Reactivate':'Pause'}</button>
@@ -9282,7 +9358,7 @@ function peopleTable(list){
       </tr>`;
     }).join('');
   }
-  return `<table class="responsive-table"><thead><tr><th>Name</th><th>Location</th><th>Skillsets</th>${isSubList?'<th>Licensed States</th><th>Compliance</th><th>Total Team Size</th><th>Total Crews</th>':''}${(isTempList && moneyStaff())?'<th>Rate / Person / Day</th>':''}<th>Avg. grade</th><th></th></tr></thead><tbody>
+  return `<table class="responsive-table"><thead><tr><th>Name</th><th>Location</th><th>Skillsets</th>${isSubList?'<th>Licensed States</th><th>Compliance</th><th>Total Team Size</th><th>Total Crews</th>':''}${(isTempList && moneyStaff())?'<th>Rate / Person / Day</th>':''}<th>Booked / why unavailable</th><th>Avg. grade</th><th></th></tr></thead><tbody>
     ${rows(activeList)}
   </tbody></table>
   ${pausedList.length ? `
@@ -14215,7 +14291,7 @@ function customAlert(message){
     document.getElementById('customConfirmOk').onclick = () => { overlay.classList.remove('open'); resolve(); };
   });
 }
-function closeModal(){ if(document.body.classList.contains('tool-mode')) document.body.classList.add('tool-closed'); clearPresenceEditing(); const back=document.getElementById('modalBack'); back.classList.remove('open'); back.classList.remove('offcanvas'); back.classList.remove('fullpage'); back.classList.remove('narrow'); MNY.embed = false; syncSuggestPill(); const bar=document.getElementById('mobileTopBar'); if(bar) bar.style.visibility=''; updateBodyScrollLock(); }
+function closeModal(){ if(document.body.classList.contains('tool-mode')) document.body.classList.add('tool-closed'); clearPresenceEditing(); pmLockStop(); const back=document.getElementById('modalBack'); back.classList.remove('open'); back.classList.remove('offcanvas'); back.classList.remove('fullpage'); back.classList.remove('narrow'); MNY.embed = false; syncSuggestPill(); const bar=document.getElementById('mobileTopBar'); if(bar) bar.style.visibility=''; updateBodyScrollLock(); }
 // Deliberately no click-outside-to-close on the backdrop anymore — it was
 // silently discarding unsaved edits on any editor modal (not just people),
 // with nothing to undo it. Every modal already has its own explicit

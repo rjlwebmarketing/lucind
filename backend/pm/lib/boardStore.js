@@ -106,9 +106,22 @@ function cleanManagerSettings(inS, curS) {
 // What a given role is allowed to WRITE: returns { next, ignoredKeys }.
 // Builder: the document as sent (minus legacy codes).
 // Manager: the STORED document, with only the manager-owned keys replaced.
-function applyWritePolicy(incoming, cur, role) {
+function applyWritePolicy(incoming, cur, role, userId) {
   stripLegacyCodes(incoming);
-  if (role === 'builder') return { next: incoming, ignoredKeys: [] };
+  if (role === 'builder') return { next: incoming, ignoredKeys: [], ignoredProjects: [] };
+  // A Project Manager changes only their own projects (or ones nobody has been assigned): everyone else's come back exactly as stored, and only the Owner / Builder can set who a project belongs to.
+  const ignoredProjects = [];
+  if (role === 'pm' && userId != null && Array.isArray(incoming.projects)) {
+    const curBy = new Map((Array.isArray(cur.projects) ? cur.projects : []).map(p => [keyOf(p), p]));
+    incoming.projects = incoming.projects.map(p => {
+      const c = curBy.get(keyOf(p));
+      if (!c) { if (p && typeof p === 'object') p.pmUserId = Number(userId); return p; }   // a project a PM creates is theirs
+      const mine = c.pmUserId == null || Number(c.pmUserId) === Number(userId);
+      if (!mine) { if (JSON.stringify(p) !== JSON.stringify(c)) ignoredProjects.push({ id: c.id, name: c.name || '', owner: c.pmName || '' }); return c; }
+      if (p && typeof p === 'object') { if (c.pmUserId == null) delete p.pmUserId; else p.pmUserId = c.pmUserId; if (c.pmName == null) delete p.pmName; else p.pmName = c.pmName; }
+      return p;
+    });
+  }
   const next = Object.assign({}, cur);
   for (const k of MANAGER_KEYS) {
     if (k === 'settings') continue;
@@ -118,7 +131,7 @@ function applyWritePolicy(incoming, cur, role) {
   protectOpsEmail(next, cur, role);
   protectContract(next, cur, role);
   const ignoredKeys = Object.keys(incoming).filter(k => !MANAGER_KEYS.includes(k) && !BUILDER_ONLY_WRITE.includes(k));
-  return { next, ignoredKeys };
+  return { next, ignoredKeys, ignoredProjects };
 }
 
 // ---- change measurement -----------------------------------------------------
