@@ -85,4 +85,37 @@ function pmBoard(board, users){
   const tot = rows.reduce((t, o) => { ['active', 'contract', 'billed', 'committed', 'margin', 'coOpenCount', 'coOpenAmt'].forEach(k => { t[k] += o[k]; }); return t; }, { active: 0, contract: 0, billed: 0, committed: 0, margin: 0, coOpenCount: 0, coOpenAmt: 0 });
   return { rows, company: fin(Object.assign({ id: 0, name: 'Company', projects: [] }, tot)) };
 }
-module.exports = { periodFor, estimatorBoard, pmBoard, futureBoard, trendFor };
+// The Owner Dashboard timeline: money only. 49 months centred on today (2 years back, the current month, 2 years ahead).
+// Past: bids submitted, awarded and billed (pay apps sent) by month. Ahead: won work by start month, and what open bids are likely worth by the month they are due.
+function timelineBoard(rows, board, todayIso){
+  const months = []; let y = +todayIso.slice(0, 4), m = +todayIso.slice(5, 7) - 24;
+  while(m < 1){ m += 12; y--; }
+  for(let i = 0; i < 49; i++){ months.push(y + '-' + String(m).padStart(2, '0')); m++; if(m === 13){ m = 1; y++; } }
+  const cur = todayIso.slice(0, 7), z = () => months.map(() => 0), idx = d => d ? months.indexOf(String(d).slice(0, 7)) : -1;
+  const bids = z(), awarded = z(), billed = z(), wonStart = z(), open = z();
+  let won$ = 0, lost$ = 0, outAmt = 0, outCount = 0, drafts = 0, undated = 0;
+  for(const b of rows){
+    if(b.status === 'Legacy' || b.status === 'No Bid') continue;
+    const a = Number(b.amount) || 0;
+    if(['Bidding', 'Won', 'Lost'].includes(b.status)){ const i = idx(b.bid_submitted); if(i >= 0) bids[i] += a; }
+    if(b.status === 'Won'){ won$ += a; const i = idx(b.decided_on); if(i >= 0) awarded[i] += a;
+      const sd = b.start_date ? String(b.start_date).slice(0, 10) : ''; if(!sd) undated += a; else { const j = idx(sd); if(sd > todayIso && j >= 0) wonStart[j] += a; } }
+    if(b.status === 'Lost') lost$ += a;
+    if(b.status === 'Bidding'){ outAmt += a; outCount++; const bd = b.bid_due ? String(b.bid_due).slice(0, 10) : ''; let j = idx(bd); const nx = Math.min(months.length - 1, months.indexOf(cur) + 1); if(j <= months.indexOf(cur) || j >= months.length) j = nx; open[j] += a; }
+    if(b.status === 'Draft') drafts++;
+  }
+  const rate = (won$ + lost$) > 0 ? won$ / (won$ + lost$) : 0, expected = open.map(v => r2(v * rate));
+  let toBill = 0;
+  for(const p of ((board && board.projects) || [])){
+    if(!p || !p.money) continue;
+    for(const a of (p.money.payApps || [])){ if(!a || a.void || !a.submitted) continue; const i = idx(a.submitted); if(i >= 0) billed[i] += Number(a.amount) || 0; }
+  }
+  try{ const c = pmBoard(board || { projects: [] }, []).company; toBill = Math.max(0, c.contract - c.billed); }catch(e){}
+  const ci = months.indexOf(cur), pi = ci - 1;
+  const fut = months.map((_, i) => i > ci ? r2(wonStart[i]) : null), cut = i => i <= ci;
+  return { today: todayIso, months, curIndex: ci,
+    past: { bids: bids.map((v, i) => cut(i) ? r2(v) : null), awarded: awarded.map((v, i) => cut(i) ? r2(v) : null), billed: billed.map((v, i) => cut(i) ? r2(v) : null) },
+    ahead: { won: fut, expected: expected.map((v, i) => i > ci ? v : null) },
+    tiles: { billedLastMonth: r2(billed[pi] || 0), toBill: r2(toBill), wonAhead: r2(wonStart.reduce((a, v, i) => a + (i > ci ? v : 0), 0)), outAmt: r2(outAmt), outCount, drafts, winRate: rate ? Math.round(rate * 1000) / 10 : null, undated: r2(undated) } };
+}
+module.exports = { timelineBoard, periodFor, estimatorBoard, pmBoard, futureBoard, trendFor };

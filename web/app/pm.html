@@ -8572,11 +8572,12 @@ function renderProjects(){
     ${statuses.map(s => `<button class="btn small ${projectFilter===s?'primary':''}" data-filter="${s}">${s==='all'?'All':s}</button>`).join('')}
   </div>
   <div class="panel"><div class="panel-body" style="padding:0;">
-    ${list.length ? `<table class="responsive-table"><thead><tr><th>Project</th><th>Location</th><th>Status</th><th>Start</th><th>End</th><th>Assigned Crew</th><th>Crew Needed</th><th></th></tr></thead><tbody>
+    ${list.length ? `<div id="pBulk"></div><table class="responsive-table"><thead><tr><th style="width:32px"><input type="checkbox" id="pSelAll" aria-label="Select all projects shown" ${list.length && list.every(p => PSEL.has(p.id)) ? 'checked' : ''}></th><th>Project</th><th>Location</th><th>Status</th><th>Start</th><th>End</th><th>Assigned Crew</th><th>Crew Needed</th><th></th></tr></thead><tbody>
       ${list.map(p => {
         const isPhased = p.phases && p.phases.length;
         const summary = getProjectDisplaySummary(p);
         return `<tr>
+          <td data-label=""><input type="checkbox" data-psel="${esc(p.id)}" aria-label="Select ${esc(p.name || 'project')}" ${PSEL.has(p.id) ? 'checked' : ''}></td>
           <td>
             <div style="display:flex; align-items:center; gap:7px;">
               <span class="proj-issue-dot" data-cal-bar="${p.id}" style="background:${activeIssueCount(p) ? cssVar('--status-delayed') : cssVar('--ok')};" title="${activeIssueCount(p) ? activeIssueCount(p)+' issue(s) — click to review' : 'No conflicts — click to review'}"></span>
@@ -8640,6 +8641,7 @@ function renderProjects(){
   `;
 }
 
+const PSEL = new Set();   // projects ticked on the Projects list
 function openProjectModal(id, offcanvas, returnToPersonId, prefill){
   const p = id ? DATA.projects.find(x=>x.id===id) : null;
   const isNew = !p;
@@ -14299,6 +14301,33 @@ function wireCommon(){
   if(VIEW==='dashboard'){ const vb = document.getElementById('voiceModeBtn'); if(vb) vb.onclick = openVoiceMode; }
   document.querySelectorAll('[data-edit-proj]').forEach(b => b.onclick = () => openProjectModal(b.dataset.editProj));
   if(VIEW==='projects') wireClosedProjects();
+  { // tick boxes + bulk bar on the Projects list (same as Estimator > Bids)
+    const shown = Array.from(document.querySelectorAll('[data-psel]')).map(c => c.dataset.psel);
+    const draw = () => {
+      const bar = document.getElementById('pBulk'); if(!bar) return;
+      PSEL.forEach(id => { if(!DATA.projects.some(p => p.id === id)) PSEL.delete(id); });
+      const n = PSEL.size, all = document.getElementById('pSelAll'); if(all) all.checked = shown.length > 0 && shown.every(id => PSEL.has(id));
+      bar.innerHTML = n ? `<div style="display:flex;gap:10px;align-items:center;padding:8px 14px;background:#fff7e0;border-bottom:1px solid var(--line)"><b>${n} selected</b><button class="btn small danger" id="pSelDel" type="button">${PM_MODE ? 'Request removal' : 'Delete'}</button><button class="btn small ghost" id="pSelClr" type="button">Clear</button></div>` : '';
+      const c = document.getElementById('pSelClr'); if(c) c.onclick = () => { PSEL.clear(); document.querySelectorAll('[data-psel]').forEach(x => x.checked = false); draw(); };
+      const d = document.getElementById('pSelDel'); if(d) d.onclick = async () => {
+        const chosen = DATA.projects.filter(p => PSEL.has(p.id)); if(!chosen.length) return;
+        const names = chosen.map(p => '"' + (p.name || 'untitled') + '"').join(', ');
+        if(PM_MODE){
+          const note = await askForNote('Request removal', 'Deleting isn\'t available with this login. This sends a request to the Owner to remove ' + chosen.length + ' project' + (chosen.length === 1 ? '' : 's') + ': ' + names + '.');
+          if(note === null) return;
+          try{ const res = await authFetch(`${BACKEND_URL}/api/requests`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'removal', text: ('Please remove these projects: ' + names + (note ? '\n' + note : '')).slice(0, 2000) }) });
+            await customAlert(res.ok ? 'Sent. The Owner will see your request.' : "That didn't go through. Please try again."); if(res.ok){ PSEL.clear(); render(); } }catch(e){ await customAlert("Couldn't reach the server. Please try again."); }
+          return;
+        }
+        if(await customConfirm('Delete ' + chosen.length + ' project' + (chosen.length === 1 ? '' : 's') + '? ' + names + '\n\nThis cannot be undone.')){
+          DATA.projects = DATA.projects.filter(p => !PSEL.has(p.id)); PSEL.clear(); saveData(); render();
+        }
+      };
+    };
+    document.querySelectorAll('[data-psel]').forEach(c => c.onchange = () => { if(c.checked) PSEL.add(c.dataset.psel); else PSEL.delete(c.dataset.psel); draw(); });
+    const all = document.getElementById('pSelAll'); if(all) all.onchange = () => { shown.forEach(id => { if(all.checked) PSEL.add(id); else PSEL.delete(id); }); document.querySelectorAll('[data-psel]').forEach(x => x.checked = all.checked); draw(); };
+    draw();
+  }
   document.querySelectorAll('[data-delete-proj]').forEach(b => b.onclick = async () => {
     const proj = DATA.projects.find(p=>p.id===b.dataset.deleteProj);
     if(!proj) return;

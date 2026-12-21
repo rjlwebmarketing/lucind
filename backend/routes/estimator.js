@@ -987,6 +987,11 @@ router.get('/future', R, ownerOnly, wrap(async (req, res) => {
   const { board } = await handoff.readBoard(); const pmc = lbLib.pmBoard(board, []).company; out.pm = { toBill: Math.max(0, pmc.contract - pmc.billed), contract: pmc.contract, billed: pmc.billed };
   res.json(out);
 }));
+router.get('/timeline', R, ownerOnly, wrap(async (req, res) => {
+  const [rows] = await pool.query('SELECT status, amount, start_date, bid_submitted, decided_on, bid_due FROM est_bids WHERE deleted_at IS NULL AND archived = 0');
+  const { board } = await handoff.readBoard();
+  res.json(lbLib.timelineBoard(rows, board, today()));
+}));
 router.get('/pm-leaderboard', R, ownerOnly, wrap(async (req, res) => {
   const { board } = await handoff.readBoard();
   const [us] = await pool.query("SELECT DISTINCT u.id, u.name FROM users u WHERE u.status = 'active' AND (u.role_key = 'pm' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'pm'))");

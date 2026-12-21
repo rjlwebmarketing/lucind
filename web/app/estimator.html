@@ -995,7 +995,8 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
   .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-dim);margin-bottom:10px;align-items:center}
   .legend label{display:flex;align-items:center;gap:6px;cursor:pointer}.dot{width:12px;height:12px;border-radius:50%;display:inline-block;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
   #estMap{width:100%;height:calc(100vh - 150px);min-height:380px;border-radius:var(--radius);border:1px solid var(--line)}
-  .lockbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff7d6;border:1px solid #e6c84a;border-radius:10px;padding:10px 14px;margin:0 0 12px;color:#3d3300;font-size:13px}.lockbar.view{background:#eef2fb;border-color:#9db4ea;color:#12285c}.tag-vo,.tag-ed{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid #9db4ea;color:#12285c;margin-left:4px}.tag-ed{border-color:#e6c84a;color:#7a5b00;background:#fff7d6}
+  .selrow{cursor:pointer}.selrow:hover td{background:var(--panel-2,#f3f6f6)}.selrow.sel td{background:#e6eefb}.selrow:focus{outline:2px solid #2a78d6;outline-offset:-2px}
+.lockbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff7d6;border:1px solid #e6c84a;border-radius:10px;padding:10px 14px;margin:0 0 12px;color:#3d3300;font-size:13px}.lockbar.view{background:#eef2fb;border-color:#9db4ea;color:#12285c}.tag-vo,.tag-ed{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid #9db4ea;color:#12285c;margin-left:4px}.tag-ed{border-color:#e6c84a;color:#7a5b00;background:#fff7d6}
   .ro-note{font-size:12px;color:var(--text-dim);background:var(--panel-2);border-radius:8px;padding:8px 12px;margin-bottom:14px}
   .es-catchg{background:#FFF6DB;border:1px solid #E8C860;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .es-rp{display:flex;align-items:center;gap:4px;flex:none;margin-top:2px}.es-rt{color:var(--text-dim);font-size:12.5px}.es-rq{width:54px}.es-rpi{width:92px}.es-rq,.es-rpi{border:1px solid var(--line);border-radius:8px;padding:3px 6px;font:inherit;font-size:12.5px;background:#fff}.es-rx{min-width:78px;text-align:right;font-size:13px}
@@ -1025,8 +1026,8 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.32.3"></script>
-<script src="/app/estimate-print.js?v=10.32.3"></script>
+<script src="/app/media.js?v=10.32.4"></script>
+<script src="/app/estimate-print.js?v=10.32.4"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1131,7 +1132,7 @@ async function refresh(first){
   if(first) setTimeout(dueReminders, 700);
 }
 setInterval(() => { if(!document.hidden) dueReminders(); }, 30 * 60 * 1000);
-const NAV = () => OWNER_MODE && isOwnerish() ? [['ov', 'Overview'], ['oest', 'Estimators'], ['opm', 'Project Managers'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['calendar', 'Calendar'], ['map', 'Map']].filter(Boolean) : [['dashboard', 'Dashboard'], ['bids', 'Bids'], has('estimator.customers') ? ['crm', 'CRM'] : null, ['analytics', 'Analytics'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['map', 'Map'], ['calendar', 'Calendar'], has('estimator.pricebook') ? ['catalog', 'Catalog'] : null].filter(Boolean);
+const NAV = () => OWNER_MODE && isOwnerish() ? [['ov', 'Dashboard'], ['oest', 'Estimators'], ['opm', 'Project Managers'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['calendar', 'Calendar'], ['map', 'Map']].filter(Boolean) : [['dashboard', 'Dashboard'], ['bids', 'Bids'], has('estimator.customers') ? ['crm', 'CRM'] : null, ['analytics', 'Analytics'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['map', 'Map'], ['calendar', 'Calendar'], has('estimator.pricebook') ? ['catalog', 'Catalog'] : null].filter(Boolean);
 const ICON = { ov: '<path d="M3 12l9-9 9 9"/><path d="M5 10v10h14V10"/>', oest: '<circle cx="9" cy="8" r="3"/><path d="M3 20c.8-3 3-4.5 6-4.5s5.2 1.500 6 4.500"/><path d="M16 11h5M16 15h5"/>', opm: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', crm: '<path d="M4 4h13a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4z"/><path d="M4 4v16"/><circle cx="11.5" cy="10" r="2.5"/><path d="M7 16.5c.8-2 2.4-3 4.5-3s3.7 1 4.5 3"/>', analytics: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', catalog: '<path d="M4 4h16v4H4z"/><path d="M4 12h16v4H4z"/><path d="M4 20h16"/>', dashboard: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>', bids: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h6"/>', crew: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', map: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>', calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' };
 function quotaWidget(){
   // Same box as Logistics Health in the PM: big figure, label under it, small grey line under that. Not clickable.
@@ -1143,6 +1144,23 @@ function quotaWidget(){
   w.onclick = () => { VIEW = 'analytics'; OPEN_BID = null; closeNav(); render(); }; w.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); w.onclick(); } };
   w.innerHTML = `<div class="grade-letter" style="color:var(--ok)">${moneyShort(q.bidThisMonth)}</div><div class="lbl">Monthly Bid Total</div><div class="grade-detail">${q.company ? 'Company · ' : ''}Conversion rate ${q.conversion == null ? '—' : q.conversion.toFixed(1) + '%'}</div>`;
 }
+// Browser Back / Forward: each screen, open bid and open Estimator is a history step.
+const HIST = { skip: false, last: null };
+const histSnap = () => ({ app: 1, v: VIEW, b: OPEN_BID && OPEN_BID.id ? OPEN_BID.id : 0, of: OWNER_F || 0, ofn: OWNER_F_NAME || '', era: OE_ERA, per: OE_PER, dr: OD });
+function histSync(){
+  const sn = histSnap(), key = JSON.stringify(sn);
+  if(HIST.last === null){ try{ history.replaceState(sn, ''); }catch(e){} HIST.last = key; return; }
+  if(key === HIST.last) return; HIST.last = key;
+  if(!HIST.skip){ try{ history.pushState(sn, ''); }catch(e){} }
+}
+window.addEventListener('popstate', e => {
+  const s = e.state; if(!s || !s.app) return;
+  HIST.skip = true;
+  try{ VIEW = s.v; OWNER_F = s.of || 0; OWNER_F_NAME = s.ofn || ''; OE_ERA = s.era || OE_ERA; OE_PER = s.per || OE_PER; OD = s.dr || null;
+    if(s.b){ if(!(OPEN_BID && OPEN_BID.id === s.b)) openBid(s.b); else render(); } else { if(OPEN_BID) lockStop(); OPEN_BID = null; render(); }
+    HIST.last = JSON.stringify(histSnap());
+  }finally{ HIST.skip = false; }
+});
 function render(){
   $('#navList').innerHTML = NAV().map(([id, l]) => `<button data-view="${id}" class="${VIEW === id ? 'active' : ''}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[id]}</svg><span class="lbl">${l}</span></button>`).join('');
   $('#navList').querySelectorAll('button').forEach(b => b.onclick = () => { VIEW = b.dataset.view; OPEN_BID = null; closeNav(); render(); });
@@ -1150,8 +1168,9 @@ function render(){
   quotaWidget();
   try{ const nm = (NAV().find(n => n[0] === VIEW) || [0, 'Estimator'])[1]; document.title = nm + ' | Lucas Industrial'; if(window.parent !== window) window.parent.postMessage({ type: 'title', page: 'Estimator · ' + nm }, location.origin); }catch(e){}
   const m = $('#main'); m.classList.toggle('flush', VIEW === 'map' || VIEW === 'calendar'); m.style.cssText = '';
-  if(OPEN_BID && VIEW === 'bids') return bidPage(m);
+  if(OPEN_BID && (VIEW === 'bids' || (OWNER_MODE && VIEW === 'oest'))){ histSync(); return bidPage(m); }
   ({ dashboard, bids, analytics: analyticsView, ov: ownerOverview, oest: ownerEstimators, opm: ownerPms, crew, crm, map, calendar, catalog })[VIEW](m);
+  histSync();
 }
 
 // ---------- toasts: a reminder when a bid is due soon ----------
@@ -1245,7 +1264,7 @@ function anConversion(title, months, goal){
     g += `<rect class="hit" x="${L + band * i}" y="${T}" width="${band}" height="${ph + B - 6}" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}"/>`; });
   return `<div class="an-ch"><h4>${esc(title)}</h4><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${g}</svg></div>`;
 }
-function anPanels(){ return `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Bids, awards and conversion</h3><span id="anHead" style="margin-left:auto"></span></div><div class="panel-body" id="anBox"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`; }
+function anPanels(title){ return `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>${title || 'Bids, awards and conversion'}</h3><span id="anHead" style="margin-left:auto"></span></div><div class="panel-body" id="anBox"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`; }
 function sharedPanels(noPb){ return `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Customer history</h3><span class="hint" style="margin:0 0 0 auto">Company-wide, every Estimator</span></div><div class="panel-body" id="custAn"></div></div>
   ${noPb ? '' : `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Price Book: most bid and won</h3><span class="hint" style="margin:0 0 0 auto">Company-wide</span></div><div class="panel-body" id="pbAn"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`}
   <div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Tax watch by state</h3><span class="hint" style="margin:0 0 0 auto">Company-wide, every Estimator</span></div><div class="panel-body" id="twAn"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`; }
@@ -1255,10 +1274,36 @@ function analyticsView(el){
   analyticsPanel(); twAnalytics(); custAnalytics(); pbAnalytics();
 }
 // Owner tab > Overview: the whole company.
+const pmTotPanel = () => `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Project Managers: Company Total</h3></div><div class="panel-body" id="lbPmTot"></div></div>`;
 function ownerOverview(el){
   AN_WHO = 'all';
-  el.innerHTML = `<div class="page-head"><div><h2>Overview</h2></div></div><div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Looking ahead</h3><span class="hint" style="margin:0 0 0 auto">Won work is counted by its start date</span></div><div class="panel-body" id="oAhead"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>` + anPanels() + `<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Project Managers: company total</h3></div><div class="panel-body" id="lbPmTot"></div></div>` + sharedPanels(true);
-  analyticsPanel(); twAnalytics(); custAnalytics(); lbPm({ totalOnly: true }); oAhead();
+  el.innerHTML = `<div class="page-head"><div><h2>Dashboard</h2></div></div><div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Where we are</h3><span class="hint" style="margin:0 0 0 auto">Money: 2 years back, 2 years ahead</span></div><div class="panel-body" id="oTime"><div class="hint">Loading…</div></div></div><div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Looking ahead</h3><span class="hint" style="margin:0 0 0 auto">Won work is counted by its start date</span></div><div class="panel-body" id="oAhead"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>` + anPanels('Estimators: Bids, Awards and Conversion') + pmTotPanel() + sharedPanels(true);
+  analyticsPanel(); twAnalytics(); custAnalytics(); lbPm({ totalOnly: true }); oAhead(); oTimeline();
+}
+// Owner Dashboard: the money timeline. Today is the dashed line; history on the left, what is already coming on the right.
+async function oTimeline(){
+  const box = $('#oTime'); if(!box) return; let r; try{ r = await api('GET', '/timeline'); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
+  if(!$('#oTime')) return;
+  const W = 1000, H = 330, L = 56, R = 16, T = 32, B = 34, n = r.months.length, band = (W - L - R) / n, ph = H - T - B;
+  const all = [].concat(r.past.bids, r.past.awarded, r.past.billed, r.ahead.won, r.ahead.expected).filter(v => v != null);
+  const raw = Math.max(1000, ...all), mag = Math.pow(10, Math.floor(Math.log10(raw))), top = Math.ceil(raw / mag * 2) / 2 * mag || 1000;
+  const y = v => T + ph - (v / top) * ph, x = i => L + band * i + band / 2, ci = r.curIndex, dim = new Date(+r.today.slice(0, 4), +r.today.slice(5, 7), 0).getDate(), tx = L + band * (ci + (+r.today.slice(8, 10) - 0.5) / dim);
+  const mon = m => anMonthLong ? anMonthLong(m) : m, short = m => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m.slice(5, 7) - 1];
+  const line = (vals, color, dash, name) => { const pts = vals.map((v, i) => v == null ? null : [x(i), y(v), v, i]).filter(Boolean); if(!pts.length) return '';
+    return `<polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" ${dash ? 'stroke-dasharray="' + dash + '"' : ''} points="${pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')}"/>` +
+      pts.map(q => `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="2.8" fill="#fff" stroke="${color}" stroke-width="1.8"><title>${esc(name + ' · ' + short(r.months[q[3]]) + ' ' + r.months[q[3]].slice(0, 4) + ': ' + money(q[2]))}</title></circle>`).join(''); };
+  let g = '';
+  for(let k = 0; k <= 3; k++){ const v = top * k / 3; g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${k ? '#e3eaea' : '#9fb0b1'}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#6b7c7d">${v ? moneyShort(v) : '$0'}</text>`; }
+  g += `<rect x="${tx.toFixed(1)}" y="${T}" width="${(W - R - tx).toFixed(1)}" height="${ph}" fill="#eef3fb" opacity=".7"/>`;
+  r.months.forEach((m, i) => { if(i % 3 !== ci % 3) return; g += `<text x="${x(i).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#6b7c7d">${short(m)} ${m.slice(2, 4)}</text>`; });
+  g += `<text x="${L + 8}" y="${T + 14}" font-size="11" fill="#6b7c7d" font-weight="700">PAST</text><text x="${W - R - 8}" y="${T + 14}" font-size="11" fill="#2a5db0" font-weight="700" text-anchor="end">AHEAD</text>`;
+  g += line(r.past.billed, '#6250d6', '', 'Billed') + line(r.past.bids, '#2a78d6', '', 'Bids submitted') + line(r.past.awarded, '#1baf7a', '', 'Awarded') + line(r.ahead.won, '#1baf7a', '6 5', 'Won, starting') + line(r.ahead.expected, '#e6a100', '2 4', 'Expected from open bids');
+  g += `<line x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${T - 6}" y2="${T + ph}" stroke="#13302f" stroke-width="1.6" stroke-dasharray="5 4"/><rect x="${(tx - 26).toFixed(1)}" y="${T - 28}" width="52" height="18" rx="9" fill="#13302f"/><text x="${tx.toFixed(1)}" y="${T - 15}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">Today</text>`;
+  const t = r.tiles, tile = (b, l) => `<div class="an-tile"><b>${b}</b><span>${l}</span></div>`;
+  box.innerHTML = `<div class="an-tiles">${tile(moneyShort(t.billedLastMonth), 'Billed last month')}${tile(moneyShort(t.toBill), 'Still to bill on PM contracts')}${tile(moneyShort(t.wonAhead), 'Won, starts later')}${tile(moneyShort(t.outAmt), 'Out for bid · ' + t.outCount + ' submitted' + (t.drafts ? ' · ' + t.drafts + ' draft' + (t.drafts === 1 ? '' : 's') : ''))}</div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="Money timeline">${g}</svg>
+    <div class="an-key" style="display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;margin:8px 0 2px"><span><b style="color:#2a78d6">━</b> Bids submitted</span><span><b style="color:#1baf7a">━</b> Awarded · <b style="color:#1baf7a">╍</b> won, starting later</span><span><b style="color:#e6a100">┅</b> Expected from open bids${t.winRate != null ? ' (' + t.winRate + '% dollar win rate)' : ''}</span><span><b style="color:#6250d6">━</b> Billed (pay apps sent)</span></div>
+    <div class="hint" style="font-size:11.5px;margin-top:6px">Won work is placed by its start date, open bids by the month they are due, billing by the month the pay app was sent.${t.undated ? ' ' + money(t.undated) + ' of won work has no start date, so it is not on the chart.' : ''}</div>`;
 }
 async function oAhead(){
   const box = $('#oAhead'); if(!box) return; let r; try{ r = await api('GET', '/future'); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
@@ -1270,30 +1315,37 @@ async function oAhead(){
 // Owner tab > Estimators: the leaderboard, and a click on a name opens that person's numbers and bids.
 let OE_ERA = 'now', OE_PER = 'ytd';
 function ownerEstimators(el){
-  el.innerHTML = `<div class="page-head"><div><h2>Estimators</h2></div></div><div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Leaderboard</h3><span id="lbHead" style="margin-left:auto"></span></div><div class="panel-body"><div class="hint" id="oeNote" style="margin:0 0 8px"></div><div id="lbEst"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div></div><div id="oDrill"></div>`;
+  AN_WHO = 'all';
+  el.innerHTML = `<div class="page-head"><div><h2>Estimators</h2></div></div>${anPanels('Estimators: Bids, Awards and Conversion')}<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Leaderboard</h3><span id="lbHead" style="margin-left:auto"></span></div><div class="panel-body"><div class="hint" id="oeNote" style="margin:0 0 8px"></div><div id="lbEst"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div></div><div id="oDrill"></div>`;
   const hd = $('#lbHead'), note = { past: 'Past: pick a range; the last column is awarded dollars for each of the last 12 months.', now: 'Now: this month so far, and what is open today.', future: 'Future: work out for bid, and won work that has not started yet by when it starts. "Expected" is open bids × that person\'s own win rate (dollars).' };
   hd.innerHTML = `<div class="an-ctl">${['past', 'now', 'future'].map(k => `<button class="btn small ${OE_ERA === k ? 'primary' : ''}" data-era="${k}" type="button">${k[0].toUpperCase() + k.slice(1)}</button>`).join(' ')}<select id="oePer" aria-label="Range" style="${OE_ERA === 'past' ? '' : 'display:none'}">${[['month', 'This month'], ['last', 'Last month'], ['ytd', 'Year to date'], ['lastyear', 'Last year'], ['all', 'All time']].map(([v, l]) => `<option value="${v}" ${OE_PER === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
   $('#oeNote').textContent = note[OE_ERA];
   hd.querySelectorAll('[data-era]').forEach(b => b.onclick = () => { OE_ERA = b.dataset.era; ownerEstimators(el); });
   $('#oePer').onchange = e => { OE_PER = e.target.value; lbEst(); };
+  analyticsPanel();
+  if(OD) ownerDrill(OD.id, OD.name, true);
   if(OE_ERA === 'future') oeFuture(); else lbEst(OE_ERA === 'now' ? 'month' : OE_PER);
 }
 async function oeFuture(){
   const box = $('#lbEst'); if(!box) return; let r; try{ r = await api('GET', '/future'); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
   if(!$('#lbEst')) return;
-  const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ''}><td style="text-align:left">${co ? esc(o.name) : `<a href="#" data-who="${o.id}" data-wn="${esc(o.name)}">${esc(o.name)}</a>`}</td><td>${money(o.outAmt)} <small>(${o.outCount})</small></td><td>${money(o.wonAmt)}</td><td>${money(o.d30)}</td><td>${money(o.d90)}</td><td>${money(o.later)}</td><td>${o.expected == null ? '—' : money(o.expected)}${!co && o.winRate != null ? ` <small>at ${o.winRate}%</small>` : ''}</td></tr>`;
+  const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ` class="selrow${OD && String(OD.id) === String(o.id) ? ' sel' : ''}" data-who="${o.id}" data-wn="${esc(o.name)}" tabindex="0"`}><td style="text-align:left"><b>${esc(o.name)}</b></td><td>${money(o.outAmt)} <small>(${o.outCount})</small></td><td>${money(o.wonAmt)}</td><td>${money(o.d30)}</td><td>${money(o.d90)}</td><td>${money(o.later)}</td><td>${o.expected == null ? '—' : money(o.expected)}${!co && o.winRate != null ? ` <small>at ${o.winRate}%</small>` : ''}</td></tr>`;
   box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Estimator</th><th>Out for bid</th><th>Won, not started</th><th>Starts next 30 days</th><th>Starts 31-90 days</th><th>Starts later</th><th>Expected from pipeline</th></tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>${r.company.undated ? `<div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">${money(r.company.undated)} of won work has no start date and is left out.</div>` : ''}`;
-  box.querySelectorAll('[data-who]').forEach(a => a.onclick = e => { e.preventDefault(); ownerDrill(a.dataset.who, a.dataset.wn); });
+  box.querySelectorAll('[data-who]').forEach(a => { a.onclick = () => ownerDrill(a.dataset.who, a.dataset.wn); a.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); a.onclick(); } }; });
 }
 function ownerPms(el){
-  el.innerHTML = `<div class="page-head"><div><h2>Project Managers</h2></div></div><div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Leaderboard</h3><span class="hint" style="margin:0 0 0 auto">Active projects, margin before sales tax</span></div><div class="panel-body" id="lbPm"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`;
-  lbPm();
+  el.innerHTML = `<div class="page-head"><div><h2>Project Managers</h2></div></div>${pmTotPanel()}<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Leaderboard</h3><span class="hint" style="margin:0 0 0 auto">Active projects, margin before sales tax</span></div><div class="panel-body" id="lbPm"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`;
+  lbPm({ totalOnly: true }); lbPm();
 }
-function ownerDrill(id, name){
-  const d = $('#oDrill'); if(!d) return; AN_WHO = String(id);
-  d.innerHTML = `<div class="panel" style="margin-bottom:20px;border:2px solid var(--brand-blue,#2a78d6)"><div class="panel-head"><h3>${esc(name)}</h3><span style="margin-left:auto"><button class="btn small primary" id="oBids" type="button">Open ${esc(name.split(' ')[0])}'s bids</button></span></div><div class="panel-body"><div id="anHead" style="margin-bottom:8px"></div><div id="anBox"></div></div></div>`;
-  $('#oBids').onclick = () => { OWNER_F = Number(id); OWNER_F_NAME = name; VIEW = 'bids'; FILTER = 'all'; SEARCH = ''; BPAGE = 0; render(); };
-  analyticsPanel(); d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+let OD = null;   // the Estimator open under the leaderboard: { id, name }
+function ownerDrill(id, name, quiet){
+  const d = $('#oDrill'); if(!d) return; OD = { id: String(id), name }; AN_WHO = String(id); if(!quiet) histSync();
+  document.querySelectorAll('#lbEst .selrow').forEach(r => r.classList.toggle('sel', r.dataset.who === String(id)));
+  const mine = BIDS.filter(b => Number(b.ownerId) === Number(id) && !isShelved(b) && !b.mergedInto && !b.deleted).sort((a, b) => ({ Draft: 0, Bidding: 1, Won: 2, Lost: 3 }[a.status] ?? 4) - ({ Draft: 0, Bidding: 1, Won: 2, Lost: 3 }[b.status] ?? 4) || String(b.bidDue || '').localeCompare(String(a.bidDue || '')));
+  d.innerHTML = `<div class="panel" style="margin-bottom:20px;border:2px solid var(--brand-blue,#2a78d6)"><div class="panel-head"><h3>${esc(name)}</h3><span class="hint" style="margin:0 0 0 auto">${mine.length} bid${mine.length === 1 ? '' : 's'} · click one to open it (you can edit)</span></div><div class="panel-body"><div id="anHeadD" style="margin-bottom:8px"></div><div id="anBoxD"></div>
+    <h4 style="margin:18px 0 6px">${esc(name.split(' ')[0])}'s bids</h4>${mine.length ? `<table class="an-tbl"><thead><tr><th style="text-align:left">Project</th><th style="text-align:left">Status</th><th>Amount</th><th>Due</th><th>Job start</th><th style="text-align:left">Editing</th></tr></thead><tbody>${mine.slice(0, 60).map(b => `<tr class="selrow" data-ob="${b.id}" tabindex="0"><td style="text-align:left"><b>${esc(dispName(b))}</b></td><td style="text-align:left">${tag(b.status)}</td><td>${money(b.amount)}</td><td>${b.bidDue ? esc(fmtDate(b.bidDue)) : '—'}</td><td>${b.startDate ? esc(fmtDate(b.startDate)) : '—'}</td><td style="text-align:left">${LOCKS[b.id] ? `<span class="tag-ed">${esc(LOCKS[b.id].name)} editing</span>` : ''}</td></tr>`).join('')}</tbody></table>${mine.length > 60 ? `<div class="hint">Showing the first 60 of ${mine.length}.</div>` : ''}` : '<div class="hint" style="color:var(--text-dim)">No open bids.</div>'}</div></div>`;
+  d.querySelectorAll('[data-ob]').forEach(r => { r.onclick = () => openBid(Number(r.dataset.ob)); r.onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); r.onclick(); } }; });
+  analyticsPanel('D', String(id)); if(!quiet) d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 const pctS = v => v == null ? '—' : v + '%';
 function custAnalytics(){
@@ -1316,28 +1368,29 @@ async function lbEst(per){
   const box = $('#lbEst'); if(!box) return; let r; try{ r = await api('GET', '/leaderboard?period=' + (per || LB_PER)); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
   if(!$('#lbEst')) return;
   const allT = r.trend ? r.trend.months.map((_, i) => Object.values(r.trend.by).reduce((a, x) => a + x[i], 0)) : [];
-  const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ''}><td style="text-align:left">${co ? esc(o.name) : `<a href="#" data-who="${o.id}" data-wn="${esc(o.name)}">${esc(o.name)}</a>`}</td><td>${o.drafts} <small>${o.drafts ? '(' + money(o.draftAmt) + ')' : ''}</small></td><td>${o.bids}</td><td>${money(o.bidAmt)}</td><td>${o.won}</td><td>${money(o.wonAmt)}</td><td>${o.lost}</td><td>${pctS(o.conversion)}</td><td>${o.avgBid == null ? '—' : money(o.avgBid)}</td>${OE_ERA === 'past' ? `<td>${spark(co ? allT : ((r.trend && r.trend.by[o.id]) || []))}</td>` : ''}</tr>`;
+  const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ` class="selrow${OD && String(OD.id) === String(o.id) ? ' sel' : ''}" data-who="${o.id}" data-wn="${esc(o.name)}" tabindex="0"`}><td style="text-align:left"><b>${esc(o.name)}</b></td><td>${o.drafts} <small>${o.drafts ? '(' + money(o.draftAmt) + ')' : ''}</small></td><td>${o.bids}</td><td>${money(o.bidAmt)}</td><td>${o.won}</td><td>${money(o.wonAmt)}</td><td>${o.lost}</td><td>${pctS(o.conversion)}</td><td>${o.avgBid == null ? '—' : money(o.avgBid)}</td>${OE_ERA === 'past' ? `<td>${spark(co ? allT : ((r.trend && r.trend.by[o.id]) || []))}</td>` : ''}</tr>`;
   box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Estimator</th><th>Drafts</th><th>Submitted</th><th>$ Submitted</th><th>Won</th><th>$ Won</th><th>Lost</th><th>Conversion</th><th>Average bid</th>${OE_ERA === 'past' ? '<th>Awarded $, last 12 months</th>' : ''}</tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>
     <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">${esc(r.period.label)}. Drafts are today's (not dated). Submitted counts bids by their submit date; Won and Lost by decided date; conversion is dollars won ÷ dollars decided; average bid is $ Submitted ÷ Submitted. Click a name to see that person's numbers and open their bids (you can edit them).</div>`;
-  box.querySelectorAll('[data-who]').forEach(a => a.onclick = e => { e.preventDefault(); ownerDrill(a.dataset.who, a.dataset.wn); });
+  box.querySelectorAll('[data-who]').forEach(a => { a.onclick = () => ownerDrill(a.dataset.who, a.dataset.wn); a.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); a.onclick(); } }; });
 }
 async function lbPm(opt){
   const tot = opt && opt.totalOnly; const box = tot ? $('#lbPmTot') : $('#lbPm'); if(!box) return; let r; try{ r = await api('GET', '/pm-leaderboard'); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load (' + esc(e.message) + ').</div>'; return; }
   if(!box.isConnected) return; let open = null;
   const draw = () => {
     if(tot){ const c = r.company; box.innerHTML = `<div class="an-tiles"><div class="an-tile"><b>${c.active}</b><span>Active projects</span></div><div class="an-tile"><b>${moneyShort(c.contract)}</b><span>Contract value (incl. approved COs)</span></div><div class="an-tile"><b>${moneyShort(c.billed)}</b><span>Billed to date · ${pctS(c.pctBilled)}</span></div><div class="an-tile"><b>${pctS(c.marginPct)}</b><span>Margin before sales tax</span></div></div>`; return; }
-    const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : ''}><td style="text-align:left">${co || !o.projects.length ? esc(o.name) : `<a href="#" data-pm="${o.id}">${esc(o.name)}</a>`}</td><td>${o.active}</td><td>${money(o.contract)}</td><td>${money(o.billed)}</td><td>${pctS(o.pctBilled)}</td><td>${money(o.committed)}</td><td>${money(o.margin)} <small>(${pctS(o.marginPct)})</small></td><td>${o.coOpenCount ? o.coOpenCount + ' · ' + money(o.coOpenAmt) : '0'}</td></tr>`
+    const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : (o.projects.length ? ` class="selrow${open === o.id ? ' sel' : ''}" data-pm="${o.id}" tabindex="0"` : '')}><td style="text-align:left"><b>${esc(o.name)}</b></td><td>${o.active}</td><td>${money(o.contract)}</td><td>${money(o.billed)}</td><td>${pctS(o.pctBilled)}</td><td>${money(o.committed)}</td><td>${money(o.margin)} <small>(${pctS(o.marginPct)})</small></td><td>${o.coOpenCount ? o.coOpenCount + ' · ' + money(o.coOpenAmt) : '0'}</td></tr>`
       + (open === o.id && !co ? `<tr><td colspan="8" style="text-align:left;background:var(--bg-soft,#f6f8f8)">${o.projects.map(p => `${esc(p.name)} <small>${money(p.contract)}</small>`).join(' · ')} · <a href="/pm/">Open the PM board</a></td></tr>` : '');
     box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Project Manager</th><th>Active projects</th><th>Contract value</th><th>Billed to date</th><th>% billed</th><th>Sub deals</th><th>Margin</th><th>Open COs</th></tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>
     <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">Contract value includes approved change orders. Margin = (contract − sub deals) ÷ contract, before sales tax. "Unassigned" projects have no Project Manager yet.</div>`;
-    box.querySelectorAll('[data-pm]').forEach(a => a.onclick = e => { e.preventDefault(); open = open === Number(a.dataset.pm) ? null : Number(a.dataset.pm); draw(); });
+    box.querySelectorAll('[data-pm]').forEach(a => a.onclick = () => { open = open === Number(a.dataset.pm) ? null : Number(a.dataset.pm); draw(); });
   };
   draw();
 }
-async function analyticsPanel(){
-  const box = $('#anBox'); if(!box) return;
-  let r; try{ r = await api('GET', '/analytics?months=' + AN_MONTHS + (OWNER_MODE && isOwnerish() ? (AN_WHO === 'all' ? '&all=1' : '&userId=' + AN_WHO) : '')); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load analytics (' + esc(e.message) + ').</div>'; return; }
-  if(!$('#anBox')) return;
+async function analyticsPanel(sfx, who){
+  sfx = sfx || ''; who = who || AN_WHO;
+  const box = $('#anBox' + sfx); if(!box) return;
+  let r; try{ r = await api('GET', '/analytics?months=' + AN_MONTHS + (OWNER_MODE && isOwnerish() ? (who === 'all' ? '&all=1' : '&userId=' + who) : '')); }catch(e){ box.innerHTML = '<div class="hint" style="color:var(--text-dim)">Could not load analytics (' + esc(e.message) + ').</div>'; return; }
+  if(!$('#anBox' + sfx)) return;
   const t = r.totals, ms = r.months, d0 = ms.length ? anMonthLong(ms[0].month) : '', d1 = ms.length ? anMonthLong(ms[ms.length - 1].month) : '';
   const tile = (big, lbl) => `<div class="an-tile"><b>${big}</b><span>${lbl}</span></div>`;
   box.innerHTML = `<div class="an-tiles">${tile(moneyShort(t.bidAmt), 'Bid total · ' + t.bids + ' bid' + (t.bids === 1 ? '' : 's'))}${tile(moneyShort(t.wonAmt), 'Awarded · ' + t.won + ' award' + (t.won === 1 ? '' : 's'))}${tile(t.conversion == null ? '—' : t.conversion + '%', 'Conversion (dollars)' + (t.conversionByCount == null ? '' : ' · ' + t.conversionByCount + '% by count'))}${tile(t.avgBid == null ? '—' : moneyShort(t.avgBid), 'Average bid')}</div>
@@ -1346,10 +1399,10 @@ async function analyticsPanel(){
       ${anColumns('Awards per month ($)', ms, ms.map(m => m.wonAmt), moneyShort, m => anMonthLong(m.month) + ': ' + m.won + ' award' + (m.won === 1 ? '' : 's') + ', ' + money(m.wonAmt), AN_C.awards)}
       ${anConversion('Conversion by month (dollars won ÷ decided)', ms, QUOTA && QUOTA.convTarget)}</div>`}
     <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">${esc(d0)} to ${esc(d1)}. Bids count in the month they were submitted; awards and conversion in the month they were decided. Archived bids are included.</div>`;
-  const hd = $('#anHead'); hd.innerHTML = `<div class="an-ctl">${OWNER_MODE && r.canAll && VIEW === 'ov' ? '' : ''}${false ? `<select id="anScope" aria-label="Whose numbers"><option value="all" ${AN_WHO === 'all' ? 'selected' : ''}>Everyone</option>${(r.people || []).map(p => `<option value="${p.id}" ${String(AN_WHO) === String(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}<select id="anRange" aria-label="Time range">${[6, 12, 24].map(n => `<option value="${n}" ${n === AN_MONTHS ? 'selected' : ''}>Last ${n} months</option>`).join('')}</select><button class="btn small ghost" id="anTbl" type="button">${AN_TABLE ? 'Show charts' : 'Show table'}</button></div>`;
-  const sc = $('#anScope'); if(sc) sc.onchange = () => { AN_WHO = sc.value; analyticsPanel(); };
-  $('#anRange').onchange = e => { AN_MONTHS = Number(e.target.value); analyticsPanel(); };
-  $('#anTbl').onclick = () => { AN_TABLE = !AN_TABLE; analyticsPanel(); };
+  const hd = $('#anHead' + sfx); hd.innerHTML = `<div class="an-ctl">${OWNER_MODE && r.canAll && VIEW === 'ov' ? '' : ''}${false ? `<select id="anScope${sfx}" aria-label="Whose numbers"><option value="all" ${AN_WHO === 'all' ? 'selected' : ''}>Everyone</option>${(r.people || []).map(p => `<option value="${p.id}" ${String(AN_WHO) === String(p.id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}<select id="anRange${sfx}" aria-label="Time range">${[6, 12, 24].map(n => `<option value="${n}" ${n === AN_MONTHS ? 'selected' : ''}>Last ${n} months</option>`).join('')}</select><button class="btn small ghost" id="anTbl${sfx}" type="button">${AN_TABLE ? 'Show charts' : 'Show table'}</button></div>`;
+  const sc = $('#anScope' + sfx); if(sc) sc.onchange = () => { AN_WHO = sc.value; analyticsPanel(sfx, who); };
+  $('#anRange' + sfx).onchange = e => { AN_MONTHS = Number(e.target.value); analyticsPanel(sfx, who); };
+  $('#anTbl' + sfx).onclick = () => { AN_TABLE = !AN_TABLE; analyticsPanel(sfx, who); };
   let tip = $('#anTip'); if(!tip){ tip = document.createElement('div'); tip.id = 'anTip'; document.body.appendChild(tip); }
   const place = (e, el) => { const rc = el.getBoundingClientRect(); tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - 8, Math.max(8, rc.left + rc.width / 2 - tip.offsetWidth / 2)) + 'px'; tip.style.top = Math.max(8, rc.top - tip.offsetHeight - 6 + 40) + 'px'; };
   box.querySelectorAll('.hit').forEach(h => { const on = e => { tip.textContent = h.dataset.tip; tip.style.display = 'block'; place(e, h); }, off = () => { tip.style.display = 'none'; };
@@ -1641,7 +1694,7 @@ function closeModal(){ $('#modalBack').classList.remove('open'); }
 // ---------- bid page: the whole bid on its own screen (no popup). Cards can be dragged into any order; media is front and centre ----------
 let OPEN_BID = null, BID_TAB = 'estimate';
 let STAGED = [];
-function openBid(id, pool){ BID_TAB = id ? 'estimate' : 'overview'; if(!id) STAGED = []; OPEN_BID = { id: id || null, pool: pool || null, isNew: !id }; { const bb = id ? (pool || BIDS).find(x => x.id === id) : null; lockStart(bb); } VIEW = 'bids'; render(); window.scrollTo(0, 0); const m = $('#main'); if(m) m.scrollTop = 0; }
+function openBid(id, pool){ BID_TAB = id ? 'estimate' : 'overview'; if(!id) STAGED = []; OPEN_BID = { id: id || null, pool: pool || null, isNew: !id }; { const bb = id ? (pool || BIDS).find(x => x.id === id) : null; lockStart(bb); } if(!(OWNER_MODE && VIEW === 'oest')) VIEW = 'bids'; render(); window.scrollTo(0, 0); const m = $('#main'); if(m) m.scrollTop = 0; }
 function closeBid(){ lockStop(); OPEN_BID = null; loadLocks().then(() => { if(!OPEN_BID) render(); }); render(); }
 const LAYOUT_KEY = 'estBidLayout2', DEFAULT_ORDER = ['details', 'media', 'history'];
 let _layout = null;
@@ -2597,7 +2650,7 @@ async function catalog(el){
         box.innerHTML = '<div style="font-size:13px;margin-bottom:6px"><b>' + p.deletable + '</b> item(s) will be permanently deleted' + (p.keptInUse ? ' (' + p.keptInUse + ' used on bids will be kept)' : '') + '. This cannot be undone. Type DELETE to confirm.</div><input id="cEmptyIn" type="text" autocomplete="off" placeholder="Type DELETE" style="padding:6px 10px;border:1px solid var(--border,#d6d9de);border-radius:8px;font:inherit;font-size:13px;width:140px"> <button class="btn small" id="cEmptyGo" type="button" disabled>Delete forever</button> <button class="btn small ghost" id="cEmptyNo" type="button">Cancel</button><span id="cEmptyMsg" style="font-size:13px;margin-left:8px"></span>';
         const inp = $('#cEmptyIn'), go = $('#cEmptyGo'); inp.oninput = () => { go.disabled = inp.value.trim() !== 'DELETE'; }; $('#cEmptyNo').onclick = () => { box.innerHTML = ''; };
         go.onclick = async () => { go.disabled = true; try{ const r = await api('POST', '/catalog/trash/empty', { confirm: 'DELETE' }); await reload(); const b2 = $('#cEmptyBox'); if(b2) b2.innerHTML = '<span style="font-size:13px">' + r.deleted + ' item(s) deleted.</span>'; }catch(e){ $('#cEmptyMsg').textContent = 'Could not delete (' + (e && e.message || 'error') + ').'; go.disabled = false; } };
-      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.32.3 backend is deployed on Railway.</span>'; } };
+      }catch(e){ box.innerHTML = '<span style="font-size:13px;color:#b00020">Could not check the Trash (' + (e && e.message || 'error') + '). Make sure the v10.32.4 backend is deployed on Railway.</span>'; } };
     const nb = $('#cNew'); if(nb) nb.onclick = () => openForm('new');
     const cb = $('#cCats'); if(cb) cb.onclick = openCats;
     el.querySelectorAll('.cat-card[data-ed]').forEach(x => { x.onclick = () => openForm(Number(x.dataset.ed)); x.onkeydown = e => { if((e.key === 'Enter' || e.key === ' ') && e.target === x){ e.preventDefault(); openForm(Number(x.dataset.ed)); } }; });
