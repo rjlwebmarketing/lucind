@@ -885,6 +885,43 @@ router.post('/names/fix', W, builderOnly, wrap(async (req, res) => {
   res.json({ done, failed, projectsRenamed: onBoard });
 }));
 
+// ---------- Reassign work (Owner / Builder): move projects between PMs and bids between Estimators, one at a time or all at once ----------
+// Money credit: a bid's credit follows its owner until hand-off, then stays with the Estimator who handed it off. A PM's project money follows the PM who has it now (credit for a closed-out project locks to the closer).
+const activeEstimators = async () => (await pool.query("SELECT DISTINCT u.id, u.name FROM users u WHERE u.status = 'active' AND u.role_key <> 'builder' AND u.id NOT IN (SELECT user_id FROM user_roles WHERE role_key = 'builder') AND (u.role_key = 'estimator' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'estimator')) ORDER BY u.name"))[0].map(x => ({ id: Number(x.id), name: x.name }));
+router.get('/reassign/work', R, ownerOnly, wrap(async (req, res) => {
+  const uid = Number(req.query.userId) || 0;   // 0 = the projects that have no Project Manager yet
+  const board = (await handoff.readBoard()).board;
+  const projects = (board.projects || []).filter(p => p && !p.closed && p.status !== 'Completed' && (uid ? Number(p.pmUserId) === uid : !p.pmUserId)).map(p => ({ id: String(p.id), code: p.code || '', name: p.name || '', status: p.status || '' }));
+  const [bids] = uid ? await pool.query("SELECT id, name, status, amount, project_id, project_code FROM est_bids WHERE owner_id = ? AND deleted_at IS NULL AND merged_into IS NULL AND status IN ('Draft', 'Bidding', 'Won') ORDER BY id DESC", [uid]) : [[]];
+  res.json({ projects, bids: bids.map(b => ({ id: Number(b.id), code: b.project_code || '', name: b.name, status: b.status, amount: Number(b.amount) || 0, handedOff: !!b.project_id })), pms: await activePms(), estimators: await activeEstimators() });
+}));
+router.post('/reassign', W, ownerOnly, wrap(async (req, res) => {
+  const body = req.body || {}, pmT = await activePms(), esT = await activeEstimators();
+  const pmBy = new Map(pmT.map(u => [String(u.id), u])), esBy = new Map(esT.map(u => [String(u.id), u]));
+  const pmMap = {}, bad = [];
+  for(const m of (Array.isArray(body.projects) ? body.projects : []).slice(0, 300)){ const t = pmBy.get(String(m.toUserId)); if(!t){ bad.push('project ' + m.id + ': not an active Project Manager'); continue; } pmMap[String(m.id)] = t; }
+  const moved = Object.keys(pmMap).length ? await handoff.reassignProjects(pmMap, req.user.role_key === 'builder' ? 'builder' : 'owner') : [];
+  for(const c of moved){
+    await pool.query('INSERT INTO project_events (created_at, role, project_id, project_code, project_name, field, kind, old_value, new_value, user_id, user_name, user_username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [Date.now(), req.user.role_key === 'builder' ? 'builder' : 'owner', c.id, c.code, String(c.name).slice(0, 200), 'Project Manager', 'changed', c.from.name || '(none)', ('Reassigned to ' + c.to.name + ' by ' + req.user.name).slice(0, 480), req.user.id, String(req.user.name).slice(0, 120), req.user.username ? String(req.user.username).slice(0, 40) : null]).catch(e => console.error('[reassign] event failed', e.message));
+    try{ await notify({ kind: 'assigned', text: (c.name || 'A project') + ' was assigned to you by ' + req.user.name + '.', route: '/pm', toUser: c.to.id, from: req.user }); }catch(e){}
+    await audit(req.user, 'project.reassign', 'project', c.id, { from: c.from, to: c.to }, req.ip);
+  }
+  const bidsDone = [];
+  for(const m of (Array.isArray(body.bids) ? body.bids : []).slice(0, 500)){
+    const t = esBy.get(String(m.toUserId)); if(!t){ bad.push('bid ' + m.id + ': not an active Estimator'); continue; }
+    const [r] = await pool.query('SELECT id, name, owner_id, owner_name, project_id, status FROM est_bids WHERE id = ? AND deleted_at IS NULL', [Number(m.id) || 0]); if(!r.length) continue;
+    const b = r[0]; if(Number(b.owner_id) === Number(t.id)) continue;
+    await pool.query('UPDATE est_bids SET owner_id = ?, owner_name = ?, owner_username = (SELECT username FROM users WHERE id = ?), updated_at = ? WHERE id = ?', [t.id, t.name, t.id, Date.now(), b.id]);
+    await pool.query('UPDATE est_tasks SET user_id = ? WHERE bid_id = ? AND done = 0', [t.id, b.id]).catch(() => {});
+    await history(b.id, req.user, 'reassigned', { from: { id: b.owner_id == null ? null : Number(b.owner_id), name: b.owner_name || '' }, to: { id: t.id, name: t.name }, credit: b.project_id ? 'Money credit stays with the Estimator who handed it off' : 'Money credit moves with the bid' });
+    await audit(req.user, 'bid.reassign', 'bid', b.id, { from: b.owner_name || '', to: t.name }, req.ip);
+    try{ await notify({ kind: 'assigned', text: '"' + (b.name || 'A bid') + '" was assigned to you by ' + req.user.name + '.', route: '/estimator', toUser: t.id, from: req.user }); }catch(e){}
+    bidsDone.push(Number(b.id));
+  }
+  res.json({ ok: true, projectsMoved: moved.length, bidsMoved: bidsDone.length, skipped: bad });
+}));
+
 router.get('/demo-data', R, wrap(async (req, res) => { res.json(Object.assign({ canManage: isBuilderUser(req.user) }, await demoState())); }));
 router.post('/demo-data', W, wrap(async (req, res) => {
   if(!isBuilderUser(req.user)) return res.status(403).json({ error: 'forbidden' });
@@ -1018,6 +1055,9 @@ router.post('/bids/:id/clone', W, wrap(async (req, res) => {
   res.json({ bid });
 }));
 
+// Project Managers an Estimator can hand a project to (names only). A hybrid Estimator/PM is on the list too.
+const activePms = async () => (await pool.query("SELECT DISTINCT u.id, u.name FROM users u WHERE u.status = 'active' AND u.role_key <> 'builder' AND u.id NOT IN (SELECT user_id FROM user_roles WHERE role_key = 'builder') AND (u.role_key = 'pm' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'pm')) ORDER BY u.name"))[0].map(x => ({ id: Number(x.id), name: x.name }));
+router.get('/pms', R, wrap(async (req, res) => { res.json({ pms: await activePms(), me: Number(req.user.id) }); }));
 router.post('/bids/:id/handoff', W, bidGuard, wrap(async (req, res) => {
   const id = Number(req.params.id) || 0;
   const [b] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [id]);
@@ -1028,6 +1068,9 @@ router.post('/bids/:id/handoff', W, bidGuard, wrap(async (req, res) => {
   if(bid.project_id) return res.status(409).json({ error: 'already_handed_off', projectId: bid.project_id });
   { const std = composeName(bid.location_name, bid.store_number, bid.city, bid.state, bid.project_code); if(std && std !== bid.name){ await pool.query('UPDATE est_bids SET name = ?, updated_at = ? WHERE id = ?', [std, Date.now(), id]); await history(id, req.user, 'update', { name: { from: bid.name, to: std } }); bid.name = std; } }   // the project is always handed off under the standard name
   if(!String(bid.location_name || '').trim()) return res.status(409).json({ error: 'name_needed', message: 'Fill in the Location name (and Store #, City, State) on Overview & Files first. The project name is made from them so it reads the same in every branch.' });
+  const pmList = await activePms(), pmPick = pmList.find(x => String(x.id) === String((req.body || {}).pmUserId));
+  if(!pmList.length) return res.status(409).json({ error: 'no_pm', message: 'There is no active Project Manager yet. Add one in Admin first.' });
+  if(!pmPick) return res.status(409).json({ error: 'pm_needed', message: 'Choose which Project Manager this goes to.' });
   const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [id]);
   let doc = null; try{ doc = e.length ? JSON.parse(e[0].doc) : null; }catch(x){}
   if(!doc || !Array.isArray(doc.lines) || !doc.lines.length) return res.status(409).json({ error: 'no_estimate', message: 'Build the estimate first; its lines become the contract.' });
@@ -1040,6 +1083,7 @@ router.post('/bids/:id/handoff', W, bidGuard, wrap(async (req, res) => {
   if(Array.isArray(req.body && req.body.scopes) && req.body.scopes.length && !want.length) return res.status(400).json({ error: 'bad_scopes', message: 'None of those scopes are on the estimate.' });
   const contract = handoff.contractFrom(bid, doc, req.user.name, now, want.length ? want : null);
   const project = handoff.withSow(handoff.projectFrom(bid, contract, now), sow, req.user.name, now);
+  project.pmUserId = pmPick.id; project.pmName = pmPick.name; project.handedOffBy = req.user.name;   // the Estimator picks the PM; the PM page shows who handed it off
   { const sc = cleanSchedule(sow.schedule, await boardSkills().then(a => a.length ? a : undefined));   // the Estimator's Scope & Schedule becomes the project's schedule fields (the PM can still edit them)
     project.crewNeeded = sc.crewNeeded; if(sc.estimatedHours != null) project.estimatedHours = sc.estimatedHours; if(sc.manDays != null) project.manDays = sc.manDays;
     if(sc.requiredSkills.length) project.requiredSkills = sc.requiredSkills; if(sc.plannedStart) project.plannedStart = sc.plannedStart; if(sc.plannedEnd) project.plannedEnd = sc.plannedEnd; }
@@ -1047,10 +1091,10 @@ router.post('/bids/:id/handoff', W, bidGuard, wrap(async (req, res) => {
   try{ out = await handoff.addToBoard(project, req.user.role_key === 'builder' ? 'builder' : (req.user.role_key === 'owner' ? 'owner' : 'manager')); }
   catch(x){ if(x && x.status === 503) return res.status(503).json({ error: 'busy' }); throw x; }
   // claim the bid only if nobody else did meanwhile
-  const [u] = await pool.query('UPDATE est_bids SET project_id = ?, updated_at = ? WHERE id = ? AND project_id IS NULL', [out.projectId, now, id]);
-  await history(id, req.user, 'handoff', { projectId: out.projectId, code: out.code, lines: contract.lines.length, tasks: sow.tasks.length, total: contract.total, scopes: contract.scopes ? contract.scopes.map(x => x.scope) : undefined });
-  await audit(req.user, 'estimator.handoff', 'bid', id, { projectId: out.projectId, code: out.code, total: contract.total }, req.ip);
-  try{ await notify({ kind: 'handoff', text: (bid.name || 'A project') + ' was handed off from the Estimator (' + out.code + ').', route: '/pm', toPane: 'pm.projects', toLevel: 'write', from: req.user }); }catch(x){ console.error('handoff notify failed', x); }
+  const [u] = await pool.query('UPDATE est_bids SET project_id = ?, credit_user_id = COALESCE(credit_user_id, owner_id), updated_at = ? WHERE id = ? AND project_id IS NULL', [out.projectId, now, id]);   // the money credit locks to the Estimator who owns it now
+  await history(id, req.user, 'handoff', { projectId: out.projectId, code: out.code, pm: pmPick.name, lines: contract.lines.length, tasks: sow.tasks.length, total: contract.total, scopes: contract.scopes ? contract.scopes.map(x => x.scope) : undefined });
+  await audit(req.user, 'estimator.handoff', 'bid', id, { projectId: out.projectId, code: out.code, pm: pmPick.name, total: contract.total }, req.ip);
+  try{ if(Number(pmPick.id) !== Number(req.user.id)) await notify({ kind: 'handoff', text: (bid.name || 'A project') + ' was handed off to you by ' + req.user.name + ' (' + out.code + ').', route: '/pm', toUser: pmPick.id, from: req.user }); }catch(x){ console.error('handoff notify failed', x); }
   res.json({ ok: true, projectId: out.projectId, code: out.code, lines: contract.lines.length, total: contract.total, claimed: u.affectedRows === 1 });
 }));
 
@@ -1172,7 +1216,7 @@ router.get('/timeline', R, ownerOnly, wrap(async (req, res) => {
 }));
 router.get('/pm-leaderboard', R, ownerOnly, wrap(async (req, res) => {
   const { board } = await handoff.readBoard();
-  const [us] = await pool.query("SELECT DISTINCT u.id, u.name FROM users u WHERE u.status = 'active' AND (u.role_key = 'pm' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'pm'))");
+  const [us] = await pool.query("SELECT DISTINCT u.id, u.name FROM users u WHERE u.status = 'active' AND u.role_key <> 'builder' AND u.id NOT IN (SELECT user_id FROM user_roles WHERE role_key = 'builder') AND (u.role_key = 'pm' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'pm'))");
   res.json(lbLib.pmBoard(board, us.map(u => ({ id: Number(u.id), name: u.name }))));
 }));
 

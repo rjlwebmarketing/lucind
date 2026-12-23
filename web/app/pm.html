@@ -1078,7 +1078,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.33.6"></script>
+<script src="/app/media.js?v=10.33.7"></script>
 <script src="/app/compliance.js?v=10.5.0"></script>
 <script>
 /* =========================================================
@@ -1306,7 +1306,7 @@ const BACKEND_STORAGE = {
 let GATE_PASSED = false;
 let BUILDER_MODE = false;
 let OWNER_MODE = false;   // v16.1: the company owner (can delete, export, restore, change the Owner/PM codes)
-let HYBRID = false;       // an Estimator + PM login: may delete projects to the Trash (own or unassigned), never revive, never erase
+let HYBRID = false;       // an Estimator + PM login: may delete projects to the Trash (their own), never revive, never erase
 let PM_MODE = false;      // v16.1: the employee login (can add and edit, never delete)
 let LOADED_REVISION = 0;
 let STALE_DISMISSED = false;
@@ -3179,7 +3179,7 @@ function pmLockBar(body, d){
   let box = document.getElementById('pmLockBar'); if(!box){ box = document.createElement('div'); box.id = 'pmLockBar'; body.insertBefore(box, body.firstChild); }
   const bar = (txt, btns) => `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff7e0;color:#5a4300;border:1px solid #e0b84a;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:13px"><span>${txt}</span><span style="flex:1"></span>${btns || ''}</div>`;
   const m = PML.mode, h = PML.holder, a = PML.ask; let html = '';
-  if(m === 'view') html = bar('<b>View only.</b> This project belongs to ' + esc(d.pmName || 'another Project Manager') + '. You can read everything; only they (or the Owner) can change it.');
+  if(m === 'view') html = bar(d.pmUserId == null ? '<b>View only.</b> This project has no Project Manager yet. You can read everything; the Owner assigns one.' : '<b>View only.</b> This project belongs to ' + esc(d.pmName || 'another Project Manager') + '. You can read everything; only they (or the Owner) can change it.');
   else if(m === 'other' && h){ const asked = h.ask && GO_USER && Number(h.ask.userId) === Number(GO_USER.id);
     html = bar('<b>' + esc(h.name) + ' is editing this project.</b> You can read it; one person edits at a time.' + (asked ? ' <i>You asked ' + esc(h.name) + ' to hand it over.</i>' : ''), pmIsBoss() ? `<button class="btn small" id="pmlAsk" type="button" ${asked ? 'disabled' : ''}>Ask to take over</button><button class="btn small" id="pmlTake" type="button">Take over now</button>` : ''); }
   else if(m === 'tookover' && h) html = bar('<b>' + esc(h.name) + ' took over editing.</b> This project is now view-only here; anything you typed stays on screen but will not be saved.', '<button class="btn small" id="pmlReload" type="button">Reload</button>');
@@ -3204,13 +3204,23 @@ async function pmBeat(body, d){
 function pmLockSetup(d, isNew, body){
   pmLockStop();
   if(isNew || !d || !d.id) return;
+  // Who handed this project over, and who it belongs to (read-only; the Estimator picks the PM at hand-off).
+  { const src = (d.money && d.money.contract && d.money.contract.source) || {}, by = d.handedOffBy || src.handedOffBy || '', at = src.handedOffAt;
+    const first = body.querySelector('.row2');
+    if(first && (by || (d.pmName && !pmIsBoss()))){
+      const w = document.createElement('div'); w.className = 'field';
+      const when = at ? new Date(at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+      w.innerHTML = (by ? '<label>Handed off by</label><div style="padding:9px 0;font-weight:600">' + esc(by) + (when ? ' <span class="muted" style="font-weight:400">· ' + esc(when) + '</span>' : '') + ' <span class="muted" style="font-weight:400">(Estimator)</span></div>' : '')
+        + (!pmIsBoss() ? '<label>Project Manager</label><div style="padding:9px 0;font-weight:600">' + (d.pmName ? esc(d.pmName) : '<span class="muted" style="font-weight:400">Not assigned yet. The Owner assigns one.</span>') + '</div>' : '');
+      first.parentNode.insertBefore(w, first.nextSibling);
+    } }
   // The Owner / Builder choose which Project Manager a project belongs to.
   if(pmIsBoss()){
     const first = body.querySelector('.row2');
-    if(first){ const w = document.createElement('div'); w.className = 'field'; w.innerHTML = '<label>Assigned Project Manager</label><select id="f_pm"><option value="">Unassigned (any Project Manager can edit)</option></select><div class="hint">Only this person (and the Owner) can change the project; everyone can still see it.</div>'; first.parentNode.insertBefore(w, first.nextSibling);
+    if(first){ const w = document.createElement('div'); w.className = 'field'; w.innerHTML = '<label>Assigned Project Manager</label><select id="f_pm"><option value="">Unassigned (no Project Manager can edit yet)</option></select><div class="hint">Only this person (and the Owner) can change the project; everyone can still see it.</div>'; first.parentNode.insertBefore(w, first.nextSibling);
       authFetch(`${(window.GO_CONFIG && GO_CONFIG.API) || ''}/api/locks/pms/list`).then(r => r.json()).then(j => { const sel = document.getElementById('f_pm'); if(!sel) return; (j.pms || []).forEach(u => { const o = document.createElement('option'); o.value = u.id; o.textContent = u.name; sel.appendChild(o); }); if(d.pmUserId != null){ if(!(j.pms || []).some(u => Number(u.id) === Number(d.pmUserId))){ const o = document.createElement('option'); o.value = d.pmUserId; o.textContent = d.pmName || 'Former user'; sel.appendChild(o); } sel.value = String(d.pmUserId); } }).catch(() => {}); }
   }
-  const theirs = ROLE === 'pm' && d.pmUserId != null && GO_USER && Number(d.pmUserId) !== Number(GO_USER.id);
+  const theirs = ROLE === 'pm' && GO_USER && (d.pmUserId == null || Number(d.pmUserId) !== Number(GO_USER.id));
   PML.id = d.id;
   if(theirs){ PML.mode = 'view'; pmFreeze(body, true); pmLockBar(body, d); return; }
   PML.mode = 'pending';

@@ -1026,9 +1026,9 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.33.6"></script>
-<script src="/app/estimate-print.js?v=10.33.6"></script>
-<script src="/app/ar.js?v=10.33.6"></script>
+<script src="/app/media.js?v=10.33.7"></script>
+<script src="/app/estimate-print.js?v=10.33.7"></script>
+<script src="/app/ar.js?v=10.33.7"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1359,13 +1359,41 @@ function ownerPms(el){
   el.innerHTML = `<div class="page-head"><div><h2>Project Managers</h2></div></div>${pmTotPanel()}<div class="panel" style="margin-bottom:20px"><div class="panel-head"><h3>Leaderboard</h3><span class="hint" style="margin:0 0 0 auto">Active projects, margin before sales tax</span></div><div class="panel-body" id="lbPm"><div class="hint" style="color:var(--text-dim)">Loading…</div></div></div>`;
   lbPm({ totalOnly: true }); lbPm();
 }
+// ---------- Reassign work (Owner / Builder) ----------
+// From Owner > Project Managers / Estimators. Move one project or bid, or all of a person's open work at once (someone leaving, away, or overloaded).
+// Money credit: a bid's credit follows its owner until it is handed off, then stays with the Estimator who handed it off. Every move is logged on the project / bid and the new person is notified.
+async function reassignDialog(userId, name){
+  let W; try{ W = await api('GET', '/reassign/work?userId=' + Number(userId || 0)); }catch(e){ alert('Could not load (' + (e.message || 'error') + ').'); return; }
+  const back = document.createElement('div'); back.className = 'pk-back'; const close = () => back.remove();
+  const opts = (list, keep) => `<option value="">${esc(keep)}</option>${list.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}`;
+  const sect = (title, items, list, kind, keepLbl) => items.length ? `<div style="padding:10px 16px 2px;display:flex;gap:8px;align-items:center"><b style="flex:1">${title}</b><span class="hint" style="margin:0">Set all to</span><select data-all="${kind}" aria-label="Set all ${kind}">${opts(list, keepLbl)}</select></div>
+    ${items.map(i => `<div class="pk-it"><span class="nm">${esc(i.name)}<small>${esc(i.code || '')}${i.status ? ' · ' + esc(i.status) : ''}${i.amount ? ' · ' + money(i.amount) : ''}${i.handedOff ? ' · handed off (money credit stays with ' + esc(name || 'them') + ')' : ''}</small></span><select data-mv="${kind}:${esc(String(i.id))}" style="width:190px">${opts(list, keepLbl)}</select></div>`).join('')}` : '';
+  const keepFor = userId ? 'Keep with ' + (name || 'them') : 'Leave unassigned';
+  back.innerHTML = `<div class="pk" role="dialog" aria-label="Reassign"><div class="pk-h"><b style="flex:1;font-size:15px">${userId ? 'Reassign ' + esc(name) + '’s open work' : 'Assign projects that have no Project Manager'}</b><button class="btn small ghost" id="rsX" type="button">✕</button></div>
+    <div class="pk-list">${sect('Projects (Project Manager)', W.projects, W.pms, 'p', keepFor)}${sect('Bids (Estimator)', W.bids, W.estimators, 'b', keepFor)}${!W.projects.length && !W.bids.length ? '<div class="hint" style="padding:18px">Nothing open to move.</div>' : ''}</div>
+    <div class="pk-f"><span id="rsMsg" style="flex:1">Applies together. Each move is logged and the new person is notified. Open work only: closed projects stay with whoever held them.</span><button class="btn small" id="rsCancel" type="button">Cancel</button><button class="btn small primary" id="rsGo" type="button">Apply</button></div></div>`;
+  document.body.appendChild(back);
+  back.querySelector('#rsX').onclick = back.querySelector('#rsCancel').onclick = close;
+  back.querySelectorAll('[data-all]').forEach(a => a.onchange = () => back.querySelectorAll('[data-mv^="' + a.dataset.all + ':"]').forEach(x => { x.value = a.value; }));
+  back.querySelector('#rsGo').onclick = async () => {
+    const mv = [...back.querySelectorAll('[data-mv]')].filter(x => x.value).map(x => { const [k, id] = x.dataset.mv.split(':'); return { k, id, toUserId: Number(x.value) }; });
+    const m = back.querySelector('#rsMsg'); if(!mv.length){ m.textContent = 'Choose who each one should go to, or press Cancel.'; return; }
+    const proj = mv.filter(x => x.k === 'p').map(x => ({ id: x.id, toUserId: x.toUserId })), bids = mv.filter(x => x.k === 'b').map(x => ({ id: Number(x.id), toUserId: x.toUserId }));
+    if(!confirm('Reassign ' + proj.length + ' project' + (proj.length === 1 ? '' : 's') + ' and ' + bids.length + ' bid' + (bids.length === 1 ? '' : 's') + '?')) return;
+    m.textContent = 'Applying…'; back.querySelector('#rsGo').disabled = true;
+    try{ const r = await api('POST', '/reassign', { projects: proj, bids }); await refresh(); close(); showToast({ text: 'Moved ' + r.projectsMoved + ' project' + (r.projectsMoved === 1 ? '' : 's') + ' and ' + r.bidsMoved + ' bid' + (r.bidsMoved === 1 ? '' : 's') + (r.skipped && r.skipped.length ? ' (' + r.skipped.length + ' skipped)' : '') + '.', force: true }); if(VIEW === 'opm') ownerPms($('#main') || document.querySelector('main')); else if(VIEW === 'oest') ownerEstimators($('#main') || document.querySelector('main')); }
+    catch(e){ m.textContent = 'Could not apply (' + (e.message || 'error') + ').'; back.querySelector('#rsGo').disabled = false; }
+  };
+}
+
 let OD = null;   // the Estimator open under the leaderboard: { id, name }
 function ownerDrill(id, name, quiet){
   const d = $('#oDrill'); if(!d) return; OD = { id: String(id), name }; AN_WHO = String(id); if(!quiet) histSync();
   document.querySelectorAll('#lbEst .selrow').forEach(r => r.classList.toggle('sel', r.dataset.who === String(id)));
   const mine = BIDS.filter(b => Number(b.ownerId) === Number(id) && !isShelved(b) && !b.mergedInto && !b.deleted).sort((a, b) => ({ Draft: 0, Bidding: 1, Won: 2, Lost: 3 }[a.status] ?? 4) - ({ Draft: 0, Bidding: 1, Won: 2, Lost: 3 }[b.status] ?? 4) || String(b.bidDue || '').localeCompare(String(a.bidDue || '')));
-  d.innerHTML = `<div class="panel" style="margin-bottom:20px;border:2px solid var(--brand-blue,#2a78d6)"><div class="panel-head"><h3>${esc(name)}</h3><span class="hint" style="margin:0 0 0 auto">${mine.length} bid${mine.length === 1 ? '' : 's'} · click one to open it (you can edit)</span></div><div class="panel-body"><div id="anHeadD" style="margin-bottom:8px"></div><div id="anBoxD"></div>
+  d.innerHTML = `<div class="panel" style="margin-bottom:20px;border:2px solid var(--brand-blue,#2a78d6)"><div class="panel-head"><h3>${esc(name)}</h3><span class="hint" style="margin:0 0 0 auto">${mine.length} bid${mine.length === 1 ? '' : 's'} · click one to open it (you can edit)</span><button class="btn small" id="oReas" type="button" style="margin-left:10px">Reassign…</button></div><div class="panel-body"><div id="anHeadD" style="margin-bottom:8px"></div><div id="anBoxD"></div>
     <h4 style="margin:18px 0 6px">${esc(name.split(' ')[0])}'s bids</h4>${mine.length ? `<table class="an-tbl"><thead><tr><th style="text-align:left">Project</th><th style="text-align:left">Status</th><th>Amount</th><th>Due</th><th>Job start</th><th style="text-align:left">Editing</th></tr></thead><tbody>${mine.slice(0, 60).map(b => `<tr class="selrow" data-ob="${b.id}" tabindex="0"><td style="text-align:left"><b>${esc(dispName(b))}</b></td><td style="text-align:left">${tag(b.status)}</td><td>${money(b.amount)}</td><td>${b.bidDue ? esc(fmtDate(b.bidDue)) : '—'}</td><td>${b.startDate ? esc(fmtDate(b.startDate)) : '—'}</td><td style="text-align:left">${LOCKS[b.id] ? `<span class="tag-ed">${esc(LOCKS[b.id].name)} editing</span>` : ''}</td></tr>`).join('')}</tbody></table>${mine.length > 60 ? `<div class="hint">Showing the first 60 of ${mine.length}.</div>` : ''}` : '<div class="hint" style="color:var(--text-dim)">No open bids.</div>'}</div></div>`;
+  const rb = d.querySelector('#oReas'); if(rb) rb.onclick = () => reassignDialog(Number(id), name);
   d.querySelectorAll('[data-ob]').forEach(r => { r.onclick = () => openBid(Number(r.dataset.ob)); r.onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); r.onclick(); } }; });
   analyticsPanel('D', String(id)); if(!quiet) d.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -1401,10 +1429,11 @@ async function lbPm(opt){
   const draw = () => {
     if(tot){ const c = r.company; box.innerHTML = `<div class="an-tiles"><div class="an-tile"><b>${c.active}</b><span>Active projects</span></div><div class="an-tile"><b>${moneyShort(c.contract)}</b><span>Contract value (incl. approved COs)</span></div><div class="an-tile"><b>${moneyShort(c.billed)}</b><span>Billed to date · ${pctS(c.pctBilled)}</span></div><div class="an-tile"><b>${pctS(c.marginPct)}</b><span>Margin before sales tax</span></div></div>`; return; }
     const row = (o, co) => `<tr${co ? ' style="font-weight:700;border-top:2px solid var(--line,#ccc)"' : (o.projects.length ? ` class="selrow${open === o.id ? ' sel' : ''}" data-pm="${o.id}" tabindex="0"` : '')}><td style="text-align:left"><b>${esc(o.name)}</b></td><td>${o.active}</td><td>${money(o.contract)}</td><td>${money(o.billed)}</td><td>${pctS(o.pctBilled)}</td><td>${money(o.committed)}</td><td>${money(o.margin)} <small>(${pctS(o.marginPct)})</small></td><td>${o.coOpenCount ? o.coOpenCount + ' · ' + money(o.coOpenAmt) : '0'}</td></tr>`
-      + (open === o.id && !co ? `<tr><td colspan="7" style="text-align:left;background:var(--bg-soft,#f6f8f8)">${o.projects.map(p => `${esc(p.name)} <small>${money(p.contract)}</small>`).join(' · ')} · <a href="/pm/">Open the PM board</a></td></tr>` : '');
+      + (open === o.id && !co ? `<tr><td colspan="7" style="text-align:left;background:var(--bg-soft,#f6f8f8)">${o.projects.map(p => `${esc(p.name)} <small>${money(p.contract)}</small>`).join(' · ')} · <a href="/pm/">Open the PM board</a> · <button class="btn small primary" data-reassign="${o.id}" data-rn="${esc(o.name)}" type="button">${o.id ? 'Reassign…' : 'Assign…'}</button></td></tr>` : '');
     box.innerHTML = `<table class="an-tbl"><thead><tr><th style="text-align:left">Project Manager</th><th>Active projects</th><th>Contract value</th><th>Billed to date</th><th>% billed</th><th>Sub deals</th><th>Margin</th><th>Open COs</th></tr></thead><tbody>${r.rows.map(o => row(o)).join('')}${row(r.company, true)}</tbody></table>
     <div class="hint" style="font-size:11.5px;color:var(--text-dim);margin-top:8px">Contract value includes approved change orders. Margin = (contract − sub deals) ÷ contract, before sales tax. "Unassigned" projects have no Project Manager yet.</div>`;
     box.querySelectorAll('[data-pm]').forEach(a => a.onclick = () => { open = open === Number(a.dataset.pm) ? null : Number(a.dataset.pm); draw(); });
+    box.querySelectorAll('[data-reassign]').forEach(b => b.onclick = e => { e.stopPropagation(); reassignDialog(Number(b.dataset.reassign), b.dataset.rn); });
   };
   draw();
 }
@@ -2222,18 +2251,22 @@ async function handoffBox(b, el){
   }
   if(b.status !== 'Won' || b.archived || !h.hasEstimate){ box.innerHTML = ''; return; }
   const sc = h.scopes || [], multi = sc.length > 1, picked = new Set(sc.map(x => x.scope));
+  let PMS = null; try{ PMS = await api('GET', '/pms'); }catch(e){ PMS = { pms: [], me: null }; }
+  let pmPick = '';
   const draw = () => {
     const ch = multi ? sc.filter(x => picked.has(x.scope)) : sc, sub = multi ? ch.reduce((a, x) => a + x.subtotal, 0) : p.subtotal, tax = multi ? ch.reduce((a, x) => a + x.tax, 0) : p.tax, tot = sub + tax;
     const ready = !!(h.sow && h.sow.complete);
     box.innerHTML = `${multi ? '<div style="font-size:12px">Hands off the scopes marked Won.</div>' : ''}
       <div style="font-size:12px;margin:6px 0">Contract <b>${money(multi ? (Number(b.amount) || tot) : tot)}</b></div>
-      ${canWrite() ? `<button class="btn primary" id="hoGo" type="button" data-empty="${ch.length ? '0' : '1'}" style="width:100%" ${ch.length && ready ? '' : 'disabled'}>Hand Off</button>` : ''}`;
+      ${canWrite() ? `<div class="field" style="margin:8px 0"><select id="hoPm" style="width:100%" aria-label="Hand off to (Project Manager)"><option value="">Choose a Project Manager…</option>${(PMS.pms || []).map(u => `<option value="${u.id}" ${String(u.id) === pmPick ? 'selected' : ''}>${esc(u.name)}${Number(u.id) === Number(PMS.me) ? ' (me)' : ''}</option>`).join('')}</select>${(PMS.pms || []).length ? '' : '<div class="hint" style="font-size:11.5px;color:#B26A00">No active Project Manager yet. Add one in Admin.</div>'}</div><button class="btn primary" id="hoGo" type="button" data-empty="${ch.length ? '0' : '1'}" style="width:100%" ${ch.length && ready && pmPick ? '' : 'disabled'}>Hand Off</button>` : ''}`;
+    { const sel = $('#hoPm'); if(sel) sel.onchange = () => { pmPick = sel.value; const g = $('#hoGo'); if(g) g.disabled = !(ch.length && ready && pmPick); }; }
     const go = $('#hoGo'); if(go) go.onclick = async () => {
       const part = false;
-      if(!confirm('Hand off "' + (b.name || 'this bid') + '" to the Project Manager' + (part ? ' (' + ch.map(x => x.scope).join(', ') + ' only)' : '') + '? The estimate becomes the locked original contract.')) return;
+      const pmName = ((PMS.pms || []).find(u => String(u.id) === pmPick) || {}).name || 'the Project Manager';
+      if(!confirm('Hand off "' + (b.name || 'this bid') + '" to ' + pmName + (part ? ' (' + ch.map(x => x.scope).join(', ') + ' only)' : '') + '? The estimate becomes the locked original contract.')) return;
       go.disabled = true; go.textContent = 'Handing Off…';
-      try{ const r = await api('POST', '/bids/' + b.id + '/handoff', {}); b.projectId = r.projectId; await refresh(); }
-      catch(e){ go.disabled = false; go.textContent = 'Hand Off'; alert(e.message === 'sow_incomplete' ? 'Finish the Scope of Work first.' : e.message === 'busy' || e.status === 503 ? 'The board was busy. Nothing was created; try again.' : (e.message || 'Could not hand off.')); }
+      try{ const r = await api('POST', '/bids/' + b.id + '/handoff', { pmUserId: Number(pmPick) }); b.projectId = r.projectId; await refresh(); }
+      catch(e){ go.disabled = false; go.textContent = 'Hand Off'; alert(e.message === 'sow_incomplete' ? 'Finish the Scope of Work first.' : e.error === 'pm_needed' ? 'Choose which Project Manager this goes to.' : e.message === 'busy' || e.status === 503 ? 'The board was busy. Nothing was created; try again.' : (e.message || 'Could not hand off.')); }
     };
   };
   draw();

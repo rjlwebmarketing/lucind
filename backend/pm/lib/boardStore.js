@@ -139,14 +139,14 @@ function applyWritePolicy(incoming, cur, role, userId) {
     incoming.projects.forEach(p => { if (p && nm.has(String(p.id)) && nm.get(String(p.id)) !== undefined) p.name = nm.get(String(p.id)); });
   }
   if (role === 'builder') return { next: incoming, ignoredKeys: [], ignoredProjects: [] };
-  // A Project Manager changes only their own projects (or ones nobody has been assigned): everyone else's come back exactly as stored, and only the Owner / Builder can set who a project belongs to.
+  // A Project Manager changes only the projects assigned to them: everything else (other PMs' projects AND projects with no PM yet) comes back exactly as stored, and only the Owner / Builder can set who a project belongs to.
   const ignoredProjects = [];
   if (role === 'pm' && userId != null && Array.isArray(incoming.projects)) {
     const curBy = new Map((Array.isArray(cur.projects) ? cur.projects : []).map(p => [keyOf(p), p]));
     incoming.projects = incoming.projects.map(p => {
       const c = curBy.get(keyOf(p));
       if (!c) { if (p && typeof p === 'object') p.pmUserId = Number(userId); return p; }   // a project a PM creates is theirs
-      const mine = c.pmUserId == null || Number(c.pmUserId) === Number(userId);
+      const mine = c.pmUserId != null && Number(c.pmUserId) === Number(userId);
       if (!mine) { if (JSON.stringify(p) !== JSON.stringify(c)) ignoredProjects.push({ id: c.id, name: c.name || '', owner: c.pmName || '' }); return c; }
       if (p && typeof p === 'object') { if (c.pmUserId == null) delete p.pmUserId; else p.pmUserId = c.pmUserId; if (c.pmName == null) delete p.pmName; else p.pmName = c.pmName; }
       return p;

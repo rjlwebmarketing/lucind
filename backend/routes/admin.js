@@ -164,6 +164,13 @@ router.post('/users/bulk-google', W, wrap(async (req, res) => {
   res.json({ ok: true, switched, skipped });
 }));
 
+// How much open work a person still holds (shown before turning them off, so it can be moved first from Owner > Project Managers / Estimators).
+router.get('/users/:id/open-work', W, wrap(async (req, res) => {
+  const id = Number(req.params.id); let projects = 0, bids = 0;
+  try{ const b = (await require('../lib/handoff').readBoard()).board; projects = (b.projects || []).filter(p => p && !p.closed && p.status !== 'Completed' && Number(p.pmUserId) === id).length; }catch(e){}
+  try{ const [r] = await pool.query("SELECT COUNT(*) AS c FROM est_bids WHERE owner_id = ? AND deleted_at IS NULL AND merged_into IS NULL AND status IN ('Draft', 'Bidding', 'Won')", [id]); bids = Number(r[0].c) || 0; }catch(e){}
+  res.json({ projects, bids });
+}));
 router.post('/users/:id/disable', W, wrap(async (req, res) => {
   const id = Number(req.params.id);
   const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [id]); const u = rows[0];

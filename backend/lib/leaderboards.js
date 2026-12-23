@@ -19,10 +19,12 @@ function trendFor(rows, todayIso){
   for(let i = 0; i < 12; i++){ months.unshift(y + '-' + String(m).padStart(2, '0')); m--; if(m === 0){ m = 12; y--; } }
   const by = {};
   for(const b of rows){ if(b.status !== 'Won' || !b.decided_on) continue; const k = String(b.decided_on).slice(0, 7), i = months.indexOf(k); if(i < 0) continue;
-    const o = Number(b.owner_id) || 0; (by[o] = by[o] || months.map(() => 0))[i] += Number(b.amount) || 0; }
+    const o = Number(creditOf(b)) || 0; (by[o] = by[o] || months.map(() => 0))[i] += Number(b.amount) || 0; }
   return { months, by };
 }
 // Future: work out for bid, won but not started (by start date), and what the open bids are likely worth.
+// Money credit: follows the bid's owner until the bid is handed off; from hand-off on it stays with the Estimator who handed it off, even if the bid is reassigned later.
+const creditOf = b => b.credit_user_id != null ? b.credit_user_id : b.owner_id;
 function futureBoard(rows, people, todayIso){
   const d30 = addDays(todayIso, 30), d90 = addDays(todayIso, 90), name = new Map(people.map(p => [Number(p.id), p.name]));
   const by = new Map(), get = id => { const k = Number(id) || 0; if(!by.has(k)) by.set(k, { id: k, name: name.get(k) || (k ? 'Former user' : 'Unassigned'), outAmt: 0, outCount: 0, wonAmt: 0, d30: 0, d90: 0, later: 0, undated: 0, won$: 0, lost$: 0 }); return by.get(k); };
@@ -30,7 +32,7 @@ function futureBoard(rows, people, todayIso){
   const byMonth = {};
   for(const b of rows){
     if(b.status === 'Legacy' || b.status === 'No Bid') continue;
-    const o = get(b.owner_id), a = Number(b.amount) || 0;
+    const o = get(creditOf(b)), a = Number(b.amount) || 0;
     if(b.status === 'Won') o.won$ += a; if(b.status === 'Lost') o.lost$ += a;
     if(b.status === 'Bidding'){ o.outAmt += a; o.outCount++; }
     if(b.status === 'Won'){
@@ -53,8 +55,8 @@ function estimatorBoard(rows, people, per){
   people.forEach(p => { get(p.id).name = p.name; });
   for(const b of rows){
     if(b.status === 'Legacy' || b.status === 'No Bid') continue;
-    const o = get(b.owner_id), amt = Number(b.amount) || 0;
-    if(!o.name) o.name = b.owner_name || (b.owner_id == null ? 'Unassigned' : 'Former user');
+    const o = get(creditOf(b)), amt = Number(b.amount) || 0;
+    if(!o.name) o.name = (creditOf(b) == null ? 'Unassigned' : 'Former user');
     if(['Bidding', 'Won', 'Lost'].includes(b.status) && inRange(b.bid_submitted, per.from, per.to)){ o.bids++; o.bidAmt += amt; }
     if(b.status === 'Won' && inRange(b.decided_on, per.from, per.to)){ o.won++; o.wonAmt += amt; }
     if(b.status === 'Lost' && inRange(b.decided_on, per.from, per.to)){ o.lost++; o.lostAmt += amt; }

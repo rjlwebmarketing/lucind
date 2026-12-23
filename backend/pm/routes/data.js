@@ -103,12 +103,12 @@ router.post('/', requireAuth(), express.json({ limit: '5mb' }), wrap(async (req,
     const { next, ignoredKeys, ignoredProjects } = store.applyWritePolicy(structuredClone(parsed), cur, role, req.user && req.user.id);
     next.revision = curRev + 1; // the server owns the number; the page adopts the one we return
     const stamped = projects.stampBoard(cur, next, Date.now(), { codeQueue: await codes.forNewProjects(cur, next) }); // project IDs, change log rows, work history (server-owned)
-    // An Owner / Builder deleting a project moves it to the Trash, never erases it. A login holding both the Estimator and PM roles may do the same for projects that are theirs or unassigned (the others come back untouched); it can never revive or empty the Trash.
+    // An Owner / Builder deleting a project moves it to the Trash, never erases it. A login holding both the Estimator and PM roles may do the same for projects that are theirs (everyone else's, and unassigned ones, come back untouched); it can never revive or empty the Trash.
     const hybrid = role === 'pm' && editlock.isHybrid(req.user);
     if (hybrid) {
       const mineOnly = Number(req.user.id), keep = new Set((next.projects || []).map(p => String(p && p.id)));
       for (const c of (cur.projects || [])) {
-        if (!c || keep.has(String(c.id)) || c.pmUserId == null || Number(c.pmUserId) === mineOnly) continue;
+        if (!c || keep.has(String(c.id)) || Number(c.pmUserId) === mineOnly) continue;
         next.projects.push(c); ignoredProjects.push({ id: c.id, name: c.name || '', owner: c.pmName || '' });
       }
     }

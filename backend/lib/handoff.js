@@ -155,7 +155,7 @@ async function removeProjects(ids, role, who, opts){
     const onBoard = new Set(((cur.board && cur.board.projects) || []).map(p => String(p.id)));
     want.forEach(id => { if(!onBoard.has(id)) removed.push(id); });   // already in the Trash, or long gone: nothing left to delete
     if(!cur.row || ![...want].some(id => onBoard.has(id))) return { removed, kept };
-    if(only != null) (cur.board.projects || []).forEach(p => { if(want.has(String(p.id)) && p.pmUserId != null && Number(p.pmUserId) !== only){ want.delete(String(p.id)); kept.push({ id: String(p.id), why: 'it is assigned to another Project Manager' }); } });
+    if(only != null) (cur.board.projects || []).forEach(p => { if(want.has(String(p.id)) && Number(p.pmUserId) !== only){ want.delete(String(p.id)); kept.push({ id: String(p.id), why: p.pmUserId == null ? 'it has no Project Manager yet (the Owner assigns one)' : 'it is assigned to another Project Manager' }); } });
     if(![...want].some(id => onBoard.has(id))) return { removed, kept };
     const next = structuredClone(cur.board);
     next.projects = (next.projects || []).filter(p => !want.has(String(p.id)));
@@ -217,6 +217,24 @@ async function purgeProject(id, role){
   const e = new Error('busy'); e.status = 503; throw e;
 }
 
+// Owner / Builder: move projects to other Project Managers in one save. map: { projectId: { id, name } }. Returns [{ id, code, name, from, to }] for the ones that changed.
+async function reassignProjects(map, role){
+  const want = new Map(Object.entries(map || {}).map(([k, v]) => [String(k), v]));
+  if(!want.size) return [];
+  for(let attempt = 0; attempt < 4; attempt++){
+    const cur = await readBoard(); if(!cur.row) return [];
+    const next = structuredClone(cur.board), done = [];
+    (next.projects || []).forEach(p => { const t = want.get(String(p.id)); if(!t || Number(p.pmUserId) === Number(t.id)) return;
+      done.push({ id: String(p.id), code: p.code || '', name: p.name || '', from: { id: p.pmUserId == null ? null : Number(p.pmUserId), name: p.pmName || '' }, to: { id: Number(t.id), name: t.name } });
+      p.pmUserId = Number(t.id); p.pmName = t.name; });
+    if(!done.length) return [];
+    try{ await require('../pm/lib/boardStore').writeSnapshot(cur.row.data_json, cur.board, 'pre-reassign', role, true, 0); }catch(e){ console.error('[handoff] snapshot failed', e.message); }
+    next.revision = (Number.isInteger(cur.board.revision) ? cur.board.revision : 0) + 1;
+    const [r] = await pool.query('UPDATE board_data SET data_json = ?, revision = revision + 1 WHERE id = 1 AND revision = ?', [JSON.stringify(next), cur.row.revision]);
+    if(r.affectedRows === 1) return done;
+  }
+  const e = new Error('busy'); e.status = 503; throw e;
+}
 // Several at once (one backup, one save): erases these projects from the Trash for good. Returns the ids that were in the Trash.
 async function purgeProjects(ids, role){
   const want = new Set((ids || []).map(String).filter(Boolean));
@@ -232,4 +250,4 @@ async function purgeProjects(ids, role){
   const e = new Error('busy'); e.status = 503; throw e;
 }
 
-module.exports = { purgeProjects, renameProjects, purgeProject, reviveProject, removeProjects, moneyBlock, pricing, scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };
+module.exports = { reassignProjects, purgeProjects, renameProjects, purgeProject, reviveProject, removeProjects, moneyBlock, pricing, scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };

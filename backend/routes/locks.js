@@ -23,7 +23,7 @@ async function mayEdit(req, kind, rec){
     const { board } = await handoff.readBoard();
     const pr = (board.projects || []).find(x => String(x.id) === String(rec));
     if(!pr) return false;
-    return !pr.pmUserId || Number(pr.pmUserId) === Number(req.user.id);
+    return !!pr.pmUserId && Number(pr.pmUserId) === Number(req.user.id);   // a project with no PM yet is the Owner's / Builder's to assign; no PM can edit it
   }
   return false;
 }
@@ -46,7 +46,7 @@ router.post('/take', wrap(async (req, res) => { const k = pick(req); if(!k) retu
 // Project Managers a project can be assigned to (Owner / Builder, to fill the "Assigned PM" list).
 router.get('/pms/list', wrap(async (req, res) => {
   if(!editlock.isOwnerish(req.user)) return res.status(403).json({ error: 'owner_only' });
-  const [r] = await pool.query("SELECT DISTINCT u.id, u.name FROM users u WHERE u.status = 'active' AND (u.role_key = 'pm' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'pm')) ORDER BY u.name");
+  const [r] = await pool.query("SELECT DISTINCT u.id, u.name FROM users u WHERE u.status = 'active' AND u.role_key <> 'builder' AND u.id NOT IN (SELECT user_id FROM user_roles WHERE role_key = 'builder') AND (u.role_key = 'pm' OR u.id IN (SELECT user_id FROM user_roles WHERE role_key = 'pm')) ORDER BY u.name");
   res.json({ pms: r.map(x => ({ id: Number(x.id), name: x.name })) });
 }));
 // Who has what open right now (for the "Adam is editing" tags in lists). Anyone signed in may see this; it carries names and times only.
