@@ -1026,9 +1026,9 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.33.2"></script>
-<script src="/app/estimate-print.js?v=10.33.2"></script>
-<script src="/app/ar.js?v=10.33.2"></script>
+<script src="/app/media.js?v=10.33.3"></script>
+<script src="/app/estimate-print.js?v=10.33.3"></script>
+<script src="/app/ar.js?v=10.33.3"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1152,7 +1152,7 @@ async function refresh(first){
   if(first) setTimeout(dueReminders, 700);
 }
 setInterval(() => { if(!document.hidden) dueReminders(); }, 30 * 60 * 1000);
-const NAV = () => AR_MODE ? [['ardash', 'Dashboard'], ['arret', 'Retainage'], ['arcal', 'Calendar'], ['artasks', 'Tasks'], ['arcrm', 'Customers & GCs']] : OWNER_MODE && isOwnerish() ? [['ov', 'Dashboard'], ['oest', 'Estimators'], ['opm', 'Project Managers'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['calendar', 'Calendar'], ['map', 'Map']].filter(Boolean) : [['dashboard', 'Dashboard'], ['bids', 'Bids'], has('estimator.customers') ? ['crm', 'CRM'] : null, ['analytics', 'Analytics'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['map', 'Map'], ['calendar', 'Calendar'], has('estimator.pricebook') ? ['catalog', 'Catalog'] : null].filter(Boolean);
+const NAV = () => AR_MODE ? [['ardash', 'Dashboard'], ['arret', 'Retainage'], ['arcal', 'Calendar'], ['artasks', 'Tasks'], ['arcrm', 'Customers & GCs']] : OWNER_MODE && isOwnerish() ? [['ov', 'Dashboard'], ['oest', 'Estimators'], ['opm', 'Project Managers'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['calendar', 'Calendar'], ['map', 'Map']].filter(Boolean) : [['dashboard', 'Dashboard'], ['bids', 'Projects'], has('estimator.customers') ? ['crm', 'CRM'] : null, ['analytics', 'Analytics'], has('pm.people') ? ['crew', 'Crew & Subs'] : null, ['map', 'Map'], ['calendar', 'Calendar'], has('estimator.pricebook') ? ['catalog', 'Catalog'] : null].filter(Boolean);
 const ICON = { ov: '<path d="M3 12l9-9 9 9"/><path d="M5 10v10h14V10"/>', oest: '<circle cx="9" cy="8" r="3"/><path d="M3 20c.8-3 3-4.5 6-4.5s5.2 1.500 6 4.500"/><path d="M16 11h5M16 15h5"/>', opm: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', crm: '<path d="M4 4h13a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4z"/><path d="M4 4v16"/><circle cx="11.5" cy="10" r="2.5"/><path d="M7 16.5c.8-2 2.4-3 4.5-3s3.7 1 4.5 3"/>', analytics: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>', catalog: '<path d="M4 4h16v4H4z"/><path d="M4 12h16v4H4z"/><path d="M4 20h16"/>', dashboard: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>', bids: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h6"/>', crew: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>', map: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>', calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' };
 function quotaWidget(){
   // Same box as Logistics Health in the PM: big figure, label under it, small grey line under that. Not clickable.
@@ -1553,7 +1553,7 @@ function bids(el){
   const pool = (q ? BIDS.concat(BIDS_ARCH.filter(a => !BIDS.some(b => b.id === a.id))) : BIDS.filter(b => !isShelved(b))).filter(b => !b.mergedInto);
   const list = pool.filter(b => OWNER_F && !q ? Number(b.ownerId) === OWNER_F : true).filter(b => q ? bidMatch(b, q) : (FILTER === 'all' || (FILTER === 'drafts' ? b.status === 'Draft' : FILTER === 'submitted' ? b.status === 'Bidding' : FILTER === 'open' ? (b.status === 'Draft' || b.status === 'Bidding') : FILTER === 'awaiting' ? !!b.awaitingContract : b.status === FILTER)));
   const listS = sortBids(list);
-  el.innerHTML = `<div class="page-head"><div><h2>Bids</h2></div>${canWrite() ? '<button class="btn primary" id="newBid">+ New bid</button>' : ''}</div>
+  el.innerHTML = `<div class="page-head"><div><h2>Projects</h2></div>${canWrite() ? '<button class="btn primary" id="newBid">+ New project</button>' : ''}</div>
   ${canWrite() ? '' : '<div class="ro-note">You can look at bids but not change them.</div>'}
   ${OWNER_F ? `<div class="hint" style="margin:0 0 10px">Showing ${esc(OWNER_F_NAME)}'s bids only. <a href="#" id="ownerClr">Show everyone's</a>${OWNER_MODE ? ' · <a href="#" id="ownerBack">← Back to Estimators</a>' : ''}</div>` : ''}
   <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">${filters.map(([k, l]) => `<button class="btn small ${FILTER === k ? 'primary' : ''}" data-f="${k}">${l} <span style="opacity:.7">${cnt(k)}</span>${k === 'Won' && nAw ? ` <span style="opacity:.7">· ${nAw} need contract</span>` : ''}</button>`).join('')}<button class="btn small ${FILTER === 'archived' ? 'primary' : ''}" data-f="archived">Archive${nArch != null ? ` <span style="opacity:.7">${nArch}</span>` : ''}</button>

@@ -52,7 +52,7 @@ async function audit(event, req, role, detail){
 function wrap(fn){
   return (req, res) => Promise.resolve(fn(req, res)).catch(err => {
     console.error(`${req.method} ${req.originalUrl} failed`, err);
-    if(!res.headersSent) res.status(500).json({ error: 'server_error' });
+    if(!res.headersSent) res.status(500).json({ error: 'server_error', message: String((err && (err.code || err.message)) || 'unknown').slice(0, 160) });
   });
 }
 // IPv6 clients can rotate inside their /64, so those are keyed by prefix (used by the public proposal/intake rate limits).

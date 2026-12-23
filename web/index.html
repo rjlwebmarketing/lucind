@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-build" content="10.33.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
+<meta name="app-build" content="10.33.3"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{
@@ -106,6 +106,17 @@ function navTo(to, replace){
   history[replace ? 'replaceState' : 'pushState'](null, '', to); route();
 }
 window.addEventListener('popstate', route);
+// v10.33.2: the app inside the frame tells us which screen (and open bid) it is on, so a browser Reload comes back to the same place instead of the Dashboard.
+window.addEventListener('message', e => {
+  if(e.origin !== location.origin || !e.data || e.data.type !== 'view' || !FRAMED[parts().path]) return;
+  try{
+    const u = new URL(location.href);
+    if(e.data.view) u.searchParams.set('view', String(e.data.view)); else u.searchParams.delete('view');
+    if(e.data.bid) u.searchParams.set('bid', String(e.data.bid)); else u.searchParams.delete('bid');
+    const to = u.pathname + u.search;
+    if(to !== location.pathname + location.search) history.replaceState(history.state, '', to);
+  }catch(x){}
+});
 // Links inside the page change the address without reloading it.
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href^="/"]'); if(!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); navTo(a.getAttribute('href')); });
 // Old bookmarks and e-mailed links used #/something: turn them into the clean address once.
@@ -284,7 +295,7 @@ function shell(path){
   if(FRAMED[path]){
     if(!menuItem(path)) return el.innerHTML = '<div class="card">You do not have access to this section.</div>';
     el.style.padding = '0';
-    el.innerHTML = '<iframe id="appFrame" src="' + FRAMED[path] + (new URLSearchParams(location.search).get('view') ? '&view=' + encodeURIComponent(new URLSearchParams(location.search).get('view')) : '') + '" title="' + esc(menuItem(path).label) + '" style="border:0;width:100%;height:calc(100vh - 74px);display:block"></iframe>';
+    el.innerHTML = '<iframe id="appFrame" src="' + FRAMED[path] + (new URLSearchParams(location.search).get('view') ? '&view=' + encodeURIComponent(new URLSearchParams(location.search).get('view')) : '') + (new URLSearchParams(location.search).get('bid') ? '&bid=' + encodeURIComponent(new URLSearchParams(location.search).get('bid')) : '') + '" title="' + esc(menuItem(path).label) + '" style="border:0;width:100%;height:calc(100vh - 74px);display:block"></iframe>';
     return;
   }
   if(!level || level === 'none') return el.innerHTML = '<div class="card">You do not have access to this section.</div>';

@@ -103,12 +103,14 @@ function diffMoney(cur, next) {
 function moneyProblem(board) {
   const bad = (x, where) => `${where}: numbers must be ordinary amounts`;
   let problem = null;
-  function walk(v, where, depth) {
+  // Times are stored as milliseconds since 1970 (about 1.8e12), far above any dollar amount: a field named like a time (handedOffAt, createdAt, ...) may be that big. Money amounts keep the 1e11 ceiling.
+  const TIMEY = /(At|_at|Date|date|Time|time|Stamp|stamp)$/;
+  function walk(v, where, depth, key) {
     if (problem || depth > 8) return;
-    if (typeof v === 'number') { if (!Number.isFinite(v) || Math.abs(v) > 1e11) problem = bad(v, where); return; }
+    if (typeof v === 'number') { const cap = TIMEY.test(String(key || '')) ? 1e14 : 1e11; if (!Number.isFinite(v) || Math.abs(v) > cap) problem = bad(v, where); return; }
     if (typeof v === 'string') { if (v.length > 4000) problem = `${where}: text is too long`; return; }
-    if (Array.isArray(v)) { if (v.length > 500) problem = `${where}: too many entries`; v.forEach((x, i) => walk(x, where + '[' + i + ']', depth + 1)); return; }
-    if (isPlain(v)) for (const k of Object.keys(v)) walk(v[k], where + '.' + k, depth + 1);
+    if (Array.isArray(v)) { if (v.length > 500) problem = `${where}: too many entries`; v.forEach((x, i) => walk(x, where + '[' + i + ']', depth + 1, key)); return; }
+    if (isPlain(v)) for (const k of Object.keys(v)) walk(v[k], where + '.' + k, depth + 1, k);
   }
   for (const p of board.projects || []) {
     if (p && p.money !== undefined) {
