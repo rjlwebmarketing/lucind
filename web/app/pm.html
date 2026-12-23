@@ -1078,7 +1078,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.5.0"></script>
+<script src="/app/media.js?v=10.33.4"></script>
 <script src="/app/compliance.js?v=10.5.0"></script>
 <script>
 /* =========================================================
@@ -8521,7 +8521,7 @@ function openProjectModal(id, offcanvas, returnToPersonId, prefill){
       <div class="hint" id="f_docStatus">Photo or PDF from the estimator's handoff. Pulls project name, customer, location, target date if stated, and a scope note — status stays In Progress regardless of the document; you promote it to Green-lit once dates are firm. Review before saving.</div>
     </div>` : ''}
     <div class="row2">
-      <div class="field"><label>Project name</label><input id="f_name" value="${esc(d.name)}" placeholder="e.g. Costco #418 — Freezer Deck Steel"></div>
+      <div class="field"><label>Project name</label><input id="f_name" value="${esc(d.name)}" readonly style="background:var(--surface-2,#f2f4f4);cursor:not-allowed" title="The Estimator sets the project name (Location, Store #, City, State, Revision). It cannot be changed here."><div class="hint" style="font-size:11.5px;margin-top:4px">Set by the Estimator so it reads the same in every branch.</div></div>
       <div class="field"><label>Store #</label><input id="f_store" value="${esc(d.storeNumber||'')}" placeholder="e.g. 418"></div>
     </div>
     <div class="field"><label>Site address</label>

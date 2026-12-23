@@ -142,17 +142,23 @@ router.get('/', wrap(async (req, res) => {
   const a = await folderAccess(req, type, id);
   if(!a) return res.status(404).json({ error: 'not_found' });
   if(!a.view) return res.status(403).json({ error: 'forbidden' });
-  let rows;
+  let rows, ownBids = type === 'bid' ? [Number(id)] : [];
   if(type === 'project'){
     const [mine] = await pool.query('SELECT id FROM est_bids WHERE project_id = ?', [id]);
-    let bidIds = mine.map(x => Number(x.id)); for(const b of [...bidIds]) for(const x of await ancestorsOf(b)) if(!bidIds.includes(x)) bidIds.push(x);
+    ownBids = mine.map(x => Number(x.id)); let bidIds = mine.map(x => Number(x.id)); for(const b of [...bidIds]) for(const x of await ancestorsOf(b)) if(!bidIds.includes(x)) bidIds.push(x);
     [rows] = await pool.query(`SELECT m.*, b.name AS bid_name, b.project_code AS bid_code FROM media_files m LEFT JOIN est_bids b ON m.entity_type = 'bid' AND b.id = m.entity_id
       WHERE (m.entity_type = 'project' AND m.entity_id = ?)` + (bidIds.length ? ` OR (m.entity_type = 'bid' AND m.entity_id IN (${bidIds.map(() => '?').join(',')}))` : '') + ' ORDER BY m.uploaded_at DESC, m.id DESC', [id, ...bidIds]);
   }else if(type === 'bid'){
     const ids = [Number(id), ...(await ancestorsOf(id))];
     [rows] = await pool.query(`SELECT m.*, b.name AS bid_name, b.project_code AS bid_code FROM media_files m LEFT JOIN est_bids b ON b.id = m.entity_id WHERE m.entity_type = 'bid' AND m.entity_id IN (${ids.map(() => '?').join(',')}) ORDER BY m.uploaded_at DESC, m.id DESC`, ids);
   }else [rows] = await pool.query('SELECT m.*, NULL AS bid_name, NULL AS bid_code FROM media_files m WHERE m.entity_type = ? AND m.entity_id = ? ORDER BY m.uploaded_at DESC, m.id DESC', [type, id]);
-  res.json({ files: rows.map(f => shape(f, { fromBid: f.entity_type === 'bid' && (type === 'project' || String(f.entity_id) !== String(id)) ? (f.bid_name || 'Bid') : null, fromCode: f.entity_type === 'bid' && String(f.entity_id) !== String(id) ? (f.bid_code || '') : '' })), canAdd: a.add, canHide: isOwnerLike(req.user) || (type === 'person' && can(req, 'pm.people', 'write')), canShare: type === 'project' && can(req, 'pm.projects', 'write'), kinds: kindsFor(type), maxMb: MAX_MB });
+  // A clone's own copies (same stored file, its own row) and an older clone's ancestor files both show under "Legacy". An ancestor file already copied into the clone is not listed twice.
+  const isOwn = f => (f.entity_type === 'bid' && ownBids.includes(Number(f.entity_id))) || f.entity_type !== 'bid';
+  const haveStored = new Set(rows.filter(isOwn).map(f => f.stored_name));
+  rows = rows.filter(f => isOwn(f) || !haveStored.has(f.stored_name));
+  const legacy = f => !!f.legacy_from || (f.entity_type === 'bid' && !isOwn(f));
+  res.json({ files: rows.map(f => { const o = shape(f, { fromBid: f.entity_type === 'bid' && !isOwn(f) ? (f.bid_name || 'Bid') : null, fromCode: f.legacy_from || (f.entity_type === 'bid' && !isOwn(f) ? (f.bid_code || '') : '') });
+      if(legacy(f)){ o.origKind = o.kind; o.kind = 'Legacy'; } return o; }), canAdd: a.add, canHide: isOwnerLike(req.user) || (type === 'person' && can(req, 'pm.people', 'write')), canShare: type === 'project' && can(req, 'pm.projects', 'write'), kinds: kindsFor(type), maxMb: MAX_MB });
 }));
 
 router.post('/', express.raw({ type: () => true, limit: '25mb' }), wrap(async (req, res) => {

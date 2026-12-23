@@ -62,7 +62,7 @@
     function row(f, showKind){
       const mine = S.me === f.uploadedById;
       return `<div class="mp-r ${f.hidden ? 'mp-hid' : ''}"><div class="mp-ic" data-t="${f.id}">${ICON[f.ext] || '📎'}</div>
-        <div class="nm"><a data-o="${f.id}">${esc(f.name)}</a>${f.fromBid ? `<span class="mp-tag" title="${esc(f.fromBid)}">From ${esc(f.fromCode || 'bid')}</span>` : ''}${showKind && f.kind ? `<span class="mp-tag">${esc(f.kind)}</span>` : ''}${f.hidden ? '<span class="mp-tag" style="background:#ddd">Hidden</span>' : ''}
+        <div class="nm"><a data-o="${f.id}">${esc(f.name)}</a>${(f.fromBid || f.fromCode) ? `<span class="mp-tag" title="${esc(f.fromBid || 'The original bid')}">From ${esc(f.fromCode || 'bid')}</span>` : ''}${showKind && f.kind ? `<span class="mp-tag">${esc(f.kind)}</span>` : ''}${f.origKind && f.origKind !== 'Other' ? `<span class="mp-tag" style="background:#eee">${esc(f.origKind)}</span>` : ''}${f.hidden ? '<span class="mp-tag" style="background:#ddd">Hidden</span>' : ''}
         <small>${size(f.size)} · ${esc(f.uploadedBy || 'Unknown')} · ${when(f.uploadedAt)}${f.caption ? ' · ' + esc(f.caption) : ''}${f.hidden ? ` · hidden by ${esc(f.hiddenBy)}${f.hiddenReason ? ' (' + esc(f.hiddenReason) + ')' : ''}` : ''}</small></div>
         <button class="mp-b" data-d="${f.id}" type="button" title="Download">⬇</button>
         ${S.canShare && !f.hidden && f.source === 'project' ? (f.share && f.share.ok ? `<button class="mp-b" data-sh="${f.id}" type="button" title="Send this file to someone outside the company with a private link">Share</button>` : `<button class="mp-b" type="button" disabled style="opacity:.45" title="${esc((f.share && f.share.reason) || 'Not shareable')}">Share</button>`) : ''}

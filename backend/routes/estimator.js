@@ -24,9 +24,13 @@ const lbLib = require('../lib/leaderboards');
 async function bidGuard(req, res, next){
   try{
     const id = Number(req.params.id) || 0;
-    const [r] = await pool.query('SELECT owner_id, owner_name FROM est_bids WHERE id = ?', [id]);
+    const [r] = await pool.query('SELECT owner_id, owner_name, status FROM est_bids WHERE id = ?', [id]);
     if(!r.length) return res.status(404).json({ error: 'not_found' });
-    if(r[0].owner_id != null && !editlock.isOwnerish(req.user) && Number(r[0].owner_id) !== Number(req.user.id)) return res.status(403).json({ error: 'not_your_bid', ownerName: r[0].owner_name || '' });
+    if(r[0].owner_id != null && !editlock.isOwnerish(req.user) && Number(r[0].owner_id) !== Number(req.user.id)){
+      // An older (Legacy) bid is filed under Mike Lucas, but any Estimator may work through that list and mark each one Won or Lost. Nothing else on it is theirs to change.
+      if(r[0].status === 'Legacy' && (req.method === 'PATCH' || /\/scopes$/.test(req.path)) && req.user.role_key !== 'pm' && !(req.user.roles || []).every(x => x === 'pm')) req.legacyTriage = true;
+      else return res.status(403).json({ error: 'not_your_bid', ownerName: r[0].owner_name || '' });
+    }
     const held = await editlock.blockedBy('bid', id, req.user);
     if(held) return res.status(423).json({ error: 'locked', holder: held });
     next();
@@ -58,12 +62,8 @@ const FIELDS = {
 };
 // The project name is made, not typed, from the Overview fields: "<location> #<store> - <city>, <ST>". Every part but the location is optional, so a homeowner, a local business and a
 // big-box store all follow one rule: "Walmart #5057-238 - Murfreesboro, TN", "Acme Quarry - Dexter, MO", "John Smith - Nashville, TN", "Google Data Center".
-const composeName = (loc, store, city, state) => {
-  const l = String(loc || '').trim(), s_ = String(store || '').trim().replace(/^#\s*/, ''), c = String(city || '').trim(), t0 = String(state || '').trim(), t = normState(t0) || t0;
-  if(!l) return '';
-  const place = [c, t].filter(Boolean).join(', ');
-  return l + (s_ ? ' #' + s_ : '') + (place ? ' - ' + place : '');
-};
+const projectName = require('../lib/projectName');
+const composeName = projectName.compose;   // (loc, store, city, state, code): the one project name, same in every branch
 const DATE_KEYS = ['bidDue', 'bidSubmitted', 'decidedOn', 'startDate', 'endDate'];
 
 async function history(bidId, user, action, changes){
@@ -113,7 +113,6 @@ router.get('/bids', R, wrap(async (req, res) => {
 
 router.post('/bids', W, wrap(async (req, res) => {
   const b = req.body || {};
-  if(String(b.locationName || '').trim()) b.name = composeName(b.locationName, b.storeNumber, b.city, b.state);
   if(!b.name || !String(b.name).trim()) return res.status(400).json({ error: 'name_required' });
   if(DATE_KEYS.some(k => !dateOk(b[k]))) return res.status(400).json({ error: 'bad_date' });
   const status = b.status == null ? 'Draft' : b.status;
@@ -131,6 +130,7 @@ router.post('/bids', W, wrap(async (req, res) => {
   row.owner_id = owner.id; row.owner_name = owner.name; row.owner_username = owner.username || null;
   row.created_at = row.updated_at = Date.now();
   row.project_code = (await codes.nextCodes(1))[0];   // the company-wide project number, from the first moment the bid exists
+  if(String(b.locationName || '').trim()) row.name = composeName(b.locationName, b.storeNumber, b.city, b.state, row.project_code);   // name = Location #Store - City, ST · code
   const cols = Object.keys(row);
   const [ins] = await pool.query('INSERT INTO est_bids (' + cols.join(', ') + ') VALUES (' + cols.map(() => '?').join(', ') + ')', cols.map(c => row[c]));
   await history(ins.insertId, req.user, 'create', { name: row.name, amount: row.amount || 0, status });
@@ -143,11 +143,15 @@ router.patch('/bids/:id', W, bidGuard, wrap(async (req, res) => {
   const [r] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [Number(req.params.id)]);
   if(!r.length) return res.status(404).json({ error: 'not_found' });
   const cur = r[0], b = req.body || {};
+  if(req.legacyTriage && !(Object.keys(b).every(k => k === 'status') && ['Won', 'Lost'].includes(b.status))) return res.status(403).json({ error: 'not_your_bid', ownerName: cur.owner_name || '', message: 'You can mark an older bid Won or Lost; other changes belong to its estimator.' });
   if(DATE_KEYS.some(k => !dateOk(b[k]))) return res.status(400).json({ error: 'bad_date' });
   if(cur.project_id && ((b.startDate !== undefined && String(b.startDate || '') !== String(cur.start_date || '')) || (b.endDate !== undefined && String(b.endDate || '') !== String(cur.end_date || '')))) return res.status(409).json({ error: 'pm_owns_dates', message: 'This bid was handed off. The Project Manager owns the dates now.' });
   if(b.status !== undefined && !STATUSES.includes(b.status)) return res.status(400).json({ error: 'bad_status' });
+  if(b.locationName !== undefined && !String(b.locationName || '').trim() && String(cur.location_name || '').trim()) return res.status(400).json({ error: 'location_needed', message: 'The Location name is part of the project name and cannot be cleared.' });
   { const loc = b.locationName !== undefined ? b.locationName : cur.location_name, st = b.storeNumber !== undefined ? b.storeNumber : cur.store_number, ct = b.city !== undefined ? b.city : cur.city, sa = b.state !== undefined ? b.state : cur.state;
-    if(String(loc || '').trim() && (b.locationName !== undefined || b.storeNumber !== undefined || b.city !== undefined || b.state !== undefined)) b.name = composeName(loc, st, ct, sa); }
+    if(String(loc || '').trim()) b.name = composeName(loc, st, ct, sa, cur.project_code);   // the name is always made from the fields; a typed name is ignored
+    else if(cur.project_id) delete b.name;                                    // a handed-off project's name is never typed
+  }
   if(b.name !== undefined && !String(b.name).trim()) return res.status(400).json({ error: 'name_required' });
   const next = {}, changes = {};
   for(const [k, [col, clean]] of Object.entries(FIELDS)){
@@ -165,6 +169,7 @@ router.patch('/bids/:id', W, bidGuard, wrap(async (req, res) => {
   await pool.query('UPDATE est_bids SET ' + cols.map(c => c + ' = ?').join(', ') + ' WHERE id = ?', cols.map(c => next[c]).concat([cur.id]));
   await history(cur.id, req.user, 'update', changes);
   await audit(req.user, 'bid.update', 'bid', cur.id, changes, req.ip);
+  if(cur.project_id && next.name){ try{ await handoff.renameProjects({ [cur.project_id]: next.name }, req.user.role_key || 'owner'); }catch(e){ console.error('[name sync]', e.message); } }   // the PM project always carries the bid's name
   if(changes.status && changes.status.from === 'Draft' && changes.status.to === 'Bidding') aiLearn.captureEdits(cur.id, req.user).catch(e => console.error('[ai-learn]', e.message));   // underground: what the Estimator changed in the AI's lines
   const [n] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [cur.id]);
   res.json({ bid: shape(n[0]) });
@@ -817,6 +822,54 @@ async function demoState(){
   const [c] = await pool.query("SELECT COUNT(*) AS n, SUM(active = 1) AS live FROM est_catalog WHERE source LIKE ?", ['DEMO ·%']);
   return { bids: Number(b[0].n), liveBids: Number(b[0].live || 0), items: Number(c[0].n), liveItems: Number(c[0].live || 0) };
 }
+// ---------- Fix project names (Builder only) ----------
+// Every project name is made from Location / Store # / City / State plus the project code. Older projects (typed by hand, cloned before Location was copied, or only on the PM board) may differ.
+// The list shows each one with what the standard name would be; the Builder confirms or edits the fields and applies. Nothing renames by itself.
+const nmFields = (loc, store, city, state) => ({ locationName: String(loc || '').trim(), storeNumber: String(store || '').trim().replace(/^#\s*/, ''), city: String(city || '').trim(), state: normState(state) || String(state || '').trim() });
+const nmCompose = (f, code) => composeName(f.locationName, f.storeNumber, f.city, f.state, code);
+router.get('/names/audit', R, builderOnly, wrap(async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM est_bids WHERE deleted_at IS NULL AND merged_into IS NULL' + (req.query.archived === '1' ? '' : ' AND archived = 0') + ' ORDER BY id DESC');   // the Archive (hundreds of imported bids) is left out unless asked for
+  const board = ((await handoff.readBoard()).board.projects) || [], onBoard = new Map(board.map(p => [String(p.id), p]));
+  const items = [];
+  for(const r of rows){
+    const cur = nmFields(r.location_name, r.store_number, r.city, r.state), g = projectName.parse(r.name);
+    const prop = nmFields(cur.locationName || g.locationName, cur.storeNumber || g.storeNumber, cur.city || g.city, cur.state || g.state);
+    const proj = r.project_id ? onBoard.get(String(r.project_id)) : null, std = nmCompose(prop, r.project_code);
+    const bidOk = !!cur.locationName && r.name === nmCompose(cur, r.project_code), projOk = !proj || proj.name === r.name;
+    items.push({ key: 'b' + r.id, kind: 'bid', id: Number(r.id), name: r.name, projectName: proj ? proj.name : null, code: r.project_code || '', status: r.status, archived: !!Number(r.archived), handedOff: !!r.project_id && !!proj, fields: prop, newName: std, ok: bidOk && projOk, simple: !!cur.locationName && !!std });
+  }
+  const linked = new Set(rows.map(r => String(r.project_id || '')).filter(Boolean));
+  for(const p of board){
+    if(linked.has(String(p.id))) continue;
+    const g = projectName.parse(p.name), prop = nmFields(g.locationName, p.storeNumber || g.storeNumber, p.city || g.city, p.state || g.state), std = nmCompose(prop, p.code);
+    items.push({ key: 'p' + p.id, kind: 'project', id: String(p.id), name: p.name || '', projectName: p.name || '', code: p.code || '', status: p.status || '', archived: false, handedOff: true, pmOnly: true, fields: prop, newName: std, ok: !!std && p.name === std, simple: false });
+  }
+  const seen = new Map(); items.forEach(i => { if(!i.archived){ const k = i.newName.toLowerCase(); seen.set(k, (seen.get(k) || 0) + 1); } });
+  items.forEach(i => { i.dup = !i.archived && seen.get(i.newName.toLowerCase()) > 1; });
+  res.json({ items, total: items.length, toFix: items.filter(i => !i.ok).length });
+}));
+router.post('/names/fix', W, builderOnly, wrap(async (req, res) => {
+  const list = Array.isArray((req.body || {}).items) ? req.body.items.slice(0, 500) : [];
+  const renames = {}, done = [], failed = [];
+  for(const it of list){
+    const f = nmFields(it.locationName, it.storeNumber, it.city, it.state);
+    if(!nmCompose(f, 'X')){ failed.push({ key: it.key, why: 'Location name is needed' }); continue; }
+    if(it.kind === 'project'){ const bp = (((await handoff.readBoard()).board.projects) || []).find(x => String(x.id) === String(it.id)); if(!bp){ failed.push({ key: it.key, why: 'not on the board' }); continue; } const nm0 = nmCompose(f, bp.code); renames[String(it.id)] = nm0; done.push({ key: it.key, name: nm0 }); continue; }
+    const [r] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [Number(it.id)]);
+    if(!r.length){ failed.push({ key: it.key, why: 'not found' }); continue; }
+    const cur = r[0], nm = nmCompose(f, cur.project_code), next = { name: nm, location_name: f.locationName, store_number: f.storeNumber, city: f.city, state: f.state }, changes = {};
+    for(const c of Object.keys(next)) if(String(next[c] == null ? '' : next[c]) !== String(cur[c] == null ? '' : cur[c])) changes[c] = { from: cur[c] == null ? null : cur[c], to: next[c] };
+    if(Object.keys(changes).length){
+      await pool.query('UPDATE est_bids SET name = ?, location_name = ?, store_number = ?, city = ?, state = ?, updated_at = ? WHERE id = ?', [nm, f.locationName, f.storeNumber, f.city, f.state, Date.now(), cur.id]);
+      await history(cur.id, req.user, 'update', changes); await audit(req.user, 'bid.rename', 'bid', cur.id, changes, req.ip);
+    }
+    if(cur.project_id) renames[String(cur.project_id)] = nm;
+    done.push({ key: it.key, name: nm });
+  }
+  let onBoard = 0; if(Object.keys(renames).length) onBoard = await handoff.renameProjects(renames, 'builder');
+  res.json({ done, failed, projectsRenamed: onBoard });
+}));
+
 router.get('/demo-data', R, wrap(async (req, res) => { res.json(Object.assign({ canManage: isBuilderUser(req.user) }, await demoState())); }));
 router.post('/demo-data', W, wrap(async (req, res) => {
   if(!isBuilderUser(req.user)) return res.status(403).json({ error: 'forbidden' });
@@ -873,6 +926,7 @@ router.post('/bids/:id/link-project', W, bidGuard, requirePerm('pm.projects', 'w
   const [b] = await pool.query('SELECT id FROM est_bids WHERE id = ?', [Number(req.params.id) || 0]);
   if(!b.length) return res.status(404).json({ error: 'not_found' });
   await pool.query('UPDATE est_bids SET project_id = ? WHERE id = ?', [pid || null, b[0].id]);
+  if(pid){ try{ const [bn] = await pool.query('SELECT name, location_name FROM est_bids WHERE id = ?', [b[0].id]); if(bn[0] && String(bn[0].location_name || '').trim()) await handoff.renameProjects({ [pid]: bn[0].name }, req.user.role_key || 'owner'); }catch(e){ console.error('[name sync]', e.message); } }   // a linked project carries the bid's standard name
   await history(b[0].id, req.user, 'link_project', { projectId: pid || null });
   await audit(req.user, 'estimator.link_project', 'bid', b[0].id, { projectId: pid || null }, req.ip);
   res.json({ ok: true });
@@ -899,15 +953,16 @@ async function cloneBid(oid, user, ip){
   const [r] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [Number(oid)]);
   if(!r.length) return null;
   const o = r[0], root = o.cloned_from || o.id;
-  const [cnt] = await pool.query('SELECT COUNT(*) AS n FROM est_bids WHERE cloned_from = ?', [root]);
-  const rev = Number(cnt[0].n) + 2;
-  const base = String(o.name).replace(/\s+[\u2013-]\s+Rev \d+$/i, '');
+  const base = String(o.name);
   const now = Date.now(), row = {
-    name: str(base + ' \u2013 Rev ' + rev, 200), store_number: o.store_number, customer: o.customer, address: o.address, city: o.city, state: o.state, lat: o.lat, lon: o.lon,
+    name: str(base, 200), location_name: o.location_name || null, store_number: o.store_number, customer: o.customer, address: o.address, city: o.city, state: o.state, lat: o.lat, lon: o.lon,
     amount: o.amount, status: 'Draft', owner_id: req.user.id, owner_name: req.user.name, owner_username: req.user.username || null,
     start_date: o.start_date, end_date: o.end_date, notes: o.notes, cloned_from: root, cloned_parent: o.id, created_at: now, updated_at: now
   };
   row.project_code = (await codes.nextCodes(1))[0];
+  { const g = projectName.parse(o.name), loc = o.location_name || g.locationName;   // an older bid with no Location filled in is read from its old name
+    if(loc){ row.location_name = loc; if(!row.store_number) row.store_number = g.storeNumber || null; if(!row.city) row.city = g.city || null; if(!row.state) row.state = g.state || null;
+      row.name = composeName(loc, row.store_number, row.city, row.state, row.project_code); } }   // a clone gets its own code, so its name is its own
   const cols = Object.keys(row);
   const [ins] = await pool.query('INSERT INTO est_bids (' + cols.join(', ') + ') VALUES (' + cols.map(() => '?').join(', ') + ')', cols.map(c => row[c]));
   const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [o.id]);
@@ -926,9 +981,19 @@ async function cloneBid(oid, user, ip){
     const sw = await readSow(o.id);
     if(sw.tasks.length || sw.schedule.manDays != null || sw.schedule.requiredSkills.length) await pool.query('INSERT INTO est_sow (bid_id, doc, complete, updated_at, updated_by) VALUES (?, ?, 0, ?, ?)', [ins.insertId, JSON.stringify({ tasks: sw.tasks, schedule: sw.schedule }), now, req.user.name]);
   }catch(x){ console.error('clone sow failed', x); }
-  await history(ins.insertId, req.user, 'clone', { from: Number(o.id), fromCode: o.project_code || '', rev, lines });
-  await history(o.id, req.user, 'cloned', { to: Number(ins.insertId), rev });
-  await audit(req.user, 'bid.clone', 'bid', ins.insertId, { from: Number(o.id), rev }, req.ip);
+  // The original's files come along as the clone's own Media/Docs rows (filed under "Legacy"). They point at the SAME stored files, so nothing is duplicated on the server, and the clone can add, hide or caption its own without touching the original.
+  let filesCopied = 0;
+  try{
+    const [mf] = await pool.query("SELECT name, stored_name, mime, size, sha256, kind, caption, uploaded_by, uploaded_by_name, uploaded_by_username, uploaded_at, hidden FROM media_files WHERE entity_type = 'bid' AND entity_id = ? ORDER BY id", [String(o.id)]);
+    for(const f of mf){
+      await pool.query("INSERT INTO media_files (entity_type, entity_id, name, stored_name, mime, size, sha256, kind, caption, uploaded_by, uploaded_by_name, uploaded_by_username, uploaded_at, hidden, legacy_from) VALUES ('bid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [String(ins.insertId), f.name, f.stored_name, f.mime, f.size, f.sha256, f.kind, f.caption, f.uploaded_by, f.uploaded_by_name, f.uploaded_by_username, f.uploaded_at, f.hidden ? 1 : 0, o.project_code || ('#' + o.id)]);
+      filesCopied++;
+    }
+  }catch(x){ console.error('clone media failed', x); }
+  await history(ins.insertId, req.user, 'clone', { from: Number(o.id), fromCode: o.project_code || '', fromName: o.name || '', lines, files: filesCopied });
+  await history(o.id, req.user, 'cloned', { to: Number(ins.insertId), toCode: row.project_code || '' });
+  await audit(req.user, 'bid.clone', 'bid', ins.insertId, { from: Number(o.id), fromCode: o.project_code || '' }, req.ip);
   const [n] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [ins.insertId]);
   return shape(n[0]);
 }
@@ -946,6 +1011,8 @@ router.post('/bids/:id/handoff', W, bidGuard, wrap(async (req, res) => {
   if(Number(bid.archived)) return res.status(409).json({ error: 'archived' });
   if(bid.status !== 'Won') return res.status(409).json({ error: 'not_won', message: 'Mark the bid Won first.' });
   if(bid.project_id) return res.status(409).json({ error: 'already_handed_off', projectId: bid.project_id });
+  { const std = composeName(bid.location_name, bid.store_number, bid.city, bid.state, bid.project_code); if(std && std !== bid.name){ await pool.query('UPDATE est_bids SET name = ?, updated_at = ? WHERE id = ?', [std, Date.now(), id]); await history(id, req.user, 'update', { name: { from: bid.name, to: std } }); bid.name = std; } }   // the project is always handed off under the standard name
+  if(!String(bid.location_name || '').trim()) return res.status(409).json({ error: 'name_needed', message: 'Fill in the Location name (and Store #, City, State) on Overview & Files first. The project name is made from them so it reads the same in every branch.' });
   const [e] = await pool.query('SELECT doc FROM est_estimates WHERE bid_id = ?', [id]);
   let doc = null; try{ doc = e.length ? JSON.parse(e[0].doc) : null; }catch(x){}
   if(!doc || !Array.isArray(doc.lines) || !doc.lines.length) return res.status(409).json({ error: 'no_estimate', message: 'Build the estimate first; its lines become the contract.' });

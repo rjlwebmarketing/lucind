@@ -133,6 +133,11 @@ function applyWritePolicy(incoming, cur, role, userId) {
     const have = new Set(((cur && cur.projects) || []).map(p => String(p && p.id)));
     incoming.projects = incoming.projects.filter(p => p && have.has(String(p.id)));
   }
+  // A project's name belongs to the Estimator (made from Location, Store #, City, State, Revision). No save from the PM page, even the Builder's, can change it.
+  if (Array.isArray(incoming.projects) && cur && Array.isArray(cur.projects)) {
+    const nm = new Map(cur.projects.map(p => [String(p && p.id), p && p.name]));
+    incoming.projects.forEach(p => { if (p && nm.has(String(p.id)) && nm.get(String(p.id)) !== undefined) p.name = nm.get(String(p.id)); });
+  }
   if (role === 'builder') return { next: incoming, ignoredKeys: [], ignoredProjects: [] };
   // A Project Manager changes only their own projects (or ones nobody has been assigned): everyone else's come back exactly as stored, and only the Owner / Builder can set who a project belongs to.
   const ignoredProjects = [];

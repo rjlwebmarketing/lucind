@@ -168,6 +168,22 @@ async function removeProjects(ids, role, who, opts){
   }
   const e = new Error('busy'); e.status = 503; throw e;
 }
+// The Estimator owns a project's name. Writes { projectId: name } onto the board (no one renames on the PM side).
+async function renameProjects(map, role){
+  const want = new Map(Object.entries(map || {}).map(([k, v]) => [String(k), String(v == null ? '' : v)]));
+  if(!want.size) return 0;
+  for(let attempt = 0; attempt < 4; attempt++){
+    const cur = await readBoard(); if(!cur.row) return 0;
+    const next = structuredClone(cur.board); let n = 0;
+    (next.projects || []).forEach(p => { const nm = want.get(String(p.id)); if(nm !== undefined && nm && p.name !== nm){ p.name = nm; n++; } });
+    if(!n) return 0;
+    try{ await require('../pm/lib/boardStore').writeSnapshot(cur.row.data_json, cur.board, 'pre-rename', role, true, 0); }catch(e){ console.error('[handoff] snapshot failed', e.message); }
+    next.revision = (Number.isInteger(cur.board.revision) ? cur.board.revision : 0) + 1;
+    const [r] = await pool.query('UPDATE board_data SET data_json = ?, revision = revision + 1 WHERE id = 1 AND revision = ?', [JSON.stringify(next), cur.row.revision]);
+    if(r.affectedRows === 1) return n;
+  }
+  const e = new Error('busy'); e.status = 503; throw e;
+}
 // Owner / Builder: bring a deleted project back exactly as it was (money, phases, history). Returns true when it was in the Trash and is on the board again.
 async function reviveProject(id, role, who){
   id = String(id || '');
@@ -201,4 +217,4 @@ async function purgeProject(id, role){
   const e = new Error('busy'); e.status = 503; throw e;
 }
 
-module.exports = { purgeProject, reviveProject, removeProjects, moneyBlock, pricing, scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };
+module.exports = { renameProjects, purgeProject, reviveProject, removeProjects, moneyBlock, pricing, scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };
