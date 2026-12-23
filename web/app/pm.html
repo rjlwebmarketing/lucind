@@ -1078,7 +1078,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.33.5"></script>
+<script src="/app/media.js?v=10.33.6"></script>
 <script src="/app/compliance.js?v=10.5.0"></script>
 <script>
 /* =========================================================
@@ -8354,6 +8354,11 @@ function renderProjectRowsMini(list){
    PROJECTS
    ========================================================= */
 let projectFilter = 'all';
+// Filter bubbles show how many projects are in each one (same rule as the list: closed projects are not counted here).
+function projectStatusButtons(statuses, current){
+  const open = DATA.projects.filter(p => !p.closed), n = k => k === 'all' ? open.length : open.filter(p => p.status === k).length;
+  return statuses.map(k => `<button class="btn small ${current===k?'primary':''}" data-filter="${k}">${k==='all'?'All':k} <span style="opacity:.75;font-weight:700">${n(k)}</span></button>`).join('');
+}
 let expandedPhaseProjectIds = new Set();
 function renderProjects(){
   const statuses = ['all','In Progress','Green-lit','Not Urgent','Delayed','Completed'];
@@ -8370,7 +8375,7 @@ function renderProjects(){
     </div>
   </div>
   <div style="display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;">
-    ${statuses.map(s => `<button class="btn small ${projectFilter===s?'primary':''}" data-filter="${s}">${s==='all'?'All':s}</button>`).join('')}${delBtn}
+    ${projectStatusButtons(statuses, projectFilter)}${delBtn}
   </div>
   <div class="panel"><div class="panel-body" style="padding:0;">
     ${list.length ? `<div id="pBulk"></div><table class="responsive-table"><thead><tr><th style="width:32px"><input type="checkbox" id="pSelAll" aria-label="Select all projects shown" ${list.length && list.every(p => PSEL.has(p.id)) ? 'checked' : ''}></th><th>Project</th><th>Location</th><th>Status</th><th>Start</th><th>End</th><th>Assigned Crew</th><th>Crew Needed</th><th></th></tr></thead><tbody>
@@ -8450,16 +8455,18 @@ function deletedProjectsView(statuses, delBtn){
   return `
   <div class="page-head"><div><h2>Projects</h2></div></div>
   <div style="display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;">
-    ${statuses.map(s => `<button class="btn small" data-filter="${s}">${s==='all'?'All':s}</button>`).join('')}${delBtn}
+    ${projectStatusButtons(statuses, '')}${delBtn}
   </div>
   <div class="panel"><div class="panel-body" style="padding:0;">
-    <table class="responsive-table"><thead><tr><th>Project</th><th>Customer</th><th>Number</th><th>Was</th><th>Deleted</th><th>By</th><th></th></tr></thead><tbody>
-    ${rows.map(p => `<tr><td data-label="Project"><b>${esc(p.name || 'untitled')}</b></td><td data-label="Customer">${esc(p.customer || '')}</td><td data-label="Number">${esc(p.code || '')}</td><td data-label="Was">${esc(p.status || '')}</td><td data-label="Deleted">${esc(when(p.deletedAt))}</td><td data-label="By">${esc(p.deletedBy || '')}${p.deletedVia ? ' <span class="muted">· from ' + esc(p.deletedVia) + '</span>' : ''}</td><td data-label="" style="white-space:nowrap">${HYBRID ? `<button class="btn small ghost" data-revive-proj="${esc(p.id)}" type="button">Revive as Clone</button>` : `<button class="btn small ghost" data-revive-proj="${esc(p.id)}" type="button">Revive…</button> <button class="btn small ghost" data-purge-proj="${esc(p.id)}" type="button" style="color:#B3261E">Delete forever…</button>`}</td></tr>`).join('')}
+    <div id="tBulk"></div>
+    <table class="responsive-table"><thead><tr>${HYBRID ? '' : '<th style="width:30px"><input type="checkbox" id="tSelAll" aria-label="Select all deleted projects"></th>'}<th>Project</th><th>Customer</th><th>Number</th><th>Was</th><th>Deleted</th><th>By</th><th></th></tr></thead><tbody>
+    ${rows.map(p => `<tr>${HYBRID ? '' : `<td data-label=""><input type="checkbox" data-tsel="${esc(p.id)}" aria-label="Select ${esc(p.name || 'project')}" ${TSEL.has(String(p.id)) ? 'checked' : ''}></td>`}<td data-label="Project"><b>${esc(p.name || 'untitled')}</b></td><td data-label="Customer">${esc(p.customer || '')}</td><td data-label="Number">${esc(p.code || '')}</td><td data-label="Was">${esc(p.status || '')}</td><td data-label="Deleted">${esc(when(p.deletedAt))}</td><td data-label="By">${esc(p.deletedBy || '')}${p.deletedVia ? ' <span class="muted">· from ' + esc(p.deletedVia) + '</span>' : ''}</td><td data-label="" style="white-space:nowrap">${HYBRID ? `<button class="btn small ghost" data-revive-proj="${esc(p.id)}" type="button">Revive as Clone</button>` : `<button class="btn small ghost" data-revive-proj="${esc(p.id)}" type="button">Revive…</button> <button class="btn small ghost" data-purge-proj="${esc(p.id)}" type="button" style="color:#B3261E">Delete forever…</button>`}</td></tr>`).join('')}
     </tbody></table>
     <div class="muted" style="padding:12px 16px;font-size:12.5px">These are kept as a record and no longer count anywhere: not in the lists, the numbers, the calendar or crew availability. ${HYBRID ? 'Choose <b>Revive as Clone</b> to bring one back: it goes through the estimate and hand-off again so its numbers and money are rebuilt the normal way.' : 'Choose <b>Revive…</b> to bring one back exactly as it was, or as a Clone that goes through the estimate and hand-off again. <b>Delete forever…</b> erases it for good.'}</div>
   </div></div>`;
 }
 const PSEL = new Set();   // projects ticked on the Projects list
+const TSEL = new Set();   // projects ticked in the Deleted (Trash) list
 // Deleting a project is an executive function (Owner / Builder): the Estimator bid behind it is hidden too, so the project disappears from every branch. The bid is kept and can be restored from the Estimator's Archived list.
 function chooseRevive(name){
   return new Promise(res => {
@@ -14029,6 +14036,27 @@ function wireCommon(){
     };
     document.querySelectorAll('[data-psel]').forEach(c => c.onchange = () => { if(c.checked) PSEL.add(c.dataset.psel); else PSEL.delete(c.dataset.psel); draw(); });
     const all = document.getElementById('pSelAll'); if(all) all.onchange = () => { shown.forEach(id => { if(all.checked) PSEL.add(id); else PSEL.delete(id); }); document.querySelectorAll('[data-psel]').forEach(x => x.checked = all.checked); draw(); };
+    draw();
+  }
+  { // Deleted list (Owner / Builder): tick several and erase them for good
+    const shown = Array.from(document.querySelectorAll('[data-tsel]')).map(c => c.dataset.tsel);
+    const draw = () => {
+      const bar = document.getElementById('tBulk'); if(!bar) return;
+      TSEL.forEach(id => { if(!(DATA.deletedProjects || []).some(p => String(p.id) === id)) TSEL.delete(id); });
+      const n = TSEL.size, all = document.getElementById('tSelAll'); if(all) all.checked = shown.length > 0 && shown.every(id => TSEL.has(id));
+      bar.innerHTML = n ? `<div style="display:flex;gap:10px;align-items:center;padding:8px 14px;background:#fff7e0;border-bottom:1px solid var(--line)"><b>${n} selected</b><button class="btn small danger" id="tSelDel" type="button">Delete forever…</button><button class="btn small ghost" id="tSelClr" type="button">Clear</button></div>` : '';
+      const c = document.getElementById('tSelClr'); if(c) c.onclick = () => { TSEL.clear(); document.querySelectorAll('[data-tsel]').forEach(x => x.checked = false); draw(); };
+      const d = document.getElementById('tSelDel'); if(d) d.onclick = async () => {
+        const ids = [...TSEL], names = ids.map(id => (DATA.deletedProjects.find(p => String(p.id) === id) || {}).name || 'project').slice(0, 6).map(x => '"' + x + '"').join(', ') + (ids.length > 6 ? ', and ' + (ids.length - 6) + ' more' : '');
+        const typed = await askForNote('Delete forever', 'Erase ' + ids.length + ' project' + (ids.length === 1 ? '' : 's') + ' for good (' + names + '), along with their Estimator bids, estimates and scopes of work? A backup of the board is saved first, but this cannot be undone from the app. Type DELETE to confirm.');
+        if(typed === null) return; if(String(typed).trim() !== 'DELETE'){ await customAlert('Not deleted: you did not type DELETE.'); return; }
+        let res, j = {}; try{ res = await authFetch(`${((window.GO_CONFIG && GO_CONFIG.API) || '')}/api/estimator/bids/purge`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectIds: ids, confirm: 'DELETE' }) }); j = await res.json().catch(() => ({})); }catch(e){ await customAlert("Couldn't reach the server. Please try again."); return; }
+        if(!res.ok){ await customAlert(j.message || 'That did not work (' + (j.error || res.status) + ').'); return; }
+        TSEL.clear(); try{ await loadData(); }catch(e){} if(j.skipped) await customAlert(j.projectsRemoved + ' erased. ' + j.skipped + ' could not be (its Estimator bid is not in the Trash, or it is already gone).'); render();
+      };
+    };
+    document.querySelectorAll('[data-tsel]').forEach(c => c.onchange = () => { if(c.checked) TSEL.add(c.dataset.tsel); else TSEL.delete(c.dataset.tsel); draw(); });
+    const all = document.getElementById('tSelAll'); if(all) all.onchange = () => { shown.forEach(id => { if(all.checked) TSEL.add(id); else TSEL.delete(id); }); document.querySelectorAll('[data-tsel]').forEach(x => x.checked = all.checked); draw(); };
     draw();
   }
   document.querySelectorAll('[data-purge-proj]').forEach(b => b.onclick = () => purgeProjectFromTrash(b.dataset.purgeProj));

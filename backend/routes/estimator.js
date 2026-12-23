@@ -269,6 +269,21 @@ router.post('/bids/revive', DEL, canTrash, wrap(async (req, res) => {
 // Delete FOREVER (Owner / Builder, typed DELETE): only things already in the Trash / Archive. A project leaves the PM Trash; its bids and their estimate, scope-of-work and scope rows are erased. The change history and the audit log keep a line saying who did it. A backup of the PM board is saved first.
 router.post('/bids/purge', DEL_OWNER, ownerOnly, wrap(async (req, res) => {
   if(!req.body || req.body.confirm !== 'DELETE') return res.status(400).json({ error: 'confirm', message: 'Type DELETE to confirm.' });
+  const many = [...new Set((Array.isArray(req.body.projectIds) ? req.body.projectIds : []).map(x => String(x || '')).filter(Boolean))].slice(0, 200);
+  if(many.length){   // several projects from the Trash at once
+    const [mb] = await pool.query('SELECT id, name, deleted_at, project_id FROM est_bids WHERE project_id IN (' + many.map(() => '?').join(',') + ')', many);
+    const live = mb.filter(b => !b.deleted_at); const liveP = new Set(live.map(b => String(b.project_id)));
+    const board = (await handoff.readBoard()).board, inTrash = new Set((board.deletedProjects || []).map(p => String(p.id))), onBoard = new Set((board.projects || []).map(p => String(p.id)));
+    const ok = many.filter(id => inTrash.has(id) && !onBoard.has(id) && !liveP.has(id)), skipped = many.filter(id => !ok.includes(id));
+    const gone = await handoff.purgeProjects(ok, req.user.role_key || 'owner');
+    for(const b of mb.filter(x => x.deleted_at && gone.includes(String(x.project_id)))){
+      for(const t of ['est_estimates', 'est_sow', 'est_scope_status']){ try{ await pool.query('DELETE FROM ' + t + ' WHERE bid_id = ?', [b.id]); }catch(e){ console.error('purge ' + t, e.message); } }
+      await pool.query('DELETE FROM est_bids WHERE id = ? AND deleted_at IS NOT NULL', [b.id]);
+      await history(b.id, req.user, 'purged', { name: b.name });
+    }
+    await audit(req.user, 'project.purge_many', 'project', gone.join(','), { projects: gone, skipped }, req.ip);
+    return res.json({ ok: true, projectsRemoved: gone.length, skipped: skipped.length });
+  }
   const pid = String(req.body.projectId || ''), bidIds = [...new Set((Array.isArray(req.body.bidIds) ? req.body.bidIds : []).map(Number).filter(n => n > 0))].slice(0, 200);
   let bids = [];
   if(pid){ const [r] = await pool.query('SELECT id, name, deleted_at FROM est_bids WHERE project_id = ?', [pid]); bids = r; }

@@ -217,4 +217,19 @@ async function purgeProject(id, role){
   const e = new Error('busy'); e.status = 503; throw e;
 }
 
-module.exports = { renameProjects, purgeProject, reviveProject, removeProjects, moneyBlock, pricing, scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };
+// Several at once (one backup, one save): erases these projects from the Trash for good. Returns the ids that were in the Trash.
+async function purgeProjects(ids, role){
+  const want = new Set((ids || []).map(String).filter(Boolean));
+  for(let attempt = 0; attempt < 4; attempt++){
+    const cur = await readBoard(); if(!cur.row) return [];
+    const hit = (cur.board.deletedProjects || []).filter(p => want.has(String(p.id))).map(p => String(p.id)); if(!hit.length) return [];
+    const next = structuredClone(cur.board); next.deletedProjects = next.deletedProjects.filter(p => !hit.includes(String(p.id)));
+    try{ await require('../pm/lib/boardStore').writeSnapshot(cur.row.data_json, cur.board, 'pre-purge', role, true, 0); }catch(e){ console.error('[handoff] snapshot failed', e.message); }
+    next.revision = (Number.isInteger(cur.board.revision) ? cur.board.revision : 0) + 1;
+    const [r] = await pool.query('UPDATE board_data SET data_json = ?, revision = revision + 1 WHERE id = 1 AND revision = ?', [JSON.stringify(next), cur.row.revision]);
+    if(r.affectedRows === 1) return hit;
+  }
+  const e = new Error('busy'); e.status = 503; throw e;
+}
+
+module.exports = { purgeProjects, renameProjects, purgeProject, reviveProject, removeProjects, moneyBlock, pricing, scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };
