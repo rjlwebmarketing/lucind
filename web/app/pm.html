@@ -1078,7 +1078,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.33.8"></script>
+<script src="/app/media.js?v=10.33.9"></script>
 <script src="/app/compliance.js?v=10.5.0"></script>
 <script>
 /* =========================================================
@@ -7882,7 +7882,7 @@ function bidsEmailText(p, kind){
 }
 /* ---- What subs have done on their links (opened it, saved a draft, sent a proposal, declined) ---- */
 const BIDSUB = { items: [], views: [], at: 0, loading: false };
-function proposalLinkUrl(token){ return new URL('/pm/proposal.html', location.origin).href + '?t=' + encodeURIComponent(token); }
+function proposalLinkUrl(token){ return new URL('/app/proposal.html', location.origin).href + '?t=' + encodeURIComponent(token); }
 async function bidsRefreshSubs(){
   if(!GATE_PASSED || BIDSUB.loading) return;
   BIDSUB.loading = true;
@@ -11810,7 +11810,9 @@ function wireAddressAutocomplete(input, statusEl, onResolve){
 /* Batch real driving distances via Distance Matrix (falls back to null per-destination on failure). */
 function getDrivingMilesBatch(originLat, originLon, destinations){
   return new Promise((resolve) => {
-    if(!window.google || !window.google.maps || !destinations.length){ resolve(null); return; }
+    if(!window.google || !window.google.maps || !destinations.length || !isFinite(originLat) || !isFinite(originLon)){ resolve(null); return; }
+    const _t = setTimeout(() => resolve(null), 10000);   // never leave a screen waiting on Google
+    const _r = resolve; resolve = v => { clearTimeout(_t); _r(v); };
     const service = new google.maps.DistanceMatrixService();
     service.getDistanceMatrix({
       origins: [{ lat: originLat, lng: originLon }],
@@ -13107,6 +13109,15 @@ function renderDispatchPage(){
 async function loadDispatchResults(target, forceRefresh){
   const area = document.getElementById('dispatchResultsArea');
   if(!target || !area) return;
+  // A project handed off from the Estimator arrives with an address, city and state but no map coordinates. Work them out now (street address first, then city/state) and keep them, so distances can be measured.
+  if(target.lat == null || isNaN(target.lat) || target.lon == null || isNaN(target.lon)){
+    let g = null;
+    try{ if(target.proj.address) g = await Promise.race([geocodeFullAddress(target.proj.address), new Promise(r => setTimeout(() => r(null), 6000))]); }catch(e){}
+    if(!g || g.lat == null){ const c = geocodeCityState(target.proj.city, target.proj.state); if(c && c.lat != null) g = c; }
+    if(g && g.lat != null){ target.proj.lat = g.lat; target.proj.lon = g.lon; target.lat = g.lat; target.lon = g.lon; try{ saveData(); }catch(e){} }
+    else { area.innerHTML = '<div class="empty">This project has no usable location yet, so distances can\'t be measured. Open the project and search for the site address, then come back.</div>'; return; }
+  }
+  try{
   // The Currently Assigned box lives outside the results area, so repaint it here too: otherwise it keeps showing someone who was just unassigned.
   const ca = document.getElementById('dispatchAssignedPanel');
   if(ca){ const tmp = document.createElement('div'); tmp.innerHTML = renderCurrentlyAssignedHTML(target); const fresh = tmp.firstElementChild; if(fresh) ca.replaceWith(fresh); }
@@ -13136,6 +13147,7 @@ async function loadDispatchResults(target, forceRefresh){
   area.innerHTML = renderDispatchResults(target, data);
   wireDispatchAssignButtons();
   wireWorkflowStepper();
+  }catch(e){ console.error('dispatch failed', e); area.innerHTML = '<div class="empty">Could not load the recommendations (' + esc(e && e.message || 'error') + '). Try again, or reopen the project.</div>'; }
 }
 function renderCurrentlyAssignedHTML(target){
   const proj = target.proj;
@@ -13659,7 +13671,7 @@ async function openRequestsModal(){
 /* =========================================================
    v16.2 — "Complete your profile" links + the submissions inbox
    ========================================================= */
-function profileLinkUrl(token){ return new URL('/pm/profile.html', location.origin).href + '?t=' + encodeURIComponent(token); }
+function profileLinkUrl(token){ return new URL('/app/profile.html', location.origin).href + '?t=' + encodeURIComponent(token); }
 function openSendProfileLinkModal(){
   if(!(BUILDER_MODE || OWNER_MODE)) return;
   const body = document.getElementById('modalBody');
