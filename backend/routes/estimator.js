@@ -182,30 +182,112 @@ for(const [verb, flag] of [['archive', 1], ['unarchive', 0]]){
 
 // Delete / undo delete (Owner and Builder). A "delete" hides the bid everywhere (lists, search, numbers, analytics) with a short Undo on screen. The record itself is kept
 // (deleted_at + history + audit), so nothing is ever truly lost. A bid that was handed off to the PM cannot be deleted (a project depends on it).
-const DEL = requirePerm('admin.users', 'write');
-router.post('/bids/delete', DEL, ownerOnly, wrap(async (req, res) => {
+const DEL_OWNER = requirePerm('admin.users', 'write');
+// Delete to the Trash: the Owner / Builder, and a login holding both the Estimator and PM roles. Reviving (without a clone) stays with the Owner / Builder.
+const DEL = (req, res, next) => editlock.isEstimatorRole(req.user) ? W(req, res, next) : DEL_OWNER(req, res, next);
+const canTrash = (req, res, next) => (editlock.isOwnerish(req.user) || editlock.isEstimatorRole(req.user)) ? next() : res.status(403).json({ error: 'owner_only' });
+// Deleting a handed-off bid also sends its PM project to the Trash (an Estimator can retract a job whose contract fell through). Owner, Builder and any Estimator; a plain PM cannot.
+const canProject = u => editlock.isOwnerish(u) || editlock.isEstimatorRole(u);
+const projectGate = (req, res, next) => canProject(req.user) ? next() : res.status(403).json({ error: 'owner_only' });
+router.post('/bids/delete', DEL, canTrash, wrap(async (req, res) => {
   const ids = [...new Set((Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(Number).filter(n => n > 0))].slice(0, 500);
   if(!ids.length) return res.status(400).json({ error: 'no_bids' });
-  const [rows] = await pool.query('SELECT id, name, project_id, deleted_at FROM est_bids WHERE id IN (' + ids.map(() => '?').join(',') + ')', ids);
+  const withProjects = canProject(req.user) && !!(req.body && req.body.withProjects);   // Owner / Builder confirmed: also delete the PM project of a handed-off bid (it goes to the PM Trash; reviving it means cloning the bid)
+  let [rows] = await pool.query('SELECT id, name, project_id, deleted_at, owner_id FROM est_bids WHERE id IN (' + ids.map(() => '?').join(',') + ')', ids);
   const deleted = [], blocked = [], now = Date.now();
+  if(!editlock.isOwnerish(req.user)){ const mine = [], other = rows.filter(b => !b.deleted_at && b.owner_id != null && Number(b.owner_id) !== Number(req.user.id)); rows.forEach(b => { if(!other.includes(b)) mine.push(b); }); other.forEach(b => blocked.push({ id: Number(b.id), name: b.name, why: 'it belongs to another estimator' })); rows = mine; }
+  const handed = rows.filter(b => !b.deleted_at && b.project_id);
+  let gone = new Set(), keep = new Map(), risk = new Map();
+  if(!withProjects && handed.length){ const P = new Map(((await handoff.readBoard()).board.projects || []).map(p => [String(p.id), p])); handed.forEach(b => { const p = P.get(String(b.project_id)); if(p) risk.set(String(b.project_id), handoff.moneyBlock(p)); }); }
+  if(withProjects && handed.length){
+    const r = await handoff.removeProjects(handed.map(b => b.project_id), req.user.role_key || 'owner', req.user.name, editlock.isOwnerish(req.user) ? null : { userId: req.user.id });
+    gone = new Set(r.removed); (r.kept || []).forEach(k => keep.set(String(k.id), k.why));
+    if(r.removed.length) await audit(req.user, 'project.delete_from_bid', 'project', r.removed.join(','), { count: r.removed.length }, req.ip);
+  }
   for(const b of rows){
     if(b.deleted_at) continue;
-    if(b.project_id){ blocked.push({ id: Number(b.id), name: b.name, why: 'handed off to the Project Manager' }); continue; }
+    if(b.project_id){
+      if(!withProjects){ blocked.push({ id: Number(b.id), name: b.name, why: 'handed off to the Project Manager', canForce: canProject(req.user), risk: risk.get(String(b.project_id)) || '' }); continue; }
+      if(!gone.has(String(b.project_id))){ blocked.push({ id: Number(b.id), name: b.name, why: 'its project was kept: ' + (keep.get(String(b.project_id)) || 'it could not be removed') }); continue; }
+    }
     await pool.query('UPDATE est_bids SET archived = 1, deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', [now, now, b.id]);
-    await history(b.id, req.user, 'deleted', { name: b.name }); deleted.push(Number(b.id));
+    await history(b.id, req.user, 'deleted', { name: b.name, projectRemoved: b.project_id ? true : undefined }); deleted.push(Number(b.id));
   }
   if(deleted.length) await audit(req.user, 'bid.delete', 'bid', deleted.join(','), { count: deleted.length }, req.ip);
   res.json({ ok: true, deleted, blocked });
+}));
+// The PM side deleted a project (Owner / Builder): hide its bid too, so the project disappears everywhere. The bid is kept (soft delete) and can be restored from Archived.
+router.post('/bids/hide-for-projects', DEL, projectGate, wrap(async (req, res) => {
+  const pids = [...new Set((Array.isArray(req.body && req.body.projectIds) ? req.body.projectIds : []).map(String).filter(Boolean))].slice(0, 500);
+  if(!pids.length) return res.json({ ok: true, hidden: [] });
+  const live = new Set(((await handoff.readBoard()).board.projects || []).map(p => String(p.id)));   // a bid is only hidden once its project is really off the board (a project the server kept stays visible)
+  const [rows] = await pool.query('SELECT id, name, project_id FROM est_bids WHERE deleted_at IS NULL AND project_id IN (' + pids.map(() => '?').join(',') + ')', pids).then(([r]) => [r.filter(b => !live.has(String(b.project_id)))]), now = Date.now(), hidden = [];
+  for(const b of rows){ await pool.query('UPDATE est_bids SET archived = 1, deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', [now, now, b.id]); await history(b.id, req.user, 'deleted', { name: b.name, via: 'its PM project was deleted' }); hidden.push(Number(b.id)); }
+  if(hidden.length) await audit(req.user, 'bid.delete', 'bid', hidden.join(','), { count: hidden.length, via: 'pm_project_deleted' }, req.ip);
+  res.json({ ok: true, hidden });
 }));
 router.post('/bids/undelete', DEL, ownerOnly, wrap(async (req, res) => {
   const ids = [...new Set((Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(Number).filter(n => n > 0))].slice(0, 500);
   if(!ids.length) return res.status(400).json({ error: 'no_bids' });
   const [rows] = await pool.query('SELECT id FROM est_bids WHERE deleted_at IS NOT NULL AND id IN (' + ids.map(() => '?').join(',') + ')', ids); const back = [], now = Date.now();
-  for(const b of rows){ await pool.query('UPDATE est_bids SET archived = 0, deleted_at = NULL, updated_at = ? WHERE id = ?', [now, b.id]); await history(b.id, req.user, 'undeleted', null); back.push(Number(b.id)); }
+  const bd = (await handoff.readBoard()).board, onBoard = new Set((bd.projects || []).map(p => String(p.id))), trashed = new Set((bd.deletedProjects || []).map(p => String(p.id))), skipped = [];
+  for(const b of rows){
+    const [pr] = await pool.query('SELECT project_id, name FROM est_bids WHERE id = ?', [b.id]), pid = pr[0] && pr[0].project_id ? String(pr[0].project_id) : '';
+    if(pid && trashed.has(pid)){ skipped.push({ id: Number(b.id), name: pr[0].name, why: 'its project was deleted. To bring it back, Clone this bid (it goes through the normal estimate and hand-off again)' }); continue; }
+    await pool.query('UPDATE est_bids SET archived = 0, deleted_at = NULL, updated_at = ? WHERE id = ?', [now, b.id]);
+    if(pid && !onBoard.has(pid)) await pool.query('UPDATE est_bids SET project_id = NULL WHERE id = ?', [b.id]);   // its project is long gone: the bid comes back as a plain bid
+    await history(b.id, req.user, 'undeleted', null); back.push(Number(b.id));
+  }
   if(back.length) await audit(req.user, 'bid.undelete', 'bid', back.join(','), { count: back.length }, req.ip);
-  res.json({ ok: true, restored: back });
+  res.json({ ok: true, restored: back, skipped });
 }));
 
+// Revive a deleted project (Owner / Builder). mode 'asis': the project comes back on the PM board exactly as it was, with its bid. mode 'clone': a new Draft bid is cloned from the original and goes through the estimate and hand-off again (the deleted record stays as history).
+router.post('/bids/revive', DEL, canTrash, wrap(async (req, res) => {
+  const pid = String((req.body && req.body.projectId) || ''), mode = req.body && req.body.mode === 'clone' ? 'clone' : 'asis';
+  if(mode === 'asis' && !editlock.isOwnerish(req.user)) return res.status(403).json({ error: 'owner_only', message: 'Only an Owner or the Builder can revive a project as it was. Clone it instead.' });
+  if(!pid) return res.status(400).json({ error: 'no_project' });
+  const [bids] = await pool.query('SELECT id, name FROM est_bids WHERE project_id = ? ORDER BY id', [pid]);
+  if(mode === 'clone'){
+    if(!bids.length) return res.status(404).json({ error: 'no_bid', message: 'This project was not created from an Estimator bid, so there is nothing to clone. Revive it as is instead.' });
+    const bid = await cloneBid(bids[0].id, req.user, req.ip);
+    return res.json({ ok: true, mode, bid });
+  }
+  const back = await handoff.reviveProject(pid, req.user.role_key || 'owner', req.user.name);
+  const live = back || ((await handoff.readBoard()).board.projects || []).some(p => String(p.id) === pid);
+  if(!back && !live && !bids.length) return res.status(404).json({ error: 'not_in_trash', message: 'That project is not in the Trash.' });
+  const now = Date.now();
+  for(const b of bids){ await pool.query('UPDATE est_bids SET archived = 0, deleted_at = NULL, updated_at = ?' + (live ? '' : ', project_id = NULL') + ' WHERE id = ?', [now, b.id]); await history(b.id, req.user, 'undeleted', { via: 'its project was revived' }); }
+  await audit(req.user, 'project.revive', 'project', pid, { bids: bids.map(b => Number(b.id)) }, req.ip);
+  res.json({ ok: true, mode, bids: bids.map(b => Number(b.id)) });
+}));
+// Delete FOREVER (Owner / Builder, typed DELETE): only things already in the Trash / Archive. A project leaves the PM Trash; its bids and their estimate, scope-of-work and scope rows are erased. The change history and the audit log keep a line saying who did it. A backup of the PM board is saved first.
+router.post('/bids/purge', DEL_OWNER, ownerOnly, wrap(async (req, res) => {
+  if(!req.body || req.body.confirm !== 'DELETE') return res.status(400).json({ error: 'confirm', message: 'Type DELETE to confirm.' });
+  const pid = String(req.body.projectId || ''), bidIds = [...new Set((Array.isArray(req.body.bidIds) ? req.body.bidIds : []).map(Number).filter(n => n > 0))].slice(0, 200);
+  let bids = [];
+  if(pid){ const [r] = await pool.query('SELECT id, name, deleted_at FROM est_bids WHERE project_id = ?', [pid]); bids = r; }
+  if(bidIds.length){ const [r] = await pool.query('SELECT id, name, deleted_at FROM est_bids WHERE id IN (' + bidIds.map(() => '?').join(',') + ')', bidIds); bids = bids.concat(r.filter(x => !bids.some(y => y.id === x.id))); }
+  const live = bids.filter(b => !b.deleted_at); if(live.length) return res.status(409).json({ error: 'not_deleted', message: 'These are not in the Trash yet: ' + live.slice(0, 5).map(b => '"' + b.name + '"').join(', ') + '. Delete them first.' });
+  let projectGone = false; if(pid) projectGone = await handoff.purgeProject(pid, req.user.role_key || 'owner');
+  for(const b of bids){
+    for(const t of ['est_estimates', 'est_sow', 'est_scope_status']){ try{ await pool.query('DELETE FROM ' + t + ' WHERE bid_id = ?', [b.id]); }catch(e){ console.error('purge ' + t, e.message); } }
+    await pool.query('DELETE FROM est_bids WHERE id = ? AND deleted_at IS NOT NULL', [b.id]);
+    await history(b.id, req.user, 'purged', { name: b.name });
+  }
+  await audit(req.user, 'bid.purge', pid ? 'project' : 'bid', pid || bids.map(b => b.id).join(','), { bids: bids.map(b => Number(b.id)), projectRemoved: projectGone }, req.ip);
+  res.json({ ok: true, bids: bids.map(b => Number(b.id)), projectRemoved: projectGone });
+}));
+// A cheap "has anything on this bid been saved since?" check for people who are watching it while someone else edits.
+router.get('/bids/:id/stamp', R, wrap(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const [b] = await pool.query('SELECT updated_at FROM est_bids WHERE id = ?', [id]); if(!b.length) return res.status(404).json({ error: 'not_found' });
+  const [e] = await pool.query('SELECT updated_at, updated_by FROM est_estimates WHERE bid_id = ?', [id]).catch(() => [[]]);
+  const [s] = await pool.query('SELECT updated_at, updated_by FROM est_sow WHERE bid_id = ?', [id]).catch(() => [[]]);
+  const parts = [{ at: Number(b[0].updated_at) || 0, by: '' }].concat(e.map(x => ({ at: Number(x.updated_at) || 0, by: x.updated_by || '' })), s.map(x => ({ at: Number(x.updated_at) || 0, by: x.updated_by || '' })));
+  const top = parts.sort((x, y) => y.at - x.at)[0];
+  res.json({ at: top.at, by: top.by });
+}));
 router.get('/bids/:id/history', R, wrap(async (req, res) => {
   const [h] = await pool.query('SELECT * FROM est_bid_history WHERE bid_id = ? ORDER BY id DESC', [Number(req.params.id)]);
   res.json({ history: h.map(x => ({ at: Number(x.at), name: x.user_name, username: x.user_username, action: x.action, changes: x.changes ? JSON.parse(x.changes) : null })) });
@@ -812,9 +894,10 @@ router.get('/bids/:id/handoff', R, wrap(async (req, res) => {
 }));
 // Clone: a new Draft bid (own project number) with the old bid's details and estimate, so the original submission is never touched.
 // Used when a GC comes back months later (new terms, addendums, a different scope, or after trouble with another contractor) and prices have moved.
-router.post('/bids/:id/clone', W, wrap(async (req, res) => {
-  const [r] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [Number(req.params.id)]);
-  if(!r.length) return res.status(404).json({ error: 'not_found' });
+async function cloneBid(oid, user, ip){
+  const req = { user, ip };
+  const [r] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [Number(oid)]);
+  if(!r.length) return null;
   const o = r[0], root = o.cloned_from || o.id;
   const [cnt] = await pool.query('SELECT COUNT(*) AS n FROM est_bids WHERE cloned_from = ?', [root]);
   const rev = Number(cnt[0].n) + 2;
@@ -847,7 +930,12 @@ router.post('/bids/:id/clone', W, wrap(async (req, res) => {
   await history(o.id, req.user, 'cloned', { to: Number(ins.insertId), rev });
   await audit(req.user, 'bid.clone', 'bid', ins.insertId, { from: Number(o.id), rev }, req.ip);
   const [n] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [ins.insertId]);
-  res.json({ bid: shape(n[0]) });
+  return shape(n[0]);
+}
+router.post('/bids/:id/clone', W, wrap(async (req, res) => {
+  const bid = await cloneBid(req.params.id, req.user, req.ip);
+  if(!bid) return res.status(404).json({ error: 'not_found' });
+  res.json({ bid });
 }));
 
 router.post('/bids/:id/handoff', W, bidGuard, wrap(async (req, res) => {

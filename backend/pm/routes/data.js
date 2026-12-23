@@ -7,6 +7,7 @@ const archive = require('../lib/archive');
 const store = require('../lib/boardStore');
 const money = require('../lib/money');
 const codes = require('../../lib/codes');
+const editlock = require('../../lib/editlock');
 
 const MAX_REVISION_JUMP = 100; // a page can be a little ahead after failed saves, never wildly
 const SAVES_PER_MINUTE = 60;   // per role; generous for real editing, a ceiling for abuse
@@ -22,7 +23,7 @@ router.get('/', requireAuth(), wrap(async (req, res) => {
     return res.status(404).json({ error: 'No board data yet — run the seed script first.' });
   }
   const obj = JSON.parse(rows[0].data_json);
-  store.sanitizeForRole(obj, req.auth.role);
+  store.sanitizeForRole(obj, req.auth.role, { hybrid: editlock.isHybrid(req.user) });
   res.json({ value: JSON.stringify(obj), revision: rows[0].revision, role: req.auth.role });
 }));
 
@@ -102,24 +103,37 @@ router.post('/', requireAuth(), express.json({ limit: '5mb' }), wrap(async (req,
     const { next, ignoredKeys, ignoredProjects } = store.applyWritePolicy(structuredClone(parsed), cur, role, req.user && req.user.id);
     next.revision = curRev + 1; // the server owns the number; the page adopts the one we return
     const stamped = projects.stampBoard(cur, next, Date.now(), { codeQueue: await codes.forNewProjects(cur, next) }); // project IDs, change log rows, work history (server-owned)
+    // An Owner / Builder deleting a project moves it to the Trash, never erases it. A login holding both the Estimator and PM roles may do the same for projects that are theirs or unassigned (the others come back untouched); it can never revive or empty the Trash.
+    const hybrid = role === 'pm' && editlock.isHybrid(req.user);
+    if (hybrid) {
+      const mineOnly = Number(req.user.id), keep = new Set((next.projects || []).map(p => String(p && p.id)));
+      for (const c of (cur.projects || [])) {
+        if (!c || keep.has(String(c.id)) || c.pmUserId == null || Number(c.pmUserId) === mineOnly) continue;
+        next.projects.push(c); ignoredProjects.push({ id: c.id, name: c.name || '', owner: c.pmName || '' });
+      }
+    }
+    const trashed = (role !== 'pm' || hybrid) ? store.trashProjects(cur, next, req.user && req.user.name, 'PM > Projects') : 0;
     const m = store.measureRemovals(cur, next);
     const removed = store.totalRemoved(m);
 
     if (role === 'pm') {
       // The PM can add and edit but never remove: any project, crew/sub, skill or
       // phase missing from the save is refused (they use "Request removal" instead).
-      if (removed > 0) {
+      const otherRemoved = hybrid ? 0 : removed;   // a PM + Estimator login curates people, skills and phases like an Owner (the mass-delete guard still applies, and every removal is backed up first)
+      if (otherRemoved > 0) {
         await audit('save_blocked', req, role, `delete attempt: ${m.projects} projects, ${m.people} people, ${m.skills} skills, ${m.phases} phases`);
         return res.status(422).json({ error: 'blocked_delete', removed: m,
           message: "Deleting projects, crew/subs, skills or phases isn't available with this login. Use \"Request removal\" and the Owner will take care of it." });
       }
       // Still refuse emptying records out without deleting them.
-      const why = store.guardReason(m, 'pm', cur, next);
+      const gm = hybrid ? Object.assign({}, m, { projects: 0, _sizes: Object.assign({}, m._sizes, { projects: 0 }) }) : m;   // deleting projects to the Trash is recoverable: not counted
+      const why = store.guardReason(gm, 'pm', cur, next);
       if (why) {
         await audit('save_blocked', req, role, why);
         return res.status(422).json({ error: 'blocked_mass_delete', message: why, removed: m });
       }
     }
+    if (hybrid && trashed) await audit('projects_trashed', req, role, `${trashed} project(s) moved to the Trash`);
     // Money: every change is archived (below); the PM can void but never remove an entry.
     const md = money.diffMoney(cur, next);
     if (role === 'pm' && md.removedEntries > 0) {

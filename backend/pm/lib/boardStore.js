@@ -59,8 +59,21 @@ function stripLegacyCodes(obj) {
 }
 
 // What a given role is allowed to SEE.
-function sanitizeForRole(obj, role) {
+
+// Deleting a project never erases it: it moves to board.deletedProjects with who and when. Everything that reads board.projects (every PM view, the Owner numbers, calendars, crew availability, AR / AP) simply stops seeing it.
+// To revive one, the bid goes back through the Estimator as a Clone (new bid, new numbers, the normal hand-off); the deleted record stays as the history.
+function trashProjects(cur, next, who, via) {
+  const keep = new Set((next.projects || []).map(p => String(p && p.id)));
+  const gone = (cur.projects || []).filter(p => p && !keep.has(String(p.id)));
+  if (!gone.length) return 0;
+  const have = new Set((cur.deletedProjects || []).map(p => String(p && p.id)));
+  next.deletedProjects = (cur.deletedProjects || []).concat(gone.filter(p => !have.has(String(p.id))).map(p => Object.assign({}, p, { deletedAt: Date.now(), deletedBy: who || '', deletedVia: via || '' })));
+  return gone.length;
+}
+
+function sanitizeForRole(obj, role, opts) {
   stripLegacyCodes(obj);
+  if (role === 'pm' && !(opts && opts.hybrid)) delete obj.deletedProjects;   // the Trash of deleted projects is seen by the Owner, the Builder and a PM + Estimator login (who can only Clone to revive)
   if (role !== 'builder') {
     for (const k of BUILDER_ONLY_READ) delete obj[k];
     // Managers' pages need to know whether a hook is on (for the activity log), not where it points.
@@ -108,6 +121,18 @@ function cleanManagerSettings(inS, curS) {
 // Manager: the STORED document, with only the manager-owned keys replaced.
 function applyWritePolicy(incoming, cur, role, userId) {
   stripLegacyCodes(incoming);
+  // The Trash of deleted projects belongs to the server: no page can add to it, empty it or edit it through a normal save (only trashProjects below does).
+  if (Array.isArray(cur && cur.deletedProjects)) incoming.deletedProjects = cur.deletedProjects; else delete incoming.deletedProjects;
+  // A deleted project stays deleted: a page that still shows it (a second login, a stale tab) cannot put it back by saving. Only the Owner / Builder's Revive can.
+  if (Array.isArray(incoming.projects) && Array.isArray(cur && cur.deletedProjects) && cur.deletedProjects.length) {
+    const dead = new Set(cur.deletedProjects.map(p => String(p && p.id)));
+    incoming.projects = incoming.projects.filter(p => !(p && dead.has(String(p.id))));
+  }
+  // Projects are created only by the Estimator hand-off (server side). A save from the PM page, even the Builder's, can never add one, so an old copy of the board in someone's tab can't bring a removed project back as "new".
+  if (Array.isArray(incoming.projects) && cur && Array.isArray(cur.projects)) {
+    const have = new Set(((cur && cur.projects) || []).map(p => String(p && p.id)));
+    incoming.projects = incoming.projects.filter(p => p && have.has(String(p.id)));
+  }
   if (role === 'builder') return { next: incoming, ignoredKeys: [], ignoredProjects: [] };
   // A Project Manager changes only their own projects (or ones nobody has been assigned): everyone else's come back exactly as stored, and only the Owner / Builder can set who a project belongs to.
   const ignoredProjects = [];
@@ -283,7 +308,7 @@ function readSnapshotJson(row) {
   return zlib.gunzipSync(Buffer.from(row.data_gz)).toString('utf8');
 }
 
-module.exports = {
+module.exports = { trashProjects,
   BUILDER_ONLY_READ, BUILDER_ONLY_WRITE, MANAGER_KEYS,
   sanitizeForRole, applyWritePolicy, stripLegacyCodes, shapeProblem,
   measureRemovals, totalRemoved, guardReason, addVelocity,

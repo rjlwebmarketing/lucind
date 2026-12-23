@@ -513,6 +513,12 @@ async function upgradeTemplatesV1033(){
   }
   await setSetting('tpl_v1033_ar', '1');
 }
+// v10.33.2: Google Drive is no longer used to bring projects in. The saved import connection (a read-only token and the folder list) is wiped once. Files already copied stay where they are; the closing-packet archive connection is separate and untouched.
+async function dropDriveImportV10332(){
+  if(await getSetting('tpl_v10332_nodrive', '') === '1') return;
+  for(const k of ['gdrive_refresh_token', 'gdrive_account', 'gdrive_roots']) await pool.query('DELETE FROM settings WHERE k = ?', [k]);
+  await setSetting('tpl_v10332_nodrive', '1');
+}
 // v10: the PM can view the product catalog (to price change orders / addendums); only Owner and Estimator edit it. Adds the new pane to roles seeded earlier.
 async function upgradeTemplatesV10(){
   if(await getSetting('tpl_v10_catalog', '') === '1') return;
@@ -599,6 +605,6 @@ async function ensureSchema(){
   try{ await upgradeCatalogGeneral(); }catch(e){ console.error('catalog General upgrade failed', e); }
   try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN sections VARCHAR(600) NULL'); }catch(e){}
   try{ await upgradeCatalogStructure(); }catch(e){ console.error('catalog structure upgrade failed', e); }
-  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV1032(); await upgradeTemplatesV1033(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeTemplatesV1012(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder();
+  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV1032(); await upgradeTemplatesV1033(); await dropDriveImportV10332(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeTemplatesV1012(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder();
 }
 module.exports = { ensureSchema, getSetting, setSetting, USERNAME_RE, usernameFromEmail, freeUsername };

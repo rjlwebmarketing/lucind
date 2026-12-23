@@ -5,6 +5,10 @@ const pool = require('../config/db');
 const TTL = 60 * 1000;
 const KINDS = ['bid', 'project'];
 const isOwnerish = u => !!u && (u.role_key === 'builder' || (u.roles || [u.role_key]).includes('owner'));
+// A login that holds BOTH the Estimator and the Project Manager roles (and is not an Owner / Builder). It may delete to the Trash, but never revive and never erase.
+// Any login holding the Estimator role (plain or hybrid) that is not an Owner / Builder.
+const isEstimatorRole = u => !!u && !isOwnerish(u) && (u.roles || [u.role_key]).includes('estimator');
+const isHybrid = u => !!u && !isOwnerish(u) && (u.roles || [u.role_key]).includes('estimator') && (u.roles || [u.role_key]).includes('pm');
 
 async function ensure(){
   await pool.query(`CREATE TABLE IF NOT EXISTS edit_locks (
@@ -64,4 +68,4 @@ async function list(kind){
   const [r] = await pool.query('SELECT * FROM edit_locks WHERE kind = ? AND beat > ?', [kind, Date.now() - TTL]);
   return r.map(x => Object.assign({ rec: x.rec }, shape(x)));
 }
-module.exports = { ensure, current, blockedBy, acquire, beat, release, ask, transfer, handover, decline, list, isOwnerish, KINDS, TTL };
+module.exports = { ensure, current, blockedBy, acquire, beat, release, ask, transfer, handover, decline, list, isOwnerish, isHybrid, isEstimatorRole, KINDS, TTL };

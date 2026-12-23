@@ -1026,9 +1026,9 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.33.0"></script>
-<script src="/app/estimate-print.js?v=10.33.0"></script>
-<script src="/app/ar.js?v=10.33.0"></script>
+<script src="/app/media.js?v=10.33.2"></script>
+<script src="/app/estimate-print.js?v=10.33.2"></script>
+<script src="/app/ar.js?v=10.33.2"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1072,8 +1072,12 @@ async function lockBeat(){
 // Someone else has it: watch for it to free up (or for us to be handed it), then open it for editing.
 async function lockWatch(){
   if(!BLK || BLK.mode !== 'other') return; const id = BLK.id, r = await lk('acquire', id).catch(() => null); if(!r || !BLK || BLK.id !== id) return;
-  if(r.ok){ clearInterval(BLK_T); BLK = { id, mode: 'mine', ask: null }; BLK_T = setInterval(lockBeat, 20000); render(); }
-  else if(r.holder){ BLK.holder = r.holder; lockBar(); }
+  if(r.ok){ clearInterval(BLK_T); BLK = { id, mode: 'mine', ask: null }; BLK_T = setInterval(lockBeat, 20000); refresh().then(() => { if(OPEN_BID && OPEN_BID.id === id) openBid(id); }); }   // it opened up for us: load what the other person saved first
+  else if(r.holder){
+    BLK.holder = r.holder; lockBar();
+    // While someone else edits, tell the watcher the moment their changes are saved, so what is on screen is never quietly out of date.
+    try{ const st = await api('GET', '/bids/' + id + '/stamp'); if(BLK && BLK.id === id){ if(BLK.stamp == null) BLK.stamp = st.at; else if(st.at > BLK.stamp){ BLK.stamp = st.at; const who = st.by || (BLK.holder && BLK.holder.name) || 'Someone'; showToast({ text: who + ' saved changes to this bid. Reload to see them.', goLabel: 'Reload', noArrow: true, force: true, ms: 60000, onGo: () => { const bid = OPEN_BID && OPEN_BID.id; if(bid) refresh().then(() => openBid(bid)); } }); } } }catch(e){}
+  }
 }
 function lockBar(){
   const box = document.getElementById('lockBar'); if(!box) return; const m = BLK && BLK.mode, b = OPEN_BID && OPEN_BID.id ? (OPEN_BID.pool || BIDS).find(x => x.id === OPEN_BID.id) : null;
@@ -1094,6 +1098,15 @@ function lockBar(){
   on('lkHand', async () => { try{ if(EST && EST.dirty){ const pane = document.getElementById('esPane'); if(pane) await esSaveNow(pane); if(EST.dirty) throw new Error('unsaved'); } }catch(e){ alert('Could not save, so nothing was handed over (' + (e && e.message || 'error') + ').'); return; } const id = BLK.id; await lk('handover', id); clearInterval(BLK_T); BLK = { id, mode: 'tookover', holder: BLK.ask }; render(); });
 }
 window.addEventListener('pagehide', () => { if(BLK && BLK.mode === 'mine') lk('release', BLK.id); });
+// A browser Reload / Back / closing the tab with unsaved work on screen asks first (the browser shows its own "Leave site?" box). Saved work and view-only screens leave without a prompt.
+let BID_TOUCHED = false; document.addEventListener('input', e => { try{ if(e.target.closest && e.target.closest('#bpGrid, #bpBar, #esPane')) BID_TOUCHED = true; }catch(x){} }, true);
+window.addEventListener('beforeunload', e => {
+  try{
+    const vis = id => { const x = document.getElementById(id); return !!(x && x.isConnected && x.style.display === 'flex'); };
+    const unsaved = !!OPEN_BID && ((EST && EST.dirty && !EST.ro) || (vis('esBar') && BID_TOUCHED) || (vis('bpBar') && (OPEN_BID.id ? true : BID_TOUCHED)));
+    if(unsaved){ e.preventDefault(); e.returnValue = 'You have unsaved changes on this bid.'; return e.returnValue; }
+  }catch(x){}
+});
 async function api(method, path, body){
   const r = await fetch(GO_CONFIG.API + '/api/estimator' + path, { method, headers: Object.assign({ 'Content-Type': 'application/json' }, TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}), body: body === undefined ? undefined : JSON.stringify(body) });
   const j = await r.json().catch(() => ({})); if(!r.ok) throw Object.assign(new Error(j.error === 'locked' && j.holder ? j.holder.name + ' is editing this right now, so it cannot be saved from here.' : j.error === 'not_your_bid' ? 'This bid belongs to ' + (j.ownerName || 'another Estimator') + ', so only they (or the Owner) can change it.' : (j.error || 'Something went wrong')), j, { status: r.status }); try{ if(typeof twAfterWrite === 'function') twAfterWrite(method, path, body); }catch(e){} return j;
@@ -1122,7 +1135,10 @@ async function boot(){
   // (name/user and company line live in the app footer now)
   $('#mobileNavToggle').onclick = () => { $('#sidebar').classList.toggle('mobile-open'); $('#mobileNavBackdrop').classList.toggle('open'); };
   $('#mobileNavBackdrop').onclick = closeNav;
+  let wantBid = 0;
+  try{ const q = new URLSearchParams(location.search), v = q.get('view'); if(v && NAV().some(n => n[0] === v)){ VIEW = v; wantBid = Number(q.get('bid')) || 0; } }catch(e){}   // a browser Reload comes back to the same screen
   await refresh(true);
+  if(wantBid && (VIEW === 'bids' || VIEW === 'oest') && BIDS.some(b => b.id === wantBid)) openBid(wantBid);
   if(!AR_MODE) twLoad();   // silent first look, so a later change can be compared with it
 }
 const closeNav = () => { $('#sidebar').classList.remove('mobile-open'); $('#mobileNavBackdrop').classList.remove('open'); };
@@ -1167,6 +1183,7 @@ window.addEventListener('popstate', e => {
   }finally{ HIST.skip = false; }
 });
 function render(){
+  try{ if(window.parent !== window) window.parent.postMessage({ type: 'view', view: VIEW, bid: (OPEN_BID && OPEN_BID.id) || 0 }, location.origin); }catch(e){}   // lets the address bar remember this screen
   $('#navList').innerHTML = NAV().map(([id, l]) => `<button data-view="${id}" class="${VIEW === id ? 'active' : ''}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[id]}</svg><span class="lbl">${l}</span></button>`).join('');
   $('#navList').querySelectorAll('button').forEach(b => b.onclick = () => { VIEW = b.dataset.view; OPEN_BID = null; closeNav(); render(); });
   $('#mobileTopBarTitle').textContent = (NAV().find(n => n[0] === VIEW) || [0, ''])[1];
@@ -1180,7 +1197,7 @@ function render(){
 
 // ---------- toasts: a reminder when a bid is due soon ----------
 function showToast(o){
-  if(ME && ME.role === 'builder') return;   // the Builder login gets no work notices
+  if(ME && ME.role === 'builder' && !o.force) return;   // the Builder login gets no work notices
   let st = document.getElementById('toastStack'); if(!st){ st = document.createElement('div'); st.id = 'toastStack'; st.setAttribute('aria-live', 'polite'); document.body.appendChild(st); }
   const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.title = 'Click to dismiss';
   const kill = () => { el.classList.add('leaving'); setTimeout(() => el.remove(), 180); };
@@ -1415,7 +1432,7 @@ async function analyticsPanel(sfx, who){
 }
 // ---------- dashboard ----------
 // Builder only: the older Joist bids. Shown at the top of the Archive tab, and only while there is something to bring in or refresh.
-// Builder-only: file the original estimate PDFs (downloaded from Drive) under the matching older bid, by the estimate number in the file name. Safe to repeat: a file already on a bid is skipped.
+// Builder-only: file the original estimate PDFs (uploaded from your computer) under the matching older bid, by the estimate number in the file name. Safe to repeat: a file already on a bid is skipped.
 
 // Builder-only: older estimates that look like pieces of one project. Review only; nothing is merged here.
 async function setsCard(el){
@@ -1456,53 +1473,6 @@ async function setsCard(el){
       const s = data.find(x => x.key === key); s.decision = b.dataset.do; s.members.forEach(m => { m.included = members.includes(m.legacy); }); draw(); });
   }
   load();
-}
-// Builder-only: copy everything in the Google Drive project folders into each older bid's Media & Documents.
-async function driveCard(el){
-  if(!(ME && ME.role === 'builder')) return;
-  if(!el.isConnected || $('#driveBox')) return;
-  const box = document.createElement('div'); box.id = 'driveBox'; box.style.margin = '0 0 16px';
-  const first = Array.from(el.children).find(c => c.classList && c.classList.contains('panel')); if(first) el.insertBefore(box, first); else el.appendChild(box);
-  let timer = null;
-  const mb = n => n >= 1024 ? (n / 1024).toFixed(1) + ' GB' : n + ' MB';
-  async function draw(){
-    if(!box.isConnected){ clearInterval(timer); return; }
-    let st; try{ st = await api('GET', '/drive/status'); }catch(e){ box.innerHTML = ''; return; }
-    const open = box.querySelector('details') ? box.querySelector('details').open : /[?&]drive=/.test(location.search);
-    const sc = st.scan || {}, im = st.import || {}, last = st.last;
-    let h = '<div style="font-size:13px">Copies the project folders from Google Drive into each older bid’s Media &amp; Documents (plans, contracts, change orders, photos, invoices). Read-only: nothing in Drive is changed, and nothing here is deleted. Only you see this.</div>';
-    if(!st.configured) h += '<p style="font-size:13px"><b>Not set up yet.</b> Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Railway, then reload. The redirect address in Google must be:<br><code>' + esc(st.redirectUri) + '</code></p>';
-    else if(!st.connected) h += '<p><button class="btn primary" id="drvConn">Connect Google Drive</button></p>';
-    else{
-      h += '<p style="font-size:13px">Connected' + (st.account ? ' as <b>' + esc(st.account) + '</b>' : '') + ' · <a href="#" id="drvDis">disconnect</a></p>';
-      h += '<label style="font-size:13px">Folders to scan (paste the Drive links, one per line)</label><textarea id="drvFolders" rows="3" style="width:100%;font-size:12px">' + esc(st.folders || '') + '</textarea>';
-      h += '<p><button class="btn" id="drvScan"' + (sc.phase === 'scanning' ? ' disabled' : '') + '>' + (sc.phase === 'scanning' ? 'Scanning…' : (last ? 'Scan again' : 'Scan')) + '</button></p>';
-      if(sc.phase === 'scanning') h += '<p style="font-size:13px">' + sc.folders + ' folders, ' + sc.files + ' files so far…</p>';
-      if(sc.phase === 'error') h += '<p style="font-size:13px;color:var(--danger,#b00)">Scan stopped: ' + esc(sc.error) + '. Try again.</p>';
-      if(last){
-        h += '<div style="font-size:13px;margin:6px 0">Found <b>' + last.files + '</b> files (' + mb(last.mb) + ') in ' + last.folders + ' folders. <b>' + last.matchedFiles + '</b> files (' + mb(last.matchedMb) + ') match an older bid and would be copied. <b>' + last.unmatchedFiles + '</b> files match no bid and would be left alone.</div>';
-        h += '<details><summary style="cursor:pointer;font-size:13px">Folders that match no older bid (' + last.unmatched.length + ')</summary><div style="max-height:180px;overflow:auto;font-size:12px;color:var(--text-dim)">' + last.unmatched.map(u => esc(u.path) + ' — ' + u.files + ' files').join('<br>') + '</div></details>';
-        h += '<details><summary style="cursor:pointer;font-size:13px">Folders that will be copied (' + last.perFolder.length + ')</summary><div style="max-height:180px;overflow:auto;font-size:12px;color:var(--text-dim)">' + last.perFolder.map(u => esc(u.path) + ' — ' + u.files + ' files → ' + u.bids + ' bid' + (u.bids > 1 ? 's' : '') + ' (' + esc(u.how || '') + ')').join('<br>') + '</div></details>';
-        h += '<p><label style="font-size:13px"><input type="checkbox" id="drvNoPhotos"> Skip photos for now</label><br><button class="btn primary" id="drvImp"' + (im.phase === 'running' ? ' disabled' : '') + '>' + (im.phase === 'running' ? 'Copying…' : 'Copy the matched files into the bids') + '</button></p>';
-      }
-      if(im.phase === 'running' || im.phase === 'done' || im.phase === 'error'){
-        h += '<div style="font-size:13px">' + (im.phase === 'running' ? 'Copying: ' : im.phase === 'done' ? 'Done: ' : 'Stopped: ' + esc(im.error || '') + ' ') + im.done + ' of ' + im.total + ' files · ' + im.copied + ' new copies · ' + im.linked + ' filed into bids · ' + im.skipped + ' already copied · ' + (im.failed || []).length + ' failed</div>';
-        if((im.failed || []).length) h += '<div style="max-height:140px;overflow:auto;font-size:12px;color:var(--text-dim)">' + im.failed.slice(0, 100).map(f => esc(f.name) + ' (' + esc(f.error) + ')').join('<br>') + '</div>';
-        if(im.phase === 'done') h += '<div style="font-size:12px;color:var(--text-dim)">Running it again is safe: files already filed are skipped.</div>';
-      }
-    }
-    if(st.connected){
-    }
-    box.innerHTML = '<details class="panel"' + (open ? ' open' : '') + '><summary class="panel-head" style="cursor:pointer"><h3 style="display:inline">Import files from Google Drive</h3></summary><div class="panel-body">' + h + '</div></details>';
-    const on = (id, f) => { const b = $('#' + id); if(b) b.onclick = f; };
-    on('drvConn', async () => { try{ const r = await api('POST', '/drive/connect'); (window.top || window).location.href = r.url; }catch(e){ showToast('Could not start: ' + (e.message || e)); } });
-    on('drvDis', async ev => { ev.preventDefault(); if(!confirm('Disconnect Google Drive?')) return; await api('POST', '/drive/disconnect'); draw(); });
-    on('drvScan', async () => { try{ await api('POST', '/drive/scan', { folders: $('#drvFolders').value }); }catch(e){ showToast('Could not scan: ' + (e.message || e)); } draw(); });
-    on('drvImp', async () => { if(!confirm('Copy ' + last.matchedFiles + ' files into the older bids? Nothing is deleted, and you can run it again safely.')) return; try{ await api('POST', '/drive/import', { skipPhotos: !!($('#drvNoPhotos') || {}).checked }); }catch(e){ showToast('Could not start: ' + (e.message || e)); } draw(); });
-    clearInterval(timer);
-    if(sc.phase === 'scanning' || im.phase === 'running') timer = setInterval(draw, 3000);
-  }
-  draw();
 }
 
 function dashboard(el){
@@ -1575,7 +1545,7 @@ function bids(el){
   const nAw = BIDS.filter(b => b.awaitingContract && !b.archived).length;
   const live = BIDS.filter(b => !isShelved(b) && !b.deleted && !b.mergedInto), cnt = f => f === 'all' ? live.length : f === 'drafts' ? live.filter(b => b.status === 'Draft').length : f === 'submitted' ? live.filter(b => b.status === 'Bidding').length : live.filter(b => b.status === 'Won').length;
   const filters = [['all', 'All'], ['drafts', 'Drafts'], ['submitted', 'Submitted'], ['Won', 'Won']];
-  const nArch = ARCH_LOADED ? BIDS_ARCH.filter(b => !b.mergedInto && (!b.deleted || canDelete())).length : null;
+  const nArch = ARCH_LOADED ? BIDS_ARCH.filter(b => !b.mergedInto && (!b.deleted || canTrashBids())).length : null;
   if(!ARCH_LOADED && !ARCH_STATE.loading){ ARCH_STATE.loading = true; loadArch().then(() => { ARCH_STATE.loading = false; if(VIEW === 'bids' && !OPEN_BID && $('#bidSearch') && FILTER !== 'archived') bids(el); }).catch(() => { ARCH_STATE.loading = false; }); }
   const q = SEARCH.trim().toLowerCase();
   // typing in the search box looks through every bid, including archived and lost ones
@@ -1605,21 +1575,50 @@ const dateIn = 'border:1px solid var(--line);border-radius:6px;padding:4px 6px;f
 // Project > Location > Status > Due > Job Start > Estimator (same order as the PM branch)
 // Owner / Builder can select bids (or all of them) and delete them; a short Undo follows. Handed-off bids cannot be deleted.
 const canDelete = () => PERMS['admin.users'] === 'write';
+// A login holding both the Estimator and PM roles may delete to the Trash (their own bids and projects); only the Owner / Builder can revive.
+const isHybrid = () => !!ME && !isOwnerish() && (ME.roles || [ME.role]).includes('estimator') && (ME.roles || [ME.role]).includes('pm');
+const isEstimatorUser = () => !!ME && !isOwnerish() && (ME.roles || [ME.role]).includes('estimator');
+const canTrashBids = () => canDelete() || isEstimatorUser();   // Owner / Builder, and any Estimator: delete goes to the Archive; reviving means Clone (Owner / Builder can also revive as is)
+const canProj = () => isOwnerish() || isEstimatorUser();         // deleting a handed-off bid also sends its PM project to the Trash (a job whose contract fell through)
+// Owner / Builder only, from the Archive: erase a deleted bid (and its Trash project) for good.
+async function purgeForever(name, projectId, bidId){
+  const t = prompt('Delete "' + name + '" FOREVER?\n\nThis erases it from the Archive' + (projectId ? ' and the PM Trash' : '') + ', with its estimate and scope of work. A backup of the PM board is saved first, but this cannot be undone from the app.\n\nType DELETE to confirm.');
+  if(t === null) return; if(t.trim() !== 'DELETE'){ alert('Not deleted: you did not type DELETE.'); return; }
+  try{ await api('POST', '/bids/purge', projectId ? { projectId, confirm: 'DELETE' } : { bidIds: [bidId], confirm: 'DELETE' }); ARCH_LOADED = false; await refresh(); showToast({ text: 'Deleted forever.', ms: 4000 }); }
+  catch(e){ alert('Could not delete it (' + (e.message || 'error') + ').'); }
+}
+// Revive a deleted project (Owner / Builder): as it was, or as a Clone that goes through the estimate and hand-off again.
+function chooseRevive(name){
+  return new Promise(res => {
+    const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+    o.innerHTML = '<div style="background:#fff;border-radius:12px;max-width:480px;width:100%;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.3);font:14px/1.45 system-ui,sans-serif;color:#1a1a1a"><h3 style="margin:0 0 8px;font-size:17px"></h3><p style="margin:0 0 6px"><b>Revive as is</b> puts the project back on the PM board exactly as it was, with its money, phases and history, and shows its bid again.</p><p style="margin:0 0 16px"><b>Revive as Clone</b> makes a new draft bid from the original that goes through the estimate and hand-off again. The deleted record stays as history.</p><div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" data-c="cancel" class="btn ghost">Cancel</button><button type="button" data-c="clone" class="btn">Revive as Clone</button><button type="button" data-c="asis" class="btn primary">Revive as is</button></div></div>';
+    o.querySelector('h3').textContent = 'Revive "' + name + '"?';
+    o.onclick = e => { const c = e.target && e.target.dataset && e.target.dataset.c; if(c || e.target === o){ o.remove(); res(c && c !== 'cancel' ? c : null); } };
+    document.body.appendChild(o);
+  });
+}
+async function reviveProject(bidId, projectId, name){
+  const mode = await chooseRevive(name || 'this project'); if(!mode) return;
+  let r; try{ r = await api('POST', '/bids/revive', { projectId, mode }); }catch(e){ alert('Could not revive it (' + (e.message || 'error') + ').'); return; }
+  ARCH_LOADED = false; SEL = new Set();
+  if(mode === 'clone' && r.bid){ FILTER = 'drafts'; SEARCH = ''; await refresh(); openBid(r.bid.id); return; }
+  await refresh(); showToast({ text: 'Revived. The project is back on the PM board.', ms: 5000 });
+}
 let SEL = new Set();
-const delOk = b => !b.projectId && !b.deleted;
+const delOk = b => !b.deleted && (!b.projectId || canProj());
 // Older bids carry their scope in the import note ("Scope: Steel."); showing it (with the amount and bid date) tells apart several estimates for the same store.
 const legacyScope = b => { if(!b.legacyNumber) return ''; const m = /Scope:\s*([^.\n]+)/.exec(b.notes || ''); return m ? m[1].trim() : ''; };
 function tableHtml(list){
-  const rw = canWrite(), sel = canDelete(), ok = list.filter(delOk), allOn = ok.length > 0 && ok.every(b => SEL.has(b.id));
+  const rw = canWrite(), sel = canTrashBids(), ok = list.filter(delOk), allOn = ok.length > 0 && ok.every(b => SEL.has(b.id));
   return list.length ? `<div id="bulkBar"></div><table class="responsive-table"><thead><tr>${sel ? `<th style="width:32px"><input type="checkbox" id="selAll" aria-label="Select all bids shown" ${allOn ? 'checked' : ''} ${ok.length ? '' : 'disabled'}></th>` : ''}${sortTh('project', 'Project', BSORT.k, BSORT.dir)}${sortTh('location', 'Location', BSORT.k, BSORT.dir)}${sortTh('status', 'Status', BSORT.k, BSORT.dir)}${sortTh('due', 'Due', BSORT.k, BSORT.dir)}${sortTh('start', 'Job Start', BSORT.k, BSORT.dir)}${sortTh('estimator', 'Estimator', BSORT.k, BSORT.dir)}<th></th></tr></thead><tbody>
   ${list.map(b => { const rwb = rw && myBid(b), live = rwb && !b.archived && b.status !== 'Lost';
-  return `<tr>${sel ? `<td data-label="" style="width:32px"><input type="checkbox" data-sel="${b.id}" aria-label="Select ${esc(dispName(b))}" ${SEL.has(b.id) ? 'checked' : ''} ${b.deleted ? 'disabled title="Already deleted"' : delOk(b) ? '' : 'disabled title="Handed off to the Project Manager, so it cannot be deleted"'}></td>` : ''}<td><button class="project-title-link" data-edit="${b.id}" type="button">${esc(dispName(b))}</button>${b.splitCount > 1 ? ` <span title="Known to be split: ${b.splitCount} estimates in this project" style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#e8eefc;color:#013CAE;vertical-align:1px">Split</span>` : ''}<br><span style="color:var(--text-faint);font-size:11.5px">${b.code ? '<span class="mono bp-code" style="margin-left:0">' + esc(b.code) + '</span>' : ''}${b.legacyNumber ? ' <span title="Number from the older system">(legacy #' + esc(b.legacyNumber) + ')</span>' : ''}${b.code && b.customer ? ' · ' : ''}${esc(b.customer || '')}${b.legacyNumber && b.amount ? ' · <b style="color:var(--text-dim)">' + money(b.amount) + '</b>' : ''}${b.legacyNumber && b.bidSubmitted ? ' · bid ' + fmtDate(b.bidSubmitted) : ''}</span></td>
+  return `<tr>${sel ? `<td data-label="" style="width:32px"><input type="checkbox" data-sel="${b.id}" aria-label="Select ${esc(dispName(b))}" ${SEL.has(b.id) ? 'checked' : ''} ${b.deleted ? 'disabled title="Already deleted"' : delOk(b) ? '' : 'disabled title="Handed off to the Project Manager"'}></td>` : ''}<td><button class="project-title-link" data-edit="${b.id}" type="button">${esc(dispName(b))}</button>${b.splitCount > 1 ? ` <span title="Known to be split: ${b.splitCount} estimates in this project" style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#e8eefc;color:#013CAE;vertical-align:1px">Split</span>` : ''}<br><span style="color:var(--text-faint);font-size:11.5px">${b.code ? '<span class="mono bp-code" style="margin-left:0">' + esc(b.code) + '</span>' : ''}${b.legacyNumber ? ' <span title="Number from the older system">(legacy #' + esc(b.legacyNumber) + ')</span>' : ''}${b.code && b.customer ? ' · ' : ''}${esc(b.customer || '')}${b.legacyNumber && b.amount ? ' · <b style="color:var(--text-dim)">' + money(b.amount) + '</b>' : ''}${b.legacyNumber && b.bidSubmitted ? ' · bid ' + fmtDate(b.bidSubmitted) : ''}</span></td>
     <td data-label="Location">${esc([b.city, b.state].filter(Boolean).join(', ')) || '—'}</td>
     <td data-label="Status">${rwb && (!isShelved(b) || b.status === 'Legacy') && !b.deleted ? `<select class="status-select" data-status="${b.id}"style="background:${STATUS_COL[b.status]}22;color:${STATUS_COL[b.status]};border:1px solid ${STATUS_COL[b.status]}55;border-radius:8px;padding:4px 8px;font-weight:700">${(b.status === 'Legacy' ? ['Legacy', 'Won', 'Lost'] : STATUSES.filter(x => x !== 'Legacy')).map(s => `<option value="${s}" ${s === b.status ? 'selected' : ''}>${stLabel(s)}</option>`).join('')}</select>` : statusTag(b)}</td>
     <td data-label="Due">${live ? `<input type="date" value="${esc(b.bidDue || '')}" data-date="bidDue" data-id="${b.id}" style="${dateIn}">` : fmtDate(b.bidDue)}</td>
     <td data-label="Job Start">${live ? `<input type="date" value="${esc(b.startDate || '')}" data-date="startDate" data-id="${b.id}" style="${dateIn}">` : (b.startDate ? fmtDate(b.startDate) : '—')}</td>
     <td data-label="Estimator">${esc(b.ownerName)}${rw && !myBid(b) ? ' <span class="tag-vo" title="Only ' + esc(b.ownerName || 'its Estimator') + ' can change this bid. You can open and read it.">view only</span>' : ''}${LOCKS[b.id] && LOCKS[b.id].userId !== (ME && ME.id) ? ' <span class="tag-ed" title="Has it open for editing right now">' + esc(LOCKS[b.id].name) + ' editing</span>' : ''}</td>
-    <td>${rwb && b.awaitingContract && !b.archived ? `<button class="btn primary small" data-addcontract="${b.id}" title="Upload the GC contract the customer sent. It goes into the project's files; the PM is not notified.">Add Contract</button> ` : ''}${rw && b.status !== 'Draft' && !b.deleted ? `<button class="btn small ghost" data-clone="${b.id}" title="Make a new draft copy to revise; the original stays as submitted">Clone</button> ` : ''}${b.deleted ? (canDelete() ? `<button class="btn small ghost" data-undel="${b.id}" title="Put this bid back">Restore</button>` : '') : rwb ? (b.archived ? `<button class="btn small ghost" data-unarch="${b.id}">Restore</button>` : (b.status === 'Lost' || b.status === 'Legacy' ? '' : `<button class="btn small ghost" data-arch="${b.id}">Archive</button>`)) : ''}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">No bids here.</div>';
+    <td>${rwb && b.awaitingContract && !b.archived ? `<button class="btn primary small" data-addcontract="${b.id}" title="Upload the GC contract the customer sent. It goes into the project's files; the PM is not notified.">Add Contract</button> ` : ''}${rw && b.status !== 'Draft' && !b.deleted ? `<button class="btn small ghost" data-clone="${b.id}" title="Make a new draft copy to revise; the original stays as submitted">Clone</button> ` : ''}${rw && b.deleted && isOwnerish() ? `<button class="btn small ghost" data-purge="${b.id}" data-pid="${b.projectId || ''}" title="Erase this for good (type DELETE to confirm)" style="color:#B3261E">Delete forever…</button> ` : ''}${rw && b.deleted && (b.projectId || !isOwnerish()) ? (isOwnerish() ? `<button class="btn small ghost" data-revive="${b.id}" data-pid="${b.projectId}" title="This project was deleted. Revive it as it was, or as a Clone that goes through the estimate and hand-off again.">Revive…</button>` : `<button class="btn small ghost" data-clone="${b.id}" title="This project was deleted. To bring it back, clone the bid: a new draft goes through the estimate and hand-off again; this record stays as the history.">Clone to revive</button>`) : ''}${b.deleted ? (canDelete() && !b.projectId ? `<button class="btn small ghost" data-undel="${b.id}" title="Put this bid back">Restore</button>` : '') : rwb ? (b.archived ? `<button class="btn small ghost" data-unarch="${b.id}">Restore</button>` : (b.status === 'Lost' || b.status === 'Legacy' ? '' : `<button class="btn small ghost" data-arch="${b.id}">Archive</button>`)) : ''}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">No bids here.</div>';
 }
 // Clone: a new Draft copy (own project number, "– Rev N" name) so the submitted bid is never changed. For when a GC comes back later.
 async function cloneBid(id){
@@ -1640,7 +1639,7 @@ function syncSel(el){
   bulkPaint(el);
 }
 function wireSelect(el){
-  if(!canDelete()) return;
+  if(!canTrashBids()) return;
   const live = new Set(BIDS.concat(BIDS_ARCH).map(b => b.id)); SEL = new Set([...SEL].filter(id => live.has(id)));
   el.querySelectorAll('[data-sel]').forEach(c => c.onchange = () => { const id = Number(c.dataset.sel); if(c.checked) SEL.add(id); else SEL.delete(id); syncSel(el); });
   const all = $('#selAll'); if(all) all.onchange = () => { el.querySelectorAll('[data-sel]:not(:disabled)').forEach(c => { const id = Number(c.dataset.sel); if(all.checked) SEL.add(id); else SEL.delete(id); }); syncSel(el); };
@@ -1649,11 +1648,24 @@ function wireSelect(el){
 async function deleteBids(el, ids){
   if(!ids.length) return;
   let r; try{ r = await api('POST', '/bids/delete', { ids }); }catch(e){ alert('Could not delete (' + (e.message || 'error') + ').'); return; }
-  const done = r.deleted || [], blocked = r.blocked || [];
+  let done = r.deleted || [], blocked = r.blocked || [];
+  const handed = blocked.filter(b => b.canForce), handedIds = new Set(handed.map(b => b.id));
+  if(handed.length){   // deleting a project is an executive function: the Owner / Builder can remove it from the PM board as well, so it disappears everywhere
+    const names = handed.slice(0, 8).map(b => '"' + b.name + '"').join(', ') + (handed.length > 8 ? ' and ' + (handed.length - 8) + ' more' : '');
+    const risky = handed.filter(b => b.risk);
+    const warn = risky.length ? '\n\nThese also hold real money or history, and it all goes to the Trash with them:\n' + risky.slice(0, 6).map(b => '- ' + b.name + ': ' + b.risk).join('\n') : '';
+    const go = confirm(handed.length + ' of these ' + (handed.length === 1 ? 'was' : 'were') + ' handed off to the Project Manager: ' + names + '.' + warn + '\n\nDelete ' + (handed.length === 1 ? 'its' : 'their') + ' PM project' + (handed.length === 1 ? '' : 's') + ' too, so ' + (handed.length === 1 ? 'it disappears' : 'they disappear') + ' everywhere?\n\nThe project moves to the PM Trash and is kept as a record (a backup of the board is saved first). An Owner or the Builder can revive it later, as it was or as a Clone that goes through the estimate and hand-off again.');
+    if(go){
+      try{ const r2 = await api('POST', '/bids/delete', { ids: handed.map(b => b.id), withProjects: true }); done = done.concat(r2.deleted || []); blocked = blocked.filter(b => !b.canForce).concat(r2.blocked || []); }
+      catch(e){ alert('Could not delete the PM projects (' + (e.message || 'error') + ').'); }
+    }
+  }
   SEL = new Set(); ARCH_LOADED = false; await refresh();
-  if(done.length) showToast({ text: 'Deleted ' + done.length + ' bid' + (done.length === 1 ? '' : 's') + (blocked.length ? ' (' + blocked.length + ' handed off, kept)' : '') + '.', goLabel: 'Undo', noArrow: true, ms: 10000,
-    onGo: async () => { try{ await api('POST', '/bids/undelete', { ids: done }); ARCH_LOADED = false; await refresh(); showToast({ text: 'Restored ' + done.length + ' bid' + (done.length === 1 ? '' : 's') + '.', ms: 4000 }); }catch(e){ alert('Could not undo (' + (e.message || 'error') + ').'); } } });
-  else if(blocked.length) alert('Those bids were handed off to the Project Manager, so they cannot be deleted.');
+  const keptWhy = blocked.length ? '\n\n' + blocked.slice(0, 10).map(b => '- ' + b.name + ': ' + b.why).join('\n') + (blocked.length > 10 ? '\n- and ' + (blocked.length - 10) + ' more' : '') : '';
+  const undoable = !isOwnerish() ? [] : done.filter(id => !handedIds.has(id)), withProj = done.filter(id => handedIds.has(id)).length;
+  if(done.length) showToast({ text: 'Deleted ' + done.length + ' bid' + (done.length === 1 ? '' : 's') + (withProj ? ' (' + withProj + ' with their PM project' + (withProj === 1 ? '' : 's') + ': an Owner or the Builder can revive)' : '') + (blocked.length ? ' (' + blocked.length + ' kept)' : '') + '.', goLabel: undoable.length ? 'Undo' : undefined, noArrow: true, ms: 10000,
+    onGo: !undoable.length ? undefined : async () => { try{ await api('POST', '/bids/undelete', { ids: undoable }); ARCH_LOADED = false; await refresh(); showToast({ text: 'Restored ' + undoable.length + ' bid' + (undoable.length === 1 ? '' : 's') + '.', ms: 4000 }); }catch(e){ alert('Could not undo (' + (e.message || 'error') + ').'); } } });
+  if(blocked.length) alert((done.length ? 'These were kept:' : 'Nothing was deleted.') + keptWhy);
 }
 function wireTable(el){
   el.querySelectorAll('[data-addcontract]').forEach(btn => btn.onclick = () => {
@@ -1672,6 +1684,8 @@ function wireTable(el){
   });
   el.querySelectorAll('[data-date]').forEach(i => i.onchange = async () => { try{ await api('PATCH', '/bids/' + i.dataset.id, { [i.dataset.date]: i.value || null }); ARCH_LOADED = false; await refresh(); }catch(e){ alert('Could not change the date (' + e.message + ').'); } });
   el.querySelectorAll('[data-clone]').forEach(b => b.onclick = () => cloneBid(Number(b.dataset.clone)));
+  el.querySelectorAll('[data-purge]').forEach(b => b.onclick = () => { const x = BIDS_ARCH.find(y => y.id === Number(b.dataset.purge)); purgeForever(x ? x.name : 'this bid', b.dataset.pid || '', Number(b.dataset.purge)); });
+  el.querySelectorAll('[data-revive]').forEach(b => b.onclick = () => { const x = BIDS_ARCH.find(y => y.id === Number(b.dataset.revive)); reviveProject(Number(b.dataset.revive), b.dataset.pid, x ? x.name : ''); });
   el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openBid(Number(b.dataset.edit)));
   el.querySelectorAll('[data-status]').forEach(s => s.onchange = async () => { try{ await api('PATCH', '/bids/' + s.dataset.status, { status: s.value }); ARCH_LOADED = false; await refresh(); }catch(e){ alert('Could not change status (' + e.message + ').'); } });
   el.querySelectorAll('[data-arch]').forEach(b => b.onclick = async () => { if(!confirm('Archive this bid? It leaves the lists and your numbers but is kept on record.')) return; await api('POST', '/bids/' + b.dataset.arch + '/archive'); ARCH_LOADED = false; await refresh(); });
@@ -1681,14 +1695,13 @@ function wireTable(el){
 async function loadArch(){ const r = await api('GET', '/bids?archived=1'); BIDS_ARCH = r.bids.filter(isShelved); ARCH_LOADED = true; return BIDS_ARCH; }
 async function showArchived(el, again){
   if(!again) await loadArch();
-  { const ab = document.querySelector('[data-f="archived"]'); if(ab && !ab.querySelector('span')) ab.insertAdjacentHTML('beforeend', ' <span style="opacity:.7">' + BIDS_ARCH.filter(b => !b.mergedInto && (!b.deleted || canDelete())).length + '</span>'); }
-  const q = SEARCH.trim().toLowerCase(), vis = BIDS_ARCH.filter(b => !b.mergedInto && (!b.deleted || canDelete())), shown = (q ? vis.filter(b => bidMatch(b, q)) : vis).slice();
+  { const ab = document.querySelector('[data-f="archived"]'); if(ab && !ab.querySelector('span')) ab.insertAdjacentHTML('beforeend', ' <span style="opacity:.7">' + BIDS_ARCH.filter(b => !b.mergedInto && (!b.deleted || canTrashBids())).length + '</span>'); }
+  const q = SEARCH.trim().toLowerCase(), vis = BIDS_ARCH.filter(b => !b.mergedInto && (!b.deleted || canTrashBids())), shown = (q ? vis.filter(b => bidMatch(b, q)) : vis).slice();
   $('#bidTable').innerHTML = shown.length ? tableHtml(pageOf(sortBids(shown))) + pagerHtml(shown.length) : '<div class="empty" style="padding:30px">' + (BIDS_ARCH.length ? 'No archived bids match that search.' : 'Nothing here yet. Lost and timed-out bids land here automatically, and you can archive any bid from its row. Nothing is ever deleted.') + '</div>'; wireTable(el);
   wireTable(el);   // Clone / Restore buttons on the archived rows
   el.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openBid(Number(b.dataset.edit), BIDS_ARCH));
   wireSelect(el); wirePager(el, () => showArchived(el, true)); wireSortBids(el, () => showArchived(el, true));
   if(again) return;
-  driveCard(el);
   setsCard(el);
 }
 let BIDS_ARCH = [], ARCH_LOADED = false;
@@ -1699,7 +1712,7 @@ function closeModal(){ $('#modalBack').classList.remove('open'); }
 // ---------- bid page: the whole bid on its own screen (no popup). Cards can be dragged into any order; media is front and centre ----------
 let OPEN_BID = null, BID_TAB = 'estimate';
 let STAGED = [];
-function openBid(id, pool){ BID_TAB = id ? 'estimate' : 'overview'; if(!id) STAGED = []; OPEN_BID = { id: id || null, pool: pool || null, isNew: !id }; { const bb = id ? (pool || BIDS).find(x => x.id === id) : null; lockStart(bb); } if(!(OWNER_MODE && VIEW === 'oest')) VIEW = 'bids'; render(); window.scrollTo(0, 0); const m = $('#main'); if(m) m.scrollTop = 0; }
+function openBid(id, pool){ BID_TOUCHED = false; BID_TAB = id ? 'estimate' : 'overview'; if(!id) STAGED = []; OPEN_BID = { id: id || null, pool: pool || null, isNew: !id }; { const bb = id ? (pool || BIDS).find(x => x.id === id) : null; lockStart(bb); } if(!(OWNER_MODE && VIEW === 'oest')) VIEW = 'bids'; render(); window.scrollTo(0, 0); const m = $('#main'); if(m) m.scrollTop = 0; }
 function closeBid(){ lockStop(); OPEN_BID = null; loadLocks().then(() => { if(!OPEN_BID) render(); }); render(); }
 const LAYOUT_KEY = 'estBidLayout2', DEFAULT_ORDER = ['details', 'media', 'history'];
 let _layout = null;

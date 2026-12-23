@@ -136,4 +136,69 @@ async function addToBoard(project, role){
   const e = new Error('busy'); e.status = 503; throw e;
 }
 
-module.exports = { pricing, scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };
+// Deleting handed-off projects (Owner / Builder, from the Estimator): they move to the board's Trash (kept as a record, with who and when) and every PM view stops seeing them.
+// moneyBlock says what real money or history a project holds, so the screen can warn before the Owner confirms.
+function moneyBlock(p){
+  if(p && p.closed && p.closed.at) return 'it was already closed out';
+  const m = (p && p.money) || {};
+  if((m.payApps || []).some(a => a && !a.void && (Number(a.amount) > 0 || Number(a.received) > 0))) return 'it has pay apps (billing)';
+  if((m.subDeals || []).some(d => d && (Number(d.amount) > 0 || (d.payments || []).length))) return 'it has sub deals or payments';
+  return '';
+}
+// opts.userId (a hybrid Estimator + PM login): projects assigned to a different Project Manager are left alone and returned in `kept`.
+async function removeProjects(ids, role, who, opts){
+  const want = new Set((ids || []).map(String).filter(Boolean)), removed = [], kept = [];
+  const only = opts && opts.userId != null ? Number(opts.userId) : null;
+  if(!want.size) return { removed, kept };
+  for(let attempt = 0; attempt < 4; attempt++){
+    const cur = await readBoard(); removed.length = 0; kept.length = 0;
+    const onBoard = new Set(((cur.board && cur.board.projects) || []).map(p => String(p.id)));
+    want.forEach(id => { if(!onBoard.has(id)) removed.push(id); });   // already in the Trash, or long gone: nothing left to delete
+    if(!cur.row || ![...want].some(id => onBoard.has(id))) return { removed, kept };
+    if(only != null) (cur.board.projects || []).forEach(p => { if(want.has(String(p.id)) && p.pmUserId != null && Number(p.pmUserId) !== only){ want.delete(String(p.id)); kept.push({ id: String(p.id), why: 'it is assigned to another Project Manager' }); } });
+    if(![...want].some(id => onBoard.has(id))) return { removed, kept };
+    const next = structuredClone(cur.board);
+    next.projects = (next.projects || []).filter(p => !want.has(String(p.id)));
+    const n = require('../pm/lib/boardStore').trashProjects(cur.board, next, who, 'Estimator');
+    [...want].forEach(id => { if(onBoard.has(id)) removed.push(id); });
+    try{ await require('../pm/lib/boardStore').writeSnapshot(cur.row.data_json, cur.board, 'pre-delete', role, true, 0); }catch(e){ console.error('[handoff] snapshot failed', e.message); }
+    next.revision = (Number.isInteger(cur.board.revision) ? cur.board.revision : 0) + 1;
+    const [r] = await pool.query('UPDATE board_data SET data_json = ?, revision = revision + 1 WHERE id = 1 AND revision = ?', [JSON.stringify(next), cur.row.revision]);
+    if(r.affectedRows === 1) return { removed, kept };
+  }
+  const e = new Error('busy'); e.status = 503; throw e;
+}
+// Owner / Builder: bring a deleted project back exactly as it was (money, phases, history). Returns true when it was in the Trash and is on the board again.
+async function reviveProject(id, role, who){
+  id = String(id || '');
+  for(let attempt = 0; attempt < 4; attempt++){
+    const cur = await readBoard();
+    const t = (cur.board.deletedProjects || []).find(p => String(p.id) === id);
+    if(!cur.row || !t) return false;
+    const next = structuredClone(cur.board), back = Object.assign({}, t); ['deletedAt', 'deletedBy', 'deletedVia'].forEach(k => delete back[k]);
+    next.deletedProjects = (next.deletedProjects || []).filter(p => String(p.id) !== id);
+    next.projects = (next.projects || []).filter(p => String(p.id) !== id).concat([back]);
+    try{ await require('../pm/lib/boardStore').writeSnapshot(cur.row.data_json, cur.board, 'pre-revive', role, true, 0); }catch(e){ console.error('[handoff] snapshot failed', e.message); }
+    next.revision = (Number.isInteger(cur.board.revision) ? cur.board.revision : 0) + 1;
+    const [r] = await pool.query('UPDATE board_data SET data_json = ?, revision = revision + 1 WHERE id = 1 AND revision = ?', [JSON.stringify(next), cur.row.revision]);
+    if(r.affectedRows === 1) return true;
+  }
+  const e = new Error('busy'); e.status = 503; throw e;
+}
+
+// Owner / Builder: erase a project that is already in the Trash (never one that is live on the board). A backup of the board is saved first.
+async function purgeProject(id, role){
+  id = String(id || '');
+  for(let attempt = 0; attempt < 4; attempt++){
+    const cur = await readBoard();
+    if(!cur.row || !(cur.board.deletedProjects || []).some(p => String(p.id) === id)) return false;
+    const next = structuredClone(cur.board); next.deletedProjects = next.deletedProjects.filter(p => String(p.id) !== id);
+    try{ await require('../pm/lib/boardStore').writeSnapshot(cur.row.data_json, cur.board, 'pre-purge', role, true, 0); }catch(e){ console.error('[handoff] snapshot failed', e.message); }
+    next.revision = (Number.isInteger(cur.board.revision) ? cur.board.revision : 0) + 1;
+    const [r] = await pool.query('UPDATE board_data SET data_json = ?, revision = revision + 1 WHERE id = 1 AND revision = ?', [JSON.stringify(next), cur.row.revision]);
+    if(r.affectedRows === 1) return true;
+  }
+  const e = new Error('busy'); e.status = 503; throw e;
+}
+
+module.exports = { purgeProject, reviveProject, removeProjects, moneyBlock, pricing, scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };

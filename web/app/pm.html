@@ -1243,7 +1243,7 @@ async function resolveAddressesForActions(actions){
   return geocoded;
 }
 
-let DATA = { criteria: ["Speed","Dependability","Workmanship"], skills: [], projects: [], people: [], settings: { googleMapsApiKey: "AIzaSyDPrYv0sBUSzIj7QEehLw5rG2un1vJPUks", driveClientId: "198249406437-enslhkb0q8jonau5nd9pch3elebioial.apps.googleusercontent.com", driveParentFolderId: "", boardLink: "", latestKnownVersion: "" }, devTasks: [], devHowTos: [], acknowledgedIssues: {}, revision: 0 };
+let DATA = { criteria: ["Speed","Dependability","Workmanship"], skills: [], projects: [], people: [], settings: { googleMapsApiKey: "AIzaSyDPrYv0sBUSzIj7QEehLw5rG2un1vJPUks", boardLink: "", latestKnownVersion: "" }, devTasks: [], devHowTos: [], acknowledgedIssues: {}, revision: 0 };
 let VIEW = 'dashboard';
 let STORAGE_READY = false;
 let SHARED_MODE = true;
@@ -1306,6 +1306,7 @@ const BACKEND_STORAGE = {
 let GATE_PASSED = false;
 let BUILDER_MODE = false;
 let OWNER_MODE = false;   // v16.1: the company owner (can delete, export, restore, change the Owner/PM codes)
+let HYBRID = false;       // an Estimator + PM login: may delete projects to the Trash (own or unassigned), never revive, never erase
 let PM_MODE = false;      // v16.1: the employee login (can add and edit, never delete)
 let LOADED_REVISION = 0;
 let STALE_DISMISSED = false;
@@ -1340,7 +1341,7 @@ function archSeedRows(){
     { diagramKey:'anthropic', name: 'Anthropic (Claude)', category: 'AI', purpose: 'Powers the Estimator AI (drafts bids from the email and plan set, reads contracts) and the PM Assistant / Logistics AI / document extraction. Always called from the Railway API, so the key (ANTHROPIC_API_KEY) never reaches a browser.', cost: 'Usage-based; scales with AI activity. Models set by AI_ESTIMATOR_MODEL / AI_CONTRACT_MODEL.', notes: '' },
     { diagramKey:'email', name: 'Resend (email)', category: 'Email', purpose: 'Sends password-reset and invitation email from no-reply@lucasindustrial.us (MAIL_PROVIDER=resend, RESEND_API_KEY). Notices to subs and customers are still drafted by the app and sent by the person from their own email.', cost: 'Free tier covers this volume. Confirm plan.', notes: 'Confirm the domain shows Verified in Resend (DNS records at the registrar).' },
     { diagramKey:'gmaps', name: 'Google Maps Platform', category: 'Mapping', purpose: 'Map page, address autocomplete and geocoding for crew and project locations, driving distance and time.', cost: 'Usage-based with a monthly free tier.', notes: 'The key is hard-coded in pm.html and is called straight from the browser. Safe only if restricted to go.lucasindustrial.us: make a new restricted key and set it in Settings & Connections (see backlog).' },
-    { diagramKey:'drive', name: 'Google Drive API', category: 'Integration', purpose: 'Two uses: (1) the server archives each packet to Drive (GOOGLE_OAUTH_CLIENT_ID / SECRET, DRIVE_TOKEN_KEY on Railway); (2) PM > "Check Drive Folders" reads real folder names read-only, on demand, from the browser with a per-session token.', cost: 'The Drive API itself is free.', notes: 'The OAuth client must live in the lucasindustrial.us Google Cloud organization (an earlier one was created under rjl-marketing by mistake). Confirm current owner account.' },
+    { diagramKey:'drive', name: 'Google Drive API', category: 'Integration', purpose: 'The server archives each closed-out project packet to Drive (GOOGLE_OAUTH_CLIENT_ID / SECRET, DRIVE_TOKEN_KEY on Railway). Drive is no longer used to bring projects in.', cost: 'The Drive API itself is free.', notes: 'The OAuth client must live in the lucasindustrial.us Google Cloud organization (an earlier one was created under rjl-marketing by mistake). Confirm current owner account.' },
     { diagramKey:'workspace', name: 'Google Workspace (lucasindustrial.us)', category: 'Identity / admin', purpose: 'Company email and domain; also lets the Drive connection run as an Internal app with no Google verification review.', cost: 'Per-seat subscription. Confirm plan / cost.', notes: '' }
   ].map(r => Object.assign({ id: uid('arch'), owner: '', why: ARCH_WHY[r.diagramKey] || '' }, r));
 }
@@ -1399,7 +1400,7 @@ async function loadData(){
       throw e;
     }
   }
-  if(!DATA.settings) DATA.settings = { googleMapsApiKey: "AIzaSyDPrYv0sBUSzIj7QEehLw5rG2un1vJPUks", driveClientId: "198249406437-enslhkb0q8jonau5nd9pch3elebioial.apps.googleusercontent.com", driveParentFolderId: "", boardLink: "", latestKnownVersion: "" };
+  if(!DATA.settings) DATA.settings = { googleMapsApiKey: "AIzaSyDPrYv0sBUSzIj7QEehLw5rG2un1vJPUks", boardLink: "", latestKnownVersion: "" };
   if(!DATA.acknowledgedIssues) DATA.acknowledgedIssues = {};
   if(!DATA.skills) DATA.skills = [];
   if(!DATA.deactivatedSkills) DATA.deactivatedSkills = [];
@@ -1410,9 +1411,6 @@ async function loadData(){
   if(!DATA.settings.googleMapsApiKey) DATA.settings.googleMapsApiKey = "AIzaSyDPrYv0sBUSzIj7QEehLw5rG2un1vJPUks";
   // Keys/IDs saved in older board data win over the built-in defaults, so move the retired ones to the current ones.
   if(DATA.settings.googleMapsApiKey === 'AIzaSyDekOwGJYu8ZJIs1rqO5CDcXekcbuA3i3E') DATA.settings.googleMapsApiKey = 'AIzaSyDPrYv0sBUSzIj7QEehLw5rG2un1vJPUks';
-  if(DATA.settings.driveClientId === '714309449796-28eek36edt2j170bpalvrsj0o4hb2mbr.apps.googleusercontent.com') DATA.settings.driveClientId = '198249406437-enslhkb0q8jonau5nd9pch3elebioial.apps.googleusercontent.com';
-  if(DATA.settings.driveClientId===undefined) DATA.settings.driveClientId = "198249406437-enslhkb0q8jonau5nd9pch3elebioial.apps.googleusercontent.com";
-  if(DATA.settings.driveParentFolderId===undefined) DATA.settings.driveParentFolderId = "";
   if(DATA.settings.boardLink===undefined) DATA.settings.boardLink = "";
   if(DATA.settings.rankingProximityWeight===undefined) DATA.settings.rankingProximityWeight = 50;
   if(DATA.settings.rankingPriceWeight===undefined) DATA.settings.rankingPriceWeight = 40;
@@ -1569,10 +1567,10 @@ function wireGate(){
     }catch(e){ AUTH_TOKEN = null; return needSignIn("Can't reach the server. Check your connection and try again."); }
     if(!me.hasPmAccess && !(me.hasCrossView && new URLSearchParams(location.search).get('only') === 'people')){ AUTH_TOKEN = null; return needSignIn('You do not have access to this section.'); }
     ROLE = me.role; GO_PANES = me.panes || {}; GO_USER = { id: me.userId, name: me.name, username: me.username };
-    BUILDER_MODE = (ROLE === 'builder'); OWNER_MODE = (ROLE === 'owner'); PM_MODE = (ROLE === 'pm');
+    BUILDER_MODE = (ROLE === 'builder'); OWNER_MODE = (ROLE === 'owner'); PM_MODE = (ROLE === 'pm'); HYBRID = PM_MODE && !!me.canTrashProjects;
     try{ await loadData(); }catch(e){
       console.error('load failed after sign-in', e);
-      AUTH_TOKEN = null; ROLE = null; BUILDER_MODE = false; OWNER_MODE = false; PM_MODE = false;
+      AUTH_TOKEN = null; ROLE = null; BUILDER_MODE = false; OWNER_MODE = false; PM_MODE = false; HYBRID = false;
       return needSignIn('Signed in, but the board could not be loaded. Please try again in a moment.');
     }
     err.textContent = '';
@@ -1627,7 +1625,7 @@ function paintAssistantHistoryBar(){
   if(bar) bar.style.display = ASSISTANT_HISTORY.length ? 'block' : 'none';
 }
 const ASSISTANT_ACTION_TYPES = [
-  'create_project','edit_project','set_status','add_blocker','delete_project','add_project_contact',
+  'edit_project','set_status','add_blocker','delete_project','add_project_contact',
   'assign_person','unassign_person',
   'create_person','edit_person','set_availability','add_person_note','set_grade','delete_person','add_unavailability'
 ];
@@ -1787,8 +1785,9 @@ async function runAssistant(userText, attachedFile){
         setAssistantBusy(false);
         return;
       }
+      if(plan.actions.some(a => a && a.type === 'create_project')) renderAssistantMsg("Projects can't be created here. They are created in the Estimator when a bid is won and handed off to the PM.", 'a-clarify');
       let validActions = plan.actions.filter(a => ASSISTANT_ACTION_TYPES.includes(a.type));
-      if(PM_MODE){
+      if(PM_MODE && !HYBRID){
         const kept = validActions.filter(a => a.type !== 'delete_project' && a.type !== 'delete_person');
         if(kept.length !== validActions.length){
           renderAssistantMsg("Deleting isn't available with this login, so I left that part out. Use the Request removal button next to the project or person and the Owner will take care of it.", 'a-clarify');
@@ -1880,215 +1879,6 @@ async function extractDocumentFields(file, kind){
   try{ return JSON.parse(clean); }
   catch(e){ throw new Error('Could not read structured fields from that document — try a clearer photo/PDF, or enter details manually.'); }
 }
-// Parses a batch of Google Drive folder names (pasted in, since there's no
-// live Drive connection yet — see the "Check Drive Folders" modal)
-// into rough project guesses: name, customer, city, state. Deliberately
-// only that much — nothing here is precise enough to geocode or save
-// directly, it's just enough to run through the existing duplicate
-// detection and tell "matches something on the board" from "looks new."
-async function parseFolderNames(names){
-  const response = await authFetch(`${BACKEND_URL}/api/ai/complete`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-6",
-      max_tokens: 2000,
-      system: `You parse Google Drive folder names for a construction dispatch tool into rough project-guess fields. Each folder name loosely describes one project — a store/project name and number, a city and state, and/or a general contractor or customer name, in varying order and punctuation (dashes, commas, parentheses, "at", etc.). Pull out only what's actually stated; leave a field null rather than guessing at something not present. "state" must be a 2-letter USPS code when identifiable from a city or written out state name. Respond with ONLY a raw JSON array, no markdown fences, no prose — exactly one object per input folder name, in the same order given: [{"folderName":"...","name": string or null,"customer": string or null,"city": string or null,"state": string or null}, ...]`,
-      messages: [{ role:'user', content: `Folder names, one per line:\n${names.join('\n')}` }]
-    })
-  });
-  const data = await response.json();
-  if(data.error) throw new Error(data.error.message || 'API error');
-  const textBlock = (data.content||[]).find(c=>c.type==='text');
-  if(!textBlock) throw new Error('No response from the parser.');
-  const clean = textBlock.text.trim().replace(/^```json/i,'').replace(/^```/,'').replace(/```$/,'').trim();
-  try{
-    const parsed = JSON.parse(clean);
-    if(!Array.isArray(parsed)) throw new Error('bad shape');
-    return parsed;
-  }catch(e){ throw new Error('Could not parse those folder names — try again, or check them one at a time.'); }
-}
-// Shared by both the manual-upload and live-Drive-read paths below — reads
-// each file, and only fills a field if it's still blank, so the first file
-// to actually state something wins it rather than a later, possibly
-// messier document overwriting a good earlier read.
-async function extractAndMergeProjectFields(files, prefill, statusEl){
-  const extractedContacts = [];
-  for(const file of files){
-    try{
-      if(statusEl) statusEl.innerHTML = spinnerRowHTML(`Reading ${esc(file.name)}…`);
-      const fields = await extractDocumentFields(file, 'project');
-      if(fields.name && !prefill.name) prefill.name = fields.name;
-      if(fields.customer && !prefill.customer) prefill.customer = fields.customer;
-      if(fields.address && !prefill.address) prefill.address = fields.address;
-      if(fields.city && !prefill.city) prefill.city = fields.city;
-      if(fields.state && !prefill.state) prefill.state = fields.state;
-      if(fields.plannedStart && !prefill.plannedStart) prefill.plannedStart = fields.plannedStart;
-      if(fields.notes && !prefill.notes) prefill.notes = fields.notes;
-      if(fields.contact && fields.contact.name) extractedContacts.push({ id: uid('contact'), name: fields.contact.name, role: fields.contact.role||'', company: fields.contact.company||'', phone: normalizePhone(fields.contact.phone||''), email: fields.contact.email||'' });
-    }catch(err){
-      if(statusEl) statusEl.textContent = `Couldn't read ${file.name} — skipped. ${err.message||''}`;
-    }
-  }
-  if(extractedContacts.length) prefill.contacts = extractedContacts;
-  return prefill;
-}
-function openDriveFolderImportModal(){
-  const body = document.getElementById('modalBody');
-  let guesses = null; // set once names are checked
-  const hasLiveDrive = !!(DATA.settings.driveParentFolderId||'').trim();
-  async function runCheck(names, driveFolderIds, statusEl, btn){
-    if(!names.length){ statusEl.textContent = 'Nothing to check.'; return; }
-    btn.disabled = true;
-    statusEl.innerHTML = spinnerRowHTML(`Checking ${names.length} folder name${names.length===1?'':'s'} against the board…`);
-    try{
-      const parsed = await parseFolderNames(names);
-      guesses = names.map((folderName, i) => {
-        const g = parsed[i] || {};
-        const dupes = findPossibleDuplicateProjects({ name: g.name||folderName, customer: g.customer||'', city: g.city||'', state: g.state||'' }, null);
-        return { folderName, name: g.name||null, customer: g.customer||null, city: g.city||null, state: g.state||null, match: dupes.length ? dupes[0].p : null, files: [], driveFolderId: driveFolderIds ? driveFolderIds[i] : null };
-      });
-      paintResults();
-    }catch(err){
-      statusEl.textContent = err.message || 'Something went wrong checking those names.';
-      btn.disabled = false;
-    }
-  }
-  function paintInput(){
-    body.innerHTML = `
-      <h3>Check Drive Folders</h3>
-      ${hasLiveDrive ? `
-      <div class="hint" style="margin-bottom:12px;">Lists what's actually in your connected Drive folder right now and checks each one against the board.</div>
-      <div id="driveImportStatus" class="hint" style="margin-bottom:10px;"></div>
-      <button class="btn primary" id="driveImportLiveBtn" type="button">Check Drive now</button>
-      <div class="hint" style="margin:16px 0 10px;">— or paste folder names manually —</div>
-      ` : `
-      <div class="hint" style="margin-bottom:12px;">No Drive folder connected yet — paste folder names below (one per line) and this checks each one against the board, same as if you'd typed them in one at a time. Connect a folder under "Google Drive connection" in the dev backlog area to check live instead. For a folder that looks new, you'll get the option to attach its documents (PDF, image, or spreadsheet) so the new project comes pre-filled instead of starting blank.</div>
-      `}
-      <div class="field"><label>Folder names</label>
-        <textarea id="driveFolderNames" rows="6" placeholder="Costco #312 Milford, CT - Span Construction&#10;Sam's Club #4471 Tupelo MS&#10;..."></textarea>
-      </div>
-      ${!hasLiveDrive ? `<div id="driveImportStatus" class="hint"></div>` : ''}
-      <div class="modal-actions">
-        <span></span>
-        <div class="right">
-          <button class="btn ghost" id="driveImportCancelBtn" type="button">Cancel</button>
-          <button class="btn primary" id="driveImportCheckBtn" type="button">Check names</button>
-        </div>
-      </div>
-    `;
-    document.getElementById('driveImportCancelBtn').onclick = closeModal;
-    const statusEl = document.getElementById('driveImportStatus');
-    document.getElementById('driveImportCheckBtn').onclick = () => {
-      const raw = document.getElementById('driveFolderNames').value;
-      const names = raw.split('\n').map(s=>s.trim()).filter(Boolean);
-      runCheck(names, null, statusEl, document.getElementById('driveImportCheckBtn'));
-    };
-    const liveBtn = document.getElementById('driveImportLiveBtn');
-    if(liveBtn) liveBtn.onclick = async () => {
-      liveBtn.disabled = true;
-      statusEl.innerHTML = spinnerRowHTML('Signing in and listing your Drive folder…');
-      try{
-        const folders = await driveListSubfolders(DATA.settings.driveParentFolderId.trim());
-        if(!folders.length){ statusEl.textContent = 'No subfolders found in the connected folder.'; liveBtn.disabled = false; return; }
-        await runCheck(folders.map(f=>f.name), folders.map(f=>f.id), statusEl, liveBtn);
-      }catch(err){
-        statusEl.textContent = err.message || 'Something went wrong reading Drive.';
-        liveBtn.disabled = false;
-      }
-    };
-  }
-  function paintResults(){
-    const matched = guesses.filter(g=>g.match);
-    const unmatched = guesses.filter(g=>!g.match);
-    body.innerHTML = `
-      <h3>Check Drive Folders</h3>
-      <div class="hint" style="margin-bottom:14px;">${guesses.length} folder${guesses.length===1?'':'s'} checked — ${matched.length} already tracked, ${unmatched.length} new.</div>
-      ${matched.length ? `<label style="font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-faint); display:block; margin-bottom:8px;">Already tracked</label>
-      <div style="margin-bottom:20px;">${matched.map(g => `
-        <div style="display:flex; justify-content:space-between; align-items:center; background:var(--bg); border:1px solid var(--line); border-radius:3px; padding:8px 10px; margin-bottom:6px; font-size:12.5px;">
-          <span><strong>${esc(g.folderName)}</strong><br><span class="hint" style="margin:0;">Matches "${esc(g.match.name)}"</span></span>
-          <button class="btn ghost small" data-open-matched="${g.match.id}" type="button">Open project →</button>
-        </div>`).join('')}</div>` : ''}
-      ${unmatched.length ? `<label style="font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-faint); display:block; margin-bottom:8px;">New — no match found</label>
-      <div>${unmatched.map((g) => {
-        const idx = guesses.indexOf(g);
-        const guessLine = [g.name||'(name unclear)', g.customer, (g.city&&g.state)?`${g.city}, ${g.state}`:null].filter(Boolean).join(' · ');
-        return `
-        <div style="background:var(--bg); border:1px solid var(--line); border-radius:3px; padding:10px; margin-bottom:8px; font-size:12.5px;">
-          <strong>${esc(g.folderName)}</strong><br><span class="hint" style="margin:0;">Guessed: ${esc(guessLine)}</span>
-          <div style="margin-top:8px;">
-            ${g.driveFolderId
-              ? `<button class="btn small ghost" data-read-drive-folder="${idx}" type="button">Read documents from Drive</button>`
-              : `<input type="file" multiple accept="image/*,.pdf,.xlsx,.xls" data-drive-files="${idx}" style="font-size:11.5px;">`}
-            <div class="hint" id="driveExtractStatus-${idx}" style="margin-top:4px;"></div>
-          </div>
-          <div style="margin-top:8px;">
-            <button class="btn small primary" data-create-from-folder="${idx}" type="button">Create project →</button>
-          </div>
-        </div>`;
-      }).join('')}</div>` : ''}
-      <div class="modal-actions">
-        <span></span>
-        <div class="right">
-          <button class="btn ghost" id="driveImportBackBtn" type="button">Check more</button>
-          <button class="btn primary" id="driveImportDoneBtn" type="button">Done</button>
-        </div>
-      </div>
-    `;
-    document.getElementById('driveImportBackBtn').onclick = paintInput;
-    document.getElementById('driveImportDoneBtn').onclick = closeModal;
-    body.querySelectorAll('[data-open-matched]').forEach(btn => btn.onclick = () => {
-      closeModal();
-      setTimeout(()=>openProjectModal(btn.dataset.openMatched), 50);
-    });
-    body.querySelectorAll('[data-drive-files]').forEach(inp => inp.onchange = () => {
-      guesses[+inp.dataset.driveFiles].files = [...inp.files];
-    });
-    body.querySelectorAll('[data-read-drive-folder]').forEach(btn => btn.onclick = async () => {
-      const idx = +btn.dataset.readDriveFolder;
-      const g = guesses[idx];
-      const statusEl = document.getElementById(`driveExtractStatus-${idx}`);
-      btn.disabled = true;
-      try{
-        if(statusEl) statusEl.innerHTML = spinnerRowHTML('Listing files in this Drive folder…');
-        const driveFiles = await driveListFilesInFolder(g.driveFolderId);
-        if(!driveFiles.length){ if(statusEl) statusEl.textContent = 'No files found in this folder.'; btn.disabled = false; return; }
-        const downloaded = [];
-        for(const fm of driveFiles){
-          try{
-            if(statusEl) statusEl.innerHTML = spinnerRowHTML(`Downloading ${esc(fm.name)}…`);
-            downloaded.push(await driveDownloadFileAsFile(fm));
-          }catch(err){
-            if(statusEl) statusEl.textContent = `Couldn't download ${fm.name} — skipped.`;
-          }
-        }
-        const prefill = { name: g.name || g.folderName, customer: g.customer||'', city: g.city||'', state: g.state||'' };
-        await extractAndMergeProjectFields(downloaded, prefill, statusEl);
-        closeModal();
-        setTimeout(()=>openProjectModal(null, false, null, prefill), 50);
-      }catch(err){
-        if(statusEl) statusEl.textContent = err.message || 'Something went wrong reading that folder.';
-        btn.disabled = false;
-      }
-    });
-    body.querySelectorAll('[data-create-from-folder]').forEach(btn => btn.onclick = async () => {
-      const idx = +btn.dataset.createFromFolder;
-      const g = guesses[idx];
-      const statusEl = document.getElementById(`driveExtractStatus-${idx}`);
-      const prefill = { name: g.name || g.folderName, customer: g.customer||'', city: g.city||'', state: g.state||'' };
-      if(g.files.length){
-        btn.disabled = true;
-        await extractAndMergeProjectFields(g.files, prefill, statusEl);
-      }
-      closeModal();
-      setTimeout(()=>openProjectModal(null, false, null, prefill), 50);
-    });
-  }
-  paintInput();
-  openModal();
-}
-
 async function callAssistantAPI(userText, attachedFile){
   const ctx = assistantContextData();
   const systemPrompt = `You are a dispatch-board assistant for a welding and fabrication company. You translate a plain-language note from a manager or crew member — sometimes with a photo or PDF attached for context — into whatever set of structured actions the request actually needs, however many that is. Today's date is ${ctx.today}.
@@ -2100,7 +1890,7 @@ You may see earlier messages from this same session below. Use them only to unde
 Each project already includes a pre-computed "durationDays" field (its real planned length, inclusive of both the start and end date). If asked to fill in man-days based on how long a project runs — for one project or "every project" — use that exact number directly, never calculate a date difference yourself. Date arithmetic across many records at once is exactly the kind of thing that's easy to get subtly wrong when done freehand, and it's already been computed correctly for you. If a project has no durationDays (missing start or end date), skip it rather than guessing, and mention in your response that it was skipped and why.
 
 Only use these action types, exactly as shown:
-- create_project: {"type":"create_project","name":"...","customer":"..." or null,"city":"...","state":"2-letter or null","status":"Green-lit" or "Not Urgent" or "Delayed" or "Completed" (default "Not Urgent" unless clearly told otherwise — "In Progress" is never set directly, it happens automatically once a project's own dates arrive),"plannedStart":"YYYY-MM-DD" or null,"plannedEnd":"YYYY-MM-DD" or null,"crewNeeded":integer or null (default 1 if not stated),"manDays":number or null,"estimatedHours":number or null (only for short jobs a few hours long — leave null for normal full-day jobs),"notes":"..." or null}
+- (There is no create_project action. Projects are created in the Estimator when a bid is won and handed off. If asked to create a project, say that, and return no actions.)
 - edit_project: {"type":"edit_project","projectId":"...","name":"..." or omit,"customer":"..." or omit,"city":"..." or omit,"state":"..." or omit,"plannedStart":"YYYY-MM-DD" or omit,"plannedEnd":"YYYY-MM-DD" or omit,"crewNeeded":integer or omit,"manDays":number or omit,"estimatedHours":number or omit (only for short jobs a few hours long — leave unset for normal full-day jobs),"notes":"..." or omit} — only include fields that are actually changing
 - set_status: {"type":"set_status","projectId":"...","status":"Green-lit" or "Not Urgent" or "Delayed" or "Completed"} — never set "In Progress" directly, it happens automatically once a project's own dates arrive; if asked to do that, explain it's automatic instead
 - add_blocker: {"type":"add_blocker","projectId":"...","desc":"...","setStatus":"Delayed" or null}
@@ -8364,6 +8154,7 @@ function updatePageTitle(){
 }
 let lastPushedView = null;
 function render(){
+  if(GATE_PASSED && !new URLSearchParams(location.search).get('tool')){ try{ if(window.parent !== window) window.parent.postMessage({ type: 'view', view: VIEW }, location.origin); }catch(e){} }   // lets the address bar remember this screen (a Reload comes back here)
   if(STORAGE_READY){ syncAutoStatuses(); ensureMoneyAll(); }
   // Make internal navigation create real browser history entries, so the
   // back button moves through the app's own views first instead of exiting
@@ -8558,6 +8349,9 @@ let projectFilter = 'all';
 let expandedPhaseProjectIds = new Set();
 function renderProjects(){
   const statuses = ['all','In Progress','Green-lit','Not Urgent','Delayed','Completed'];
+  const nDeleted = (PM_MODE && !HYBRID) ? 0 : (DATA.deletedProjects || []).length, delBtn = nDeleted ? `<button class="btn small ${projectFilter==='deleted'?'primary':''}" data-filter="deleted" title="Projects an Owner or Builder deleted: kept as a record">Deleted (${nDeleted})</button>` : '';
+  if(projectFilter==='deleted' && nDeleted) return deletedProjectsView(statuses, delBtn);
+  if(projectFilter==='deleted') projectFilter = 'all';
   const list = DATA.projects.filter(p => !p.closed && (projectFilter==='all' || p.status===projectFilter))
     .sort((a,b)=> (a.plannedStart||'9999').localeCompare(b.plannedStart||'9999'));
   return `
@@ -8565,12 +8359,10 @@ function renderProjects(){
     <div><h2>Projects</h2></div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
       <button class="btn" id="findDupProjBtn">Find duplicates</button>
-      <button class="btn" id="importDriveFoldersBtn">Check Drive Folders</button>
-      <button class="btn primary" id="addProjectBtn">+ New project</button>
     </div>
   </div>
   <div style="display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;">
-    ${statuses.map(s => `<button class="btn small ${projectFilter===s?'primary':''}" data-filter="${s}">${s==='all'?'All':s}</button>`).join('')}
+    ${statuses.map(s => `<button class="btn small ${projectFilter===s?'primary':''}" data-filter="${s}">${s==='all'?'All':s}</button>`).join('')}${delBtn}
   </div>
   <div class="panel"><div class="panel-body" style="padding:0;">
     ${list.length ? `<div id="pBulk"></div><table class="responsive-table"><thead><tr><th style="width:32px"><input type="checkbox" id="pSelAll" aria-label="Select all projects shown" ${list.length && list.every(p => PSEL.has(p.id)) ? 'checked' : ''}></th><th>Project</th><th>Location</th><th>Status</th><th>Start</th><th>End</th><th>Assigned Crew</th><th>Crew Needed</th><th></th></tr></thead><tbody>
@@ -8642,8 +8434,56 @@ function renderProjects(){
   `;
 }
 
+// The Trash: projects an Owner / Builder deleted (the Estimator and the PM list both feed it). Read-only: a deleted project is a record, not something to switch back on.
+// To revive one, the bid goes back through the Estimator as a Clone, so its numbers and money are rebuilt by the normal estimate and hand-off.
+function deletedProjectsView(statuses, delBtn){
+  const rows = (DATA.deletedProjects || []).slice().sort((a,b) => (b.deletedAt||0) - (a.deletedAt||0));
+  const when = t => t ? new Date(t).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+  return `
+  <div class="page-head"><div><h2>Projects</h2></div></div>
+  <div style="display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;">
+    ${statuses.map(s => `<button class="btn small" data-filter="${s}">${s==='all'?'All':s}</button>`).join('')}${delBtn}
+  </div>
+  <div class="panel"><div class="panel-body" style="padding:0;">
+    <table class="responsive-table"><thead><tr><th>Project</th><th>Customer</th><th>Number</th><th>Was</th><th>Deleted</th><th>By</th><th></th></tr></thead><tbody>
+    ${rows.map(p => `<tr><td data-label="Project"><b>${esc(p.name || 'untitled')}</b></td><td data-label="Customer">${esc(p.customer || '')}</td><td data-label="Number">${esc(p.code || '')}</td><td data-label="Was">${esc(p.status || '')}</td><td data-label="Deleted">${esc(when(p.deletedAt))}</td><td data-label="By">${esc(p.deletedBy || '')}${p.deletedVia ? ' <span class="muted">· from ' + esc(p.deletedVia) + '</span>' : ''}</td><td data-label="" style="white-space:nowrap">${HYBRID ? `<button class="btn small ghost" data-revive-proj="${esc(p.id)}" type="button">Revive as Clone</button>` : `<button class="btn small ghost" data-revive-proj="${esc(p.id)}" type="button">Revive…</button> <button class="btn small ghost" data-purge-proj="${esc(p.id)}" type="button" style="color:#B3261E">Delete forever…</button>`}</td></tr>`).join('')}
+    </tbody></table>
+    <div class="muted" style="padding:12px 16px;font-size:12.5px">These are kept as a record and no longer count anywhere: not in the lists, the numbers, the calendar or crew availability. ${HYBRID ? 'Choose <b>Revive as Clone</b> to bring one back: it goes through the estimate and hand-off again so its numbers and money are rebuilt the normal way.' : 'Choose <b>Revive…</b> to bring one back exactly as it was, or as a Clone that goes through the estimate and hand-off again. <b>Delete forever…</b> erases it for good.'}</div>
+  </div></div>`;
+}
 const PSEL = new Set();   // projects ticked on the Projects list
+// Deleting a project is an executive function (Owner / Builder): the Estimator bid behind it is hidden too, so the project disappears from every branch. The bid is kept and can be restored from the Estimator's Archived list.
+function chooseRevive(name){
+  return new Promise(res => {
+    const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+    o.innerHTML = '<div style="background:#fff;border-radius:12px;max-width:480px;width:100%;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.3);font:14px/1.45 system-ui,sans-serif;color:#1a1a1a"><h3 style="margin:0 0 8px;font-size:17px"></h3><p style="margin:0 0 6px"><b>Revive as is</b> puts the project back on the board exactly as it was, with its money, phases and history, and shows its Estimator bid again.</p><p style="margin:0 0 16px"><b>Revive as Clone</b> makes a new draft bid from the original that goes through the estimate and hand-off again. The deleted record stays as history.</p><div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" data-c="cancel" class="btn ghost">Cancel</button><button type="button" data-c="clone" class="btn">Revive as Clone</button><button type="button" data-c="asis" class="btn primary">Revive as is</button></div></div>';
+    o.querySelector('h3').textContent = 'Revive "' + name + '"?';
+    o.onclick = e => { const c = e.target && e.target.dataset && e.target.dataset.c; if(c || e.target === o){ o.remove(); res(c && c !== 'cancel' ? c : null); } };
+    document.body.appendChild(o);
+  });
+}
+async function reviveProjectFromTrash(id){
+  const t = (DATA.deletedProjects || []).find(p => String(p.id) === String(id)); if(!t) return;
+  const mode = HYBRID ? 'clone' : await chooseRevive(t.name || 'this project'); if(!mode) return;
+  let res, j = {}; try{ res = await authFetch(`${((window.GO_CONFIG && GO_CONFIG.API) || '')}/api/estimator/bids/revive`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId: String(id), mode }) }); j = await res.json().catch(() => ({})); }catch(e){ await customAlert("Couldn't reach the server. Please try again."); return; }
+  if(!res.ok){ await customAlert(j.message || 'That did not work (' + (j.error || res.status) + ').'); return; }
+  if(mode === 'clone'){ await customAlert('Cloned as a new Draft bid' + (j.bid && j.bid.name ? ': "' + j.bid.name + '"' : '') + '. Open the Estimator to price it and hand it off. The deleted project stays in the Trash as the record.'); return; }
+  try{ await loadData(); }catch(e){} projectFilter = 'all'; render(); await customAlert('Revived. "' + (t.name || 'The project') + '" is back on the board.');
+}
+async function purgeProjectFromTrash(id){
+  const t = (DATA.deletedProjects || []).find(p => String(p.id) === String(id)); if(!t) return;
+  const typed = await askForNote('Delete forever', 'Erase "' + (t.name || 'this project') + '" for good, along with its Estimator bid, estimate and scope of work? A backup of the board is saved first, but this cannot be undone from the app. Type DELETE to confirm.');
+  if(typed === null) return; if(String(typed).trim() !== 'DELETE'){ await customAlert('Not deleted: you did not type DELETE.'); return; }
+  let res, j = {}; try{ res = await authFetch(`${((window.GO_CONFIG && GO_CONFIG.API) || '')}/api/estimator/bids/purge`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId: String(id), confirm: 'DELETE' }) }); j = await res.json().catch(() => ({})); }catch(e){ await customAlert("Couldn't reach the server. Please try again."); return; }
+  if(!res.ok){ await customAlert(j.message || 'That did not work (' + (j.error || res.status) + ').'); return; }
+  try{ await loadData(); }catch(e){} render();
+}
+async function hideBidsFor(projectIds){
+  if((PM_MODE && !HYBRID) || !projectIds.length) return;
+  try{ await authFetch(`${((window.GO_CONFIG && GO_CONFIG.API) || '')}/api/estimator/bids/hide-for-projects`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectIds }) }); }catch(e){ console.warn('could not hide the linked bids', e); }
+}
 function openProjectModal(id, offcanvas, returnToPersonId, prefill){
+  if(!id){ customAlert('Projects are created in the Estimator: when a bid is won and handed off, it appears here. There is no New Project in this branch.'); return; }   // v10.33.2: a project's one origin is the Estimator
   const p = id ? DATA.projects.find(x=>x.id===id) : null;
   const isNew = !p;
   const d = p || Object.assign({ id: uid('proj'), name:'', customer:'', city:HQ.city, state:HQ.state, lat:HQ.lat, lon:HQ.lon,
@@ -9006,9 +8846,9 @@ function openProjectModal(id, offcanvas, returnToPersonId, prefill){
   };
   if(!isNew){
     document.getElementById('deleteProjBtn').onclick = async () => {
-      if(await customConfirm('Delete this project? This cannot be undone.')){
+      if(await customConfirm('Delete this project everywhere? It moves to the Trash and is kept as a record. An Owner or the Builder can revive it later.')){
         DATA.projects = DATA.projects.filter(x=>x.id!==d.id);
-        saveData(); closeModal(); render();
+        saveData().then(ok => { if(ok) hideBidsFor([d.id]); }); closeModal(); render();
       }
     };
   }
@@ -11948,122 +11788,6 @@ function loadGoogleMapsScript(key, cb){
   };
   document.head.appendChild(script);
 }
-/* =========================================================
-   GOOGLE DRIVE — read-only, on-demand only (no background
-   watching). Uses Google Identity Services' token client, a
-   pure client-side OAuth flow with no client secret involved —
-   the person signs in, grants read-only Drive access for this
-   session, and the browser gets a short-lived access token
-   directly. Nothing about this needs a backend or stores a
-   secret anywhere in this file.
-   ========================================================= */
-function loadGoogleIdentityScript(cb){
-  if(window.google && window.google.accounts && window.google.accounts.oauth2){ cb(true); return; }
-  const existing = document.getElementById('gisScript');
-  if(existing){ existing.addEventListener('load', () => cb(!!(window.google && window.google.accounts && window.google.accounts.oauth2))); return; }
-  const script = document.createElement('script');
-  script.id = 'gisScript';
-  script.src = 'https://accounts.google.com/gsi/client';
-  script.async = true;
-  script.onload = () => cb(!!(window.google && window.google.accounts && window.google.accounts.oauth2));
-  script.onerror = () => cb(false);
-  document.head.appendChild(script);
-}
-let driveAccessToken = null;
-let driveTokenExpiry = 0;
-// Resolves to a valid access token, requesting/refreshing one via Google's
-// sign-in popup only when needed — cached in memory for the rest of the
-// session once granted, never written to DATA or localStorage. Rejects with
-// a clear reason if there's no Client ID configured yet or sign-in fails.
-function ensureDriveAccessToken(forceConsent){
-  return new Promise((resolve, reject) => {
-    const clientId = (DATA.settings.driveClientId||'').trim();
-    if(!clientId){ reject(new Error('No Google Drive Client ID configured yet — add one under "Google Drive connection" in the dev backlog area.')); return; }
-    if(!forceConsent && driveAccessToken && Date.now() < driveTokenExpiry - 60000){ resolve(driveAccessToken); return; }
-    loadGoogleIdentityScript((ok) => {
-      if(!ok){ reject(new Error('Could not load Google sign-in — check your connection and try again.')); return; }
-      const client = google.accounts.oauth2.initTokenClient({
-        client_id: clientId,
-        scope: 'https://www.googleapis.com/auth/drive.readonly',
-        callback: (resp) => {
-          if(resp.error){ reject(new Error(resp.error_description || resp.error)); return; }
-          driveAccessToken = resp.access_token;
-          driveTokenExpiry = Date.now() + (resp.expires_in||3600)*1000;
-          resolve(driveAccessToken);
-        }
-      });
-      client.requestAccessToken({ prompt: driveAccessToken ? '' : 'consent' });
-    });
-  });
-}
-// Pulls a raw Drive folder ID out of a pasted folder URL, or passes through
-// something that already looks like a bare ID.
-function extractDriveFolderId(input){
-  const s = (input||'').trim();
-  const m = s.match(/\/folders\/([a-zA-Z0-9_-]+)/);
-  if(m) return m[1];
-  const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  if(m2) return m2[1];
-  return /^[a-zA-Z0-9_-]{10,}$/.test(s) ? s : '';
-}
-async function driveApiFetch(url){
-  const token = await ensureDriveAccessToken();
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  const data = await res.json();
-  if(data.error) throw new Error(data.error.message || 'Google Drive API error');
-  return data;
-}
-async function driveListSubfolders(parentFolderId){
-  const q = encodeURIComponent(`'${parentFolderId}' in parents and trashed=false and (mimeType='application/vnd.google-apps.folder' or mimeType='application/vnd.google-apps.shortcut')`);
-  const data = await driveApiFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,shortcutDetails)&pageSize=200&orderBy=name`);
-  const items = data.files || [];
-  // A folder someone added via "Add shortcut to Drive" (the normal way to
-  // fold a "Shared with me" item into a folder you actually own/watch)
-  // shows up here as a shortcut object pointing at the real folder
-  // elsewhere, not the folder itself — resolve each one to what it
-  // actually points to, so listing files inside it later works normally.
-  const resolved = [];
-  items.forEach(item => {
-    if(item.mimeType === 'application/vnd.google-apps.shortcut'){
-      const target = item.shortcutDetails;
-      if(target && target.targetMimeType === 'application/vnd.google-apps.folder') resolved.push({ id: target.targetId, name: item.name });
-    } else {
-      resolved.push({ id: item.id, name: item.name });
-    }
-  });
-  return resolved;
-}
-async function driveListFilesInFolder(folderId){
-  const q = encodeURIComponent(`'${folderId}' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'`);
-  const data = await driveApiFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType)&pageSize=100`);
-  return data.files || [];
-}
-// Google-native Docs/Sheets aren't downloadable as a normal file — they
-// have to be exported to a real format first. PDF for both, so everything
-// downstream (extractDocumentFields) can treat it exactly like any other
-// PDF, no separate handling needed.
-const DRIVE_EXPORT_AS_PDF = {
-  'application/vnd.google-apps.document': true,
-  'application/vnd.google-apps.spreadsheet': true,
-  'application/vnd.google-apps.presentation': true
-};
-async function driveDownloadFileAsFile(fileMeta){
-  const token = await ensureDriveAccessToken();
-  const isNative = DRIVE_EXPORT_AS_PDF[fileMeta.mimeType];
-  const url = isNative
-    ? `https://www.googleapis.com/drive/v3/files/${fileMeta.id}/export?mimeType=${encodeURIComponent('application/pdf')}`
-    : `https://www.googleapis.com/drive/v3/files/${fileMeta.id}?alt=media`;
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  if(!res.ok) throw new Error(`Could not download "${fileMeta.name}" from Drive.`);
-  const blob = await res.blob();
-  let name = fileMeta.name;
-  if(isNative && !/\.pdf$/i.test(name)) name += '.pdf';
-  return new File([blob], name, { type: isNative ? 'application/pdf' : (fileMeta.mimeType||blob.type) });
-}
-// Wraps text into at most maxLines lines of roughly maxChars characters
-// each, so an SVG box's text never spills past its own edges — SVG <text>
-// doesn't wrap on its own the way HTML does. Truncates with "…" if it
-// still doesn't fit.
 function wrapSvgText(text, maxChars, maxLines){
   const words = (text||'').split(/\s+/).filter(Boolean);
   const lines = [];
@@ -12155,13 +11879,7 @@ function openArchitectureModal(selectKey){
       <div class="field"><label>Google Maps API key</label><input id="cnMapsKey" value="${esc(st.googleMapsApiKey || '')}" placeholder="AIza..."></div>
       <div class="hint">Once set, the Map page shows a real Google Map (Terrain). The key is embedded in the page, which is normal for Maps as long as it is restricted to go.lucasindustrial.us in Google Cloud. Leave it blank and save to fall back to the built-in map.</div>
       <button class="btn primary small" id="cnMapsSave" type="button">Save Connection</button> <span class="hint" id="cnMsg"></span></div>`;
-    if(k === 'drive') h += `<div class="arch-conn"><h5>Connection: Check Drive Folders (read-only, on demand)</h5>
-      <div class="field"><label>OAuth Client ID</label><input id="cnDriveId" value="${esc(st.driveClientId || '')}" placeholder="xxxxx.apps.googleusercontent.com"></div>
-      <div class="hint">From Google Cloud Console, APIs & Services, Credentials. Safe to keep in the page: it only identifies the app to Google. It must belong to the lucasindustrial.us Google Cloud organization.</div>
-      <div class="field" style="margin-top:10px;"><label>Folder to watch</label><input id="cnDriveFolder" value="${esc(st.driveParentFolderId || '')}" placeholder="Paste the folder's Drive URL, or just its ID"></div>
-      <div class="hint">The parent folder with one subfolder per job (for example Active Jobs). Check Drive Folders lists what is directly inside it.</div>
-      <button class="btn primary small" id="cnDriveSave" type="button">Save Connection</button> <span class="hint" id="cnMsg"></span></div>
-      <div class="arch-conn"><h5>Connection: Closing Packet Archive</h5><div id="arcDriveBox"><div class="hint" style="margin:0;">Checking...</div></div></div>`;
+    if(k === 'drive') h += `<div class="arch-conn"><h5>Connection: Closing Packet Archive</h5><div id="arcDriveBox"><div class="hint" style="margin:0;">Checking...</div></div></div>`;
     if(VARS[k]) h += `<div class="arch-conn"><h5>Set In Railway Variables (names only, never typed here)</h5><div class="arch-vars">${VARS[k].map(v => `<code>${esc(v)}</code>`).join('')}</div></div>`;
     return h;
   }
@@ -12204,7 +11922,6 @@ function openArchitectureModal(selectKey){
     const on = (id, fn) => { const e = document.getElementById(id); if(e) e.onclick = fn; };
     const cm = t => { const e = document.getElementById('cnMsg'); if(e){ e.textContent = t; e.style.color = cssVar('--ok'); } };
     on('cnMapsSave', () => { DATA.settings.googleMapsApiKey = document.getElementById('cnMapsKey').value.trim(); saveData(); cm('Saved'); });
-    on('cnDriveSave', () => { DATA.settings.driveClientId = document.getElementById('cnDriveId').value.trim(); DATA.settings.driveParentFolderId = extractDriveFolderId(document.getElementById('cnDriveFolder').value); saveData(); cm('Saved'); });
     if(document.getElementById('arcDriveBox')) paintArchiveDriveBox();
     on('archEditBtn', () => { editing = true; paint(); });
     on('archDoneBtn', () => { editing = false; paint(); });
@@ -12287,35 +12004,6 @@ async function paintArchiveDriveBox(note){
   });
   on('arcTestBtn', async () => { const t = await archiveApi('/drive/test', 'POST', {}); paintArchiveDriveBox(t.ok ? 'Test file saved: ' + t.body.name : 'Test failed: ' + (t.body.message || t.status)); });
   on('arcDisconnectBtn', async () => { if(!await customConfirm('Disconnect the archive drive? Closing projects will not work until it is connected again. Files already filed stay in Drive.')) return; await archiveApi('/drive/disconnect', 'POST', {}); paintArchiveDriveBox('Disconnected.'); });
-}
-function openDriveConnectionModal(){
-  if(!BUILDER_MODE) return;
-  const body = document.getElementById('modalBody');
-  body.innerHTML = `
-    <h3>Google Drive connection</h3>
-    <div class="hint" style="margin-bottom:14px;">Read-only, on-demand only — nothing here runs in the background or watches Drive automatically. "Check Drive Folders" (Projects page) uses this to list real folders and read real documents when you ask it to, instead of pasting folder names in by hand.</div>
-    <div class="field"><label>OAuth Client ID</label><input id="driveClientIdInput" value="${esc(DATA.settings.driveClientId||'')}" placeholder="xxxxx.apps.googleusercontent.com"></div>
-    <div class="hint" style="margin-bottom:14px;">From Google Cloud Console → APIs & Services → Credentials. This is safe to have embedded in the page, same as the Maps key — it only identifies the app to Google, it can't be used to access anything by itself. Never enter a Client Secret anywhere in this app; this flow doesn't use one.</div>
-    <div class="field"><label>Folder to watch</label><input id="driveFolderIdInput" value="${esc(DATA.settings.driveParentFolderId||'')}" placeholder="Paste the folder's Drive URL, or just its ID"></div>
-    <div class="hint">The parent folder that contains one subfolder per job (e.g. your "Active Jobs" folder) — "Check Drive Folders" lists what's directly inside this one.</div>
-    <div class="panel" style="margin-top:18px;"><div class="panel-head"><h3>Closing packet archive</h3></div><div class="panel-body" id="arcDriveBox"><div class="hint" style="margin:0;">Checking…</div></div></div>
-    <div class="modal-actions">
-      <span></span>
-      <div class="right">
-        <button class="btn ghost" id="cancelDriveConnBtn" type="button">Cancel</button>
-        <button class="btn primary" id="saveDriveConnBtn" type="button">Save</button>
-      </div>
-    </div>
-  `;
-  openModal();
-  document.getElementById('cancelDriveConnBtn').onclick = closeModal;
-  paintArchiveDriveBox();
-  document.getElementById('saveDriveConnBtn').onclick = () => {
-    DATA.settings.driveClientId = document.getElementById('driveClientIdInput').value.trim();
-    DATA.settings.driveParentFolderId = extractDriveFolderId(document.getElementById('driveFolderIdInput').value);
-    saveData();
-    closeModal();
-  };
 }
 function buildGoogleMap(container, opts){
   opts = opts || {};
@@ -13803,6 +13491,7 @@ function applyBuilderVisibility(){
 /* =========================================================
    v16.1 — PM can't delete: "Request removal" + the Owner's inbox
    ========================================================= */
+const PROJECT_DELETE_SELECTOR = '[data-delete-proj],#deleteProjBtn';   // a hybrid Estimator + PM login can use these (the project goes to the Trash)
 const REMOVAL_SELECTOR = '[data-delete-proj],[data-delete-phase-row],[data-delete-phase],#deleteProjBtn,[data-delete-person],#deletePersonBtn,[data-delete-skill]';
 function describeRemovalTarget(el){
   try{
@@ -13857,18 +13546,18 @@ async function requestRemoval(el){
 // PM only: the delete buttons turn into "Request removal". The server refuses deletions from this
 // login regardless; this just makes the screen honest about it.
 function installPmRemovalMode(){
-  if(!PM_MODE || window.__pmRemovalInstalled) return;
+  if(!PM_MODE || HYBRID || window.__pmRemovalInstalled) return;   // a PM + Estimator login curates freely (projects go to the Trash)
   window.__pmRemovalInstalled = true;
   document.addEventListener('click', ev => {
     if(!PM_MODE) return;
     const el = ev.target.closest && ev.target.closest(REMOVAL_SELECTOR);
-    if(!el) return;
+    if(!el || (HYBRID && el.matches(PROJECT_DELETE_SELECTOR))) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
     requestRemoval(el);
   }, true);
   const relabel = () => {
     document.querySelectorAll(REMOVAL_SELECTOR).forEach(el => {
-      if(el.dataset.pmRelabeled) return;
+      if(el.dataset.pmRelabeled || (HYBRID && el.matches(PROJECT_DELETE_SELECTOR))) return;
       el.dataset.pmRelabeled = '1';
       if(el.dataset.deleteSkill !== undefined){ el.title = 'Request removal of this skillset entry'; return; }
       el.textContent = 'Request removal';
@@ -14217,6 +13906,7 @@ async function openSettingsHub(tab){
 }
 
 function openModal(offcanvas){
+  PM_TOUCHED = false;
   const back=document.getElementById('modalBack');
   back.classList.toggle('offcanvas', offcanvas === true);
   back.classList.toggle('fullpage', offcanvas === 'full' || offcanvas === 'page'); back.classList.toggle('narrow', offcanvas === 'page');   // 'full' = wide page in the content pane, 'page' = the same pane with a centred, readable column
@@ -14284,7 +13974,11 @@ function customAlert(message){
     document.getElementById('customConfirmOk').onclick = () => { overlay.classList.remove('open'); resolve(); };
   });
 }
-function closeModal(){ if(document.body.classList.contains('tool-mode')) document.body.classList.add('tool-closed'); clearPresenceEditing(); pmLockStop(); const back=document.getElementById('modalBack'); back.classList.remove('open'); back.classList.remove('offcanvas'); back.classList.remove('fullpage'); back.classList.remove('narrow'); MNY.embed = false; syncSuggestPill(); const bar=document.getElementById('mobileTopBar'); if(bar) bar.style.visibility=''; updateBodyScrollLock(); }
+var PM_TOUCHED = false;
+// Reload / Back / closing the tab while a form window has edits that were not saved asks first.
+document.addEventListener('input', e => { try{ if(e.target.closest && e.target.closest('#modalBack.open')) PM_TOUCHED = true; }catch(x){} }, true);
+window.addEventListener('beforeunload', e => { try{ const back = document.getElementById('modalBack'); if(PM_TOUCHED && back && back.classList.contains('open')){ e.preventDefault(); e.returnValue = 'You have unsaved changes in the window that is open.'; return e.returnValue; } }catch(x){} });
+function closeModal(){ PM_TOUCHED = false; if(document.body.classList.contains('tool-mode')) document.body.classList.add('tool-closed'); clearPresenceEditing(); pmLockStop(); const back=document.getElementById('modalBack'); back.classList.remove('open'); back.classList.remove('offcanvas'); back.classList.remove('fullpage'); back.classList.remove('narrow'); MNY.embed = false; syncSuggestPill(); const bar=document.getElementById('mobileTopBar'); if(bar) bar.style.visibility=''; updateBodyScrollLock(); }
 // Deliberately no click-outside-to-close on the backdrop anymore — it was
 // silently discarding unsaved edits on any editor modal (not just people),
 // with nothing to undo it. Every modal already has its own explicit
@@ -14308,20 +14002,20 @@ function wireCommon(){
       const bar = document.getElementById('pBulk'); if(!bar) return;
       PSEL.forEach(id => { if(!DATA.projects.some(p => p.id === id)) PSEL.delete(id); });
       const n = PSEL.size, all = document.getElementById('pSelAll'); if(all) all.checked = shown.length > 0 && shown.every(id => PSEL.has(id));
-      bar.innerHTML = n ? `<div style="display:flex;gap:10px;align-items:center;padding:8px 14px;background:#fff7e0;border-bottom:1px solid var(--line)"><b>${n} selected</b><button class="btn small danger" id="pSelDel" type="button">${PM_MODE ? 'Request removal' : 'Delete'}</button><button class="btn small ghost" id="pSelClr" type="button">Clear</button></div>` : '';
+      bar.innerHTML = n ? `<div style="display:flex;gap:10px;align-items:center;padding:8px 14px;background:#fff7e0;border-bottom:1px solid var(--line)"><b>${n} selected</b><button class="btn small danger" id="pSelDel" type="button">${PM_MODE && !HYBRID ? 'Request removal' : 'Delete'}</button><button class="btn small ghost" id="pSelClr" type="button">Clear</button></div>` : '';
       const c = document.getElementById('pSelClr'); if(c) c.onclick = () => { PSEL.clear(); document.querySelectorAll('[data-psel]').forEach(x => x.checked = false); draw(); };
       const d = document.getElementById('pSelDel'); if(d) d.onclick = async () => {
         const chosen = DATA.projects.filter(p => PSEL.has(p.id)); if(!chosen.length) return;
         const names = chosen.map(p => '"' + (p.name || 'untitled') + '"').join(', ');
-        if(PM_MODE){
+        if(PM_MODE && !HYBRID){
           const note = await askForNote('Request removal', 'Deleting isn\'t available with this login. This sends a request to the Owner to remove ' + chosen.length + ' project' + (chosen.length === 1 ? '' : 's') + ': ' + names + '.');
           if(note === null) return;
           try{ const res = await authFetch(`${BACKEND_URL}/api/requests`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'removal', text: ('Please remove these projects: ' + names + (note ? '\n' + note : '')).slice(0, 2000) }) });
             await customAlert(res.ok ? 'Sent. The Owner will see your request.' : "That didn't go through. Please try again."); if(res.ok){ PSEL.clear(); render(); } }catch(e){ await customAlert("Couldn't reach the server. Please try again."); }
           return;
         }
-        if(await customConfirm('Delete ' + chosen.length + ' project' + (chosen.length === 1 ? '' : 's') + '? ' + names + '\n\nThis cannot be undone.')){
-          DATA.projects = DATA.projects.filter(p => !PSEL.has(p.id)); PSEL.clear(); saveData(); render();
+        if(await customConfirm('Delete ' + chosen.length + ' project' + (chosen.length === 1 ? '' : 's') + '? ' + names + '\n\nThey move to the Trash and are kept as a record (their Estimator bids are hidden too). An Owner or the Builder can revive them later.')){
+          const gone = [...PSEL]; DATA.projects = DATA.projects.filter(p => !PSEL.has(p.id)); PSEL.clear(); saveData().then(ok => { if(ok) hideBidsFor(gone); }); render();
         }
       };
     };
@@ -14329,12 +14023,14 @@ function wireCommon(){
     const all = document.getElementById('pSelAll'); if(all) all.onchange = () => { shown.forEach(id => { if(all.checked) PSEL.add(id); else PSEL.delete(id); }); document.querySelectorAll('[data-psel]').forEach(x => x.checked = all.checked); draw(); };
     draw();
   }
+  document.querySelectorAll('[data-purge-proj]').forEach(b => b.onclick = () => purgeProjectFromTrash(b.dataset.purgeProj));
+  document.querySelectorAll('[data-revive-proj]').forEach(b => b.onclick = () => reviveProjectFromTrash(b.dataset.reviveProj));
   document.querySelectorAll('[data-delete-proj]').forEach(b => b.onclick = async () => {
     const proj = DATA.projects.find(p=>p.id===b.dataset.deleteProj);
     if(!proj) return;
-    if(await customConfirm(`Delete "${proj.name}"? This cannot be undone.`)){
+    if(await customConfirm(`Delete "${proj.name}" everywhere? It moves to the Trash and is kept as a record. An Owner or the Builder can revive it later.`)){
       DATA.projects = DATA.projects.filter(p=>p.id!==proj.id);
-      saveData(); render();
+      saveData().then(ok => { if(ok) hideBidsFor([proj.id]); }); render();
     }
   });
   document.querySelectorAll('[data-cal-bar]').forEach(b => b.onclick = () => openProjectHealthModal(b.dataset.calBar));
@@ -14528,7 +14224,6 @@ function wireCommon(){
   const profileSubsBtn = document.getElementById('profileSubsBtn'); if(profileSubsBtn){ profileSubsBtn.onclick = () => openProfileSubmissionsModal(); refreshProfileSubsBadge(); }
   const sendProfileLinkBtn = document.getElementById('sendProfileLinkBtn'); if(sendProfileLinkBtn) sendProfileLinkBtn.onclick = () => openSendProfileLinkModal();
   const findDupProjBtn = document.getElementById('findDupProjBtn'); if(findDupProjBtn) findDupProjBtn.onclick = () => openDuplicateScannerModal('project');
-  const importDriveFoldersBtn = document.getElementById('importDriveFoldersBtn'); if(importDriveFoldersBtn) importDriveFoldersBtn.onclick = () => openDriveFolderImportModal();
   const findDupPersonBtn = document.getElementById('findDupPersonBtn'); if(findDupPersonBtn) findDupPersonBtn.onclick = () => openDuplicateScannerModal('person');
   document.querySelectorAll('[data-edit-person]').forEach(b => b.onclick = () => openPersonModal(b.dataset.editPerson));
   document.querySelectorAll('[data-quick-grade]').forEach(b => b.onclick = () => openQuickGradeModal(b.dataset.quickGrade));
