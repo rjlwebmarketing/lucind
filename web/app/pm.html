@@ -1078,7 +1078,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.33.9"></script>
+<script src="/app/media.js?v=10.33.10"></script>
 <script src="/app/compliance.js?v=10.5.0"></script>
 <script>
 /* =========================================================
@@ -8161,7 +8161,7 @@ function renderNav(){
   // Desktop: Voice mode lives in the menu right after Dispatch (phones get the big button on the Dashboard instead).
   nav.innerHTML = NAV.map(n => `<button data-view="${n.id}" class="${VIEW===n.id?'active':''}${n.child?' child':''}">${n.icon()}<span class="lbl">${n.label}</span></button>`).join('')
 ;
-  nav.querySelectorAll('button[data-view]').forEach(b => b.onclick = () => { VIEW = b.dataset.view; closeMobileNav(); render(); });
+  nav.querySelectorAll('button[data-view]').forEach(b => b.onclick = async () => { if(!(await leaveOpenModal())) return; VIEW = b.dataset.view; closeMobileNav(); render(); });
   const voiceSide = document.getElementById('voiceSideBtn'); if(voiceSide) voiceSide.onclick = () => { closeMobileNav(); openVoiceMode(); };
   const widget = document.getElementById('sidebarHealthWidget');
   if(widget && STORAGE_READY){
@@ -8172,7 +8172,7 @@ function renderNav(){
       <div class="lbl">Logistics Health</div>
       <div class="grade-detail">${esc(shortDetail)}</div>
     `;
-    widget.onclick = () => { VIEW = 'logistics'; closeMobileNav(); render(); };
+    widget.onclick = async () => { if(!(await leaveOpenModal())) return; VIEW = 'logistics'; closeMobileNav(); render(); };
   }
 }
 
@@ -14042,6 +14042,16 @@ var PM_TOUCHED = false;
 // Reload / Back / closing the tab while a form window has edits that were not saved asks first.
 document.addEventListener('input', e => { try{ if(e.target.closest && e.target.closest('#modalBack.open')) PM_TOUCHED = true; }catch(x){} }, true);
 window.addEventListener('beforeunload', e => { try{ const back = document.getElementById('modalBack'); if(PM_TOUCHED && back && back.classList.contains('open')){ e.preventDefault(); e.returnValue = 'You have unsaved changes in the window that is open.'; return e.returnValue; } }catch(x){} });
+// Moving to another screen while a project (or any editor) is open: close it first, asking only if something was typed and not saved. Without this the screen changed underneath and the open project stayed on top.
+async function leaveOpenModal(){
+  const back = document.getElementById('modalBack');
+  if(!back || !back.classList.contains('open')) return true;
+  if(PM_TOUCHED){
+    let ok = true; try{ ok = await customConfirm('You have unsaved changes. Leave without saving?'); }catch(e){ ok = confirm('You have unsaved changes. Leave without saving?'); }
+    if(!ok) return false;
+  }
+  closeModal(); return true;
+}
 function closeModal(){ PM_TOUCHED = false; if(document.body.classList.contains('tool-mode')) document.body.classList.add('tool-closed'); clearPresenceEditing(); pmLockStop(); const back=document.getElementById('modalBack'); back.classList.remove('open'); back.classList.remove('offcanvas'); back.classList.remove('fullpage'); back.classList.remove('narrow'); MNY.embed = false; syncSuggestPill(); const bar=document.getElementById('mobileTopBar'); if(bar) bar.style.visibility=''; updateBodyScrollLock(); }
 // Deliberately no click-outside-to-close on the backdrop anymore — it was
 // silently discarding unsaved edits on any editor modal (not just people),
@@ -14053,7 +14063,7 @@ function closeModal(){ PM_TOUCHED = false; if(document.body.classList.contains('
    ========================================================= */
 function wireCommon(){
   const addProj = document.getElementById('addProjectBtn'); if(addProj) addProj.onclick = () => openProjectModal(null);
-  document.querySelectorAll('[data-nav-view]').forEach(el => el.onclick = () => { VIEW = el.dataset.navView; if(el.dataset.peopleFilterTo) peopleFilterType = el.dataset.peopleFilterTo; render(); });
+  document.querySelectorAll('[data-nav-view]').forEach(el => el.onclick = async () => { if(!(await leaveOpenModal())) return; VIEW = el.dataset.navView; if(el.dataset.peopleFilterTo) peopleFilterType = el.dataset.peopleFilterTo; render(); });
   const addTemp = document.getElementById('addTempBtn'); if(addTemp) addTemp.onclick = () => openPersonModal(null, false, null, { type: 'temp' });
   document.querySelectorAll('[data-people-filter]').forEach(el => el.onclick = () => { peopleFilterType = el.dataset.peopleFilter; render(); });
   if(VIEW==='dashboard') wireMap();
