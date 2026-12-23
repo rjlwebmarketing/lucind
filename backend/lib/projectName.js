@@ -10,7 +10,7 @@ function compose(loc, store, city, state, code){
   const s = String(store || '').trim().replace(/^#\s*/, '');
   const c = String(city || '').trim(), t0 = String(state || '').trim(), t = normState(t0) || t0;
   const place = [c, t].filter(Boolean).join(', '), k = codeText(code);
-  return l + (s ? ' #' + s : '') + (place ? ' - ' + place : '') + (k ? ' \u2013 ' + k : '');
+  return l + (s ? ' #' + s : '') + (place ? ' - ' + place : '') + (k ? ' - ' + k : '');
 }
 // Best guess at the fields from a name typed by hand in the past (for the Fix-names list; a person confirms every one).
 function parse(name){

@@ -1026,9 +1026,9 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.33.4"></script>
-<script src="/app/estimate-print.js?v=10.33.4"></script>
-<script src="/app/ar.js?v=10.33.4"></script>
+<script src="/app/media.js?v=10.33.5"></script>
+<script src="/app/estimate-print.js?v=10.33.5"></script>
+<script src="/app/ar.js?v=10.33.5"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1719,7 +1719,7 @@ let _layout = null;
 const getOrder = () => { return DEFAULT_ORDER.slice(); try{ const o = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); if(Array.isArray(o) && DEFAULT_ORDER.every(k => o.includes(k))) return o.filter(k => DEFAULT_ORDER.includes(k)); }catch(e){} return DEFAULT_ORDER.slice(); };
 const setOrder = o => {};   // sections stay where they are; nobody can rearrange them
 // the project name is made from the Overview fields (same rule as the server): "<location> #<store> - <city>, <ST>"; every part but the location is optional
-const composeNameC = (loc, st, city, state, code) => { const l = String(loc || '').trim().replace(/\s+/g, ' '), s_ = String(st || '').trim().replace(/^#\s*/, ''), c = String(city || '').trim(), t = normStateC(state || ''), k = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20), place = [c, String(t || '').trim()].filter(Boolean).join(', '); return l ? l + (s_ ? ' #' + s_ : '') + (place ? ' - ' + place : '') + (k ? ' \u2013 ' + k : '') : ''; };
+const composeNameC = (loc, st, city, state, code) => { const l = String(loc || '').trim().replace(/\s+/g, ' '), s_ = String(st || '').trim().replace(/^#\s*/, ''), c = String(city || '').trim(), t = normStateC(state || ''), k = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20), place = [c, String(t || '').trim()].filter(Boolean).join(', '); return l ? l + (s_ ? ' #' + s_ : '') + (place ? ' - ' + place : '') + (k ? ' - ' + k : '') : ''; };
 function bidPage(el){
   if(!GCS && has('estimator.estimates')){ loadGcs().then(() => { const dl = $('#gcList'); if(dl) dl.innerHTML = GCS.gcs.filter(g => g.active).map(g => `<option value="${esc(g.name)}">`).join(''); }); }
   const id = OPEN_BID.id, b = id ? (OPEN_BID.pool || BIDS).find(x => x.id === id) : null;
@@ -2526,7 +2526,7 @@ async function fixNames(el){
   const row = i => `<tr data-key="${esc(i.key)}" style="${i.ok ? 'opacity:.7' : ''}"><td style="width:26px"><input type="checkbox" data-nfc="${esc(i.key)}" ${i.ok ? '' : 'checked'}></td>
     <td style="min-width:230px"><div style="font-weight:600">${esc(i.name || '(no name)')}</div><div class="hint" style="font-size:11.5px">${i.kind === 'project' ? 'On the PM board only (no Estimator bid)' : esc(i.status) + (i.handedOff ? ' · handed off' : '') + (i.archived ? ' · archived' : '')}${i.code ? ' · ' + esc(i.code) : ''}${i.projectName && i.projectName !== i.name ? '<br>PM board shows: ' + esc(i.projectName) : ''}</div></td>
     <td>${inp(i.key, 'locationName', i.fields.locationName, 110)}</td><td>${inp(i.key, 'storeNumber', i.fields.storeNumber, 70)}</td><td>${inp(i.key, 'city', i.fields.city, 120)}</td><td>${inp(i.key, 'state', i.fields.state, 44)}</td>    <td style="min-width:240px"><b data-nfn="${esc(i.key)}">${esc(i.newName || '')}</b>${i.dup ? '<div class="hint" style="color:#B26A00;font-size:11.5px">Another project would get this same name</div>' : ''}</td></tr>`;
-  el.innerHTML = `<h2>Fix names</h2><div class="hint" style="max-width:760px;margin-bottom:10px">Every project name is made from <b>Location · Store # · City · State</b> plus the project code, for example <b>Costco #106 - Aurora Village, WA – LI-000753</b>. Nothing here changes until you tick a row and press Apply. A fixed name is updated on the Estimator bid and on the PM project together, and it shows in the bid's change history.</div>
+  el.innerHTML = `<h2>Fix names</h2><div class="hint" style="max-width:760px;margin-bottom:10px">Every project name is made from <b>Location · Store # · City · State</b> plus the project code, for example <b>Costco #106 - Aurora Village, WA - LI-000753</b>. Nothing here changes until you tick a row and press Apply. A fixed name is updated on the Estimator bid and on the PM project together, and it shows in the bid's change history.</div>
     <div style="display:flex;gap:10px;align-items:center;margin:8px 0"><b>${bad.length} of ${items.length}</b> need a look<label style="margin-left:12px;font-size:13px"><input type="checkbox" id="nfArch" ${window.__nameArch ? 'checked' : ''}> include the Archive</label><label style="margin-left:12px;font-size:13px"><input type="checkbox" id="nfAll" ${window.__nameAll ? 'checked' : ''}> show the ones already correct</label><span style="flex:1"></span>${bad.some(i => i.simple) ? `<button class="btn" id="nfSimple" type="button" title="These already have Location, Store # and City filled in; only the project code is added to the name">Apply all simple ones (${bad.filter(i => i.simple).length})</button>` : ''}<button class="btn primary" id="nfApply" type="button">Apply to ticked rows</button><span id="nfMsg" class="hint"></span></div>
     <div class="panel"><div class="panel-body" style="overflow:auto;padding:0"><table class="tbl" style="width:100%"><thead><tr><th></th><th>Current name</th><th>Location</th><th>Store #</th><th>City</th><th>State</th><th>Will be named</th></tr></thead><tbody>${shown.map(row).join('') || '<tr><td colspan="7" style="padding:18px">Every project name already follows the standard.</td></tr>'}</tbody></table></div></div>`;
   $('#nfAll').onchange = e => { window.__nameAll = e.target.checked; fixNames(el); };
