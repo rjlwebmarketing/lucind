@@ -160,7 +160,7 @@ router.post('/public/details', express.json({ limit: '20kb' }), wrap(async (req,
 router.post('/public/finish', express.json({ limit: '5kb' }), wrap(async (req, res) => {
   const x = await linkOf(req, res); if(!x) return; const { l, p } = x;
   let list = []; try{ const j = JSON.parse(l.changes_json || '[]'); list = Array.isArray(j) ? j : (j.list || []); }catch(e){}
-  const first = !l.completed_at; await pool.query('UPDATE sub_links SET completed_at = ? WHERE id = ?', [Date.now(), l.id]);
+  const first = !l.completed_at; await pool.query('UPDATE sub_links SET completed_at = ? WHERE id = ?', [Date.now(), l.id]); await pool.query('UPDATE sub_links SET completed_at = ? WHERE person_id = ? AND completed_at IS NULL', [Date.now(), String(p.id)]);   // any other open request for this sub is answered too
   const text = l.purpose === 'onboard' ? p.name + ' finished onboarding.' : p.name + ' updated their ' + (list.filter(s => s !== 'company details').join(' and ') || 'information') + '.';
   await event(p.id, 'completed', l.purpose === 'onboard' ? p.name + ' completed the profile link sent by ' + (l.created_by_name || 'a PM') : p.name + ' finished updating through the link sent by ' + (l.created_by_name || 'a PM') + (list.length ? ' (' + list.join(', ') + ')' : ''), { linkId: l.id });
   if(l.created_by) await notify({ kind: 'sub_link_done', text, route: '/pm?view=people', toUser: Number(l.created_by) });
@@ -172,13 +172,28 @@ router.use(requireAuth, blockUntilPasswordChanged);
 const W = requirePerm('pm.people', 'write'), R = requirePerm('pm.people', 'read');
 const baseUrl = () => process.env.APP_URL || 'https://go.lucasindustrial.us';
 
+
+// What a link asks the sub for, in words: the same rules the sub's page uses for "Add What We Need".
+function askedFor(p, purpose){
+  if(purpose === 'onboard') return 'new onboard info';
+  const c = p.compliance || {}, today = new Date().toISOString().slice(0, 10), out = [];
+  if(!(p.contactName && p.phone && p.email && p.address)) out.push('company details');
+  if(!(Array.isArray(p.skills) && p.skills.length)) out.push('skillsets');
+  if(!licOf(p).length) out.push('licensed states');
+  if(!(c.license && c.license.has)) out.push('business license');
+  if(!(c.w9 && c.w9.has)) out.push('W-9');
+  const e = c.coi && c.coi.expires, left = e ? Math.round((Date.parse(e + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000) : null;
+  if(!(c.coi && c.coi.has) || left == null || left <= 30) out.push('certificate of insurance');
+  if(!out.length) return 'information';
+  return out.length === 1 ? out[0] : out.slice(0, -1).join(', ') + ' and ' + out[out.length - 1];
+}
 router.post('/create', W, express.json({ limit: '5kb' }), wrap(async (req, res) => {
   const b = req.body || {}, purpose = b.purpose === 'compliance' ? 'compliance' : 'onboard';
   const board = (await handoff.readBoard()).board, p = personOf(board, b.personId);
   if(!p || p.type !== 'sub') return res.status(404).json({ error: 'sub_not_found' });
   if(!hit('mk', String(req.user.id), 60, 3600000)) return res.status(429).json({ error: 'too_many_links' });
   const token = crypto.randomBytes(24).toString('base64url'), now = Date.now();
-  const [r] = await pool.query('INSERT INTO sub_links (token_hash, person_id, purpose, created_at, expires_at, created_by, created_by_name, created_by_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [sha256(token), String(p.id), purpose, now, now + TTL_MS, req.user.id, req.user.name, req.user.email]);
+  const [r] = await pool.query('INSERT INTO sub_links (token_hash, person_id, purpose, created_at, expires_at, created_by, created_by_name, created_by_email, asked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [sha256(token), String(p.id), purpose, now, now + TTL_MS, req.user.id, req.user.name, req.user.email, askedFor(p, purpose)]);
   const url = baseUrl() + '/app/profile.html?t=' + token;
   await event(p.id, 'link', req.user.name + (purpose === 'onboard' ? ' made a profile link for ' : ' made a compliance-update link for ') + p.name, { userId: req.user.id, userName: req.user.name, linkId: Number(r.insertId) });
   await audit(req.user, 'sublink.create', 'person', String(p.id), { purpose }, req.ip);
@@ -206,6 +221,9 @@ router.post('/event', W, express.json({ limit: '5kb' }), wrap(async (req, res) =
 }));
 router.get('/events', R, wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT id, at, kind, text, user_name, file_id FROM person_events WHERE person_id = ? ORDER BY at DESC, id DESC LIMIT 300', [String(req.query.personId || '')]);
-  res.json({ events: rows.map(r => ({ id: Number(r.id), at: Number(r.at), kind: r.kind, text: r.text, by: r.user_name || '', fileId: r.file_id ? Number(r.file_id) : null })) });
+  // The newest request that was sent and has not been answered yet (and has not expired): shown to the PM as a reminder.
+  const [pl] = await pool.query('SELECT id, sent_at, created_by_name, asked, expires_at FROM sub_links WHERE person_id = ? AND sent_at IS NOT NULL AND completed_at IS NULL AND expires_at > ? ORDER BY sent_at DESC LIMIT 1', [String(req.query.personId || ''), Date.now()]);
+  const pending = pl[0] ? { linkId: Number(pl[0].id), at: Number(pl[0].sent_at), by: pl[0].created_by_name || 'A PM', data: pl[0].asked || 'information', expiresAt: Number(pl[0].expires_at) } : null;
+  res.json({ pending, events: rows.map(r => ({ id: Number(r.id), at: Number(r.at), kind: r.kind, text: r.text, by: r.user_name || '', fileId: r.file_id ? Number(r.file_id) : null })) });
 }));
 module.exports = router;

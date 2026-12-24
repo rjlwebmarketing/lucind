@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-build" content="10.34.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
+<meta name="app-build" content="10.34.1"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{
@@ -160,10 +160,8 @@ function viewLogin(direct){
   if(direct){
     plain(`<h1>Lucas Industrial Go</h1><div class="mut">Approved direct sign-in only.</div>
     <label>Username or email</label><input id="em" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"><label>Password</label><input id="pw" type="password" autocomplete="current-password">
-    <label style="display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:13px;color:var(--ink)"><input id="rem" type="checkbox" style="width:auto"> Keep me signed in for 30 days</label><div class="mut" style="font-size:11px;margin:2px 0 0 24px">Only on a device that is yours.</div>
-    <div id="m" class="err"></div><button class="btn" id="go" style="width:100%">Sign in</button>
-    <p style="text-align:center;font-size:13px"><a href="/login">Use your company Google account instead</a></p>`);
-    const go = async () => { try{ const r = await api('POST', '/auth/login', { login: $('#em').value, password: $('#pw').value, remember: $('#rem').checked }); saveTok(r.token, $('#rem').checked); ME = null; navTo('/', true); }catch(e){ $('#m').textContent = say(e); } };
+    <div id="m" class="err"></div><button class="btn" id="go" style="width:100%;margin-top:14px">Sign in</button>`);
+    const go = async () => { try{ const r = await api('POST', '/auth/login', { login: $('#em').value, password: $('#pw').value, remember: false }); saveTok(r.token, false); ME = null; navTo('/', true); }catch(e){ $('#m').textContent = say(e); } };
     $('#go').onclick = go; $('#pw').onkeydown = e => { if(e.key === 'Enter') go(); };
     return;
   }

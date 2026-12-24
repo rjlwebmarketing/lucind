@@ -523,6 +523,9 @@
   body.has-stale-banner .modal-back.fullpage{top:38px;}
   @media (max-width:860px){ .modal-back.fullpage{inset:56px 0 0 0;} body.has-stale-banner .modal-back.fullpage{top:94px;} }
   .modal-back.fullpage .modal{max-width:none; width:100%; min-height:100%; border:none; border-radius:0; padding:0 28px 140px; background:var(--bg);}
+  .pp-top.dirty{flex-wrap:wrap;}
+  .pm-dirty{display:none; flex:0 0 100%; order:20; align-items:center; gap:12px; background:var(--brand-light-black,#2D2D2D); color:#fff; padding:9px 14px; border-radius:10px; margin:2px 0 0; font-size:13px;}
+  .pm-dirty .sp{flex:1;}
   .pp-top{position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:14px; padding:14px 0; background:var(--bg); border-bottom:1px solid var(--line); margin:0 auto 18px; max-width:1300px;}
   .pp-title{flex:1; display:flex; align-items:center; gap:12px; min-width:0;} .pp-title h3{margin:0; font-size:20px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .pp-actions{display:flex; gap:8px; align-items:center;}
@@ -545,6 +548,7 @@
   @media(max-width:700px){ .sow-row{grid-template-columns:24px 1fr;} .sow-steps{grid-column:1 / -1;} .sow-step{flex:1;} }
   .pj-sec[hidden]{display:none;} .pp-grid1{max-width:1300px; margin:0 auto;} .pj-sec .pp-card .field:last-child{margin-bottom:0;}
   .pp-alert{display:flex; gap:10px; align-items:flex-start; padding:9px 12px; border-radius:6px; font-size:13px; margin:0 auto 8px; max-width:1300px; border:1px solid;}
+  .pp-alert.ok{background:#E8F5E9; color:#1f5f33; border-color:#A9D7B6;}
   .pp-alert.hard{background:#fde3e1; color:#8f1d14; border-color:#f3b4af;} .pp-alert.warn{background:#fff4d6; color:#6b4700; border-color:#f0d58a;} .pp-alert.info{background:var(--panel); color:var(--text-dim); border-color:var(--line);}
   .state-toggle{padding:4px 9px !important; font-size:12px !important;}
   @media(max-width:900px){ .pp-grid{grid-template-columns:1fr;} .modal-back.fullpage .modal{padding:0 14px 40px;} .pp-top{flex-wrap:wrap; gap:8px;} .pp-title{order:3; flex:1 1 100%;} .pp-actions{margin-left:auto;} .pp-top .btn{white-space:nowrap;} .pp-card{padding:14px;} }
@@ -1078,7 +1082,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.34.0"></script>
+<script src="/app/media.js?v=10.34.1"></script>
 <script src="/app/compliance.js?v=10.5.0"></script>
 <script>
 /* =========================================================
@@ -8890,6 +8894,7 @@ function openProjectModal(id, offcanvas, returnToPersonId, prefill){
   }
   paintSow();
   document.querySelectorAll('#modalBody [data-pj-go]').forEach(t => t.onclick = () => { BIDS.pid = d.id; VIEW = 'bids'; closeModal(); render(); });
+  installDirtyBar(body, 'project', 'saveProjBtn', 'cancelModalBtn');
   document.getElementById('cancelModalBtn').onclick = () => {
     closeModal();
     if(returnToPersonId) setTimeout(()=>openPersonScheduleModal(returnToPersonId), 50);
@@ -9186,11 +9191,10 @@ function renderPeople(){
   <div class="page-head">
     <div><h2>Crew &amp; Subcontractors</h2></div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button class="btn" id="findDupPersonBtn">Find duplicates</button>
       <button class="btn" id="manageCriteriaBtn">Grading criteria</button>
       <button class="btn" id="manageSkillsBtn">Skillsets</button>
-      ${(BUILDER_MODE || OWNER_MODE) ? '<button class="btn" id="sendProfileLinkBtn">Send profile link</button>' : ''}
-      <button class="btn primary" id="addPersonBtn">+ Add person</button>
+      <button class="btn" id="addPersonBtn">+ Create Manually</button>
+      ${(GO_PANES['pm.people'] === 'write') ? '<button class="btn primary" id="sendProfileLinkBtn">+ Onboard New</button>' : ''}
     </div>
   </div>
 
@@ -9227,6 +9231,9 @@ async function renderPersonHistory(mount, personId){
   mount.innerHTML = '<div class="hint">Loading history…</div>';
   try{
     const j = await (await subApi('/events?personId=' + encodeURIComponent(personId))).json(); const ev = j.events || [];
+    const rb = document.getElementById('p_reqBar');
+    if(rb){ const q = j.pending; const nm = (DATA.people.find(x => x.id === personId) || {}).name || 'the sub';
+      rb.innerHTML = q ? '<div class="pp-alert ok"><span>\u2709\ufe0f</span><span>' + esc(q.by) + ' sent ' + esc(nm) + ' a request to update their ' + esc(q.data) + ' on ' + esc(new Date(q.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) + '. Waiting on them.</span></div>' : ''; }
     const fmt = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
     const hot = e => e.kind === 'completed' || e.kind === 'doc' || e.kind === 'update';
     mount.innerHTML = `<details class="coll" open><summary style="font-weight:600;font-size:13px"><span class="caret">▶</span>Communications &amp; Changes <span class="hint" style="margin:0;font-weight:400">${ev.length} entr${ev.length === 1 ? 'y' : 'ies'}</span></summary>` + (ev.length
@@ -9263,28 +9270,26 @@ function peopleTable(list){
   const pausedList = list.filter(p => p.availability==='unavailable');
   function skillsCell(p){
     const skills = p.skills||[];
-    const shown = skills.slice(0,2);
+    const shown = skills.slice(0,1);
     const extra = skills.length - shown.length;
     const tags = skills.length
-      ? shown.map(s => `<span class="tag" style="background:${cssVar('--accent')}22; color:${cssVar('--accent')}; margin:0 4px 4px 0;">${esc(s)}</span>`).join('') + (extra>0 ? `<span class="tag" style="background:var(--bg); color:var(--text-faint); border:1px solid var(--line); margin:0 4px 4px 0;">+ ${extra} more</span>` : '')
+      ? shown.map(s => `<span class="tag" style="background:${cssVar('--accent')}22; color:${cssVar('--accent')}; margin:0 4px 4px 0;">${esc(s)}</span>`).join('') + (extra>0 ? `<span class="tag" title="${esc(skills.join(', '))}" style="background:var(--bg); color:var(--text-faint); border:1px solid var(--line); margin:0 4px 4px 0;">+ ${extra} more</span>` : '')
       : `<span style="color:var(--text-faint);">None set</span>`;
-    return `<button class="btn small ghost" data-quick-skills="${p.id}" type="button" style="text-align:left; height:auto; white-space:normal; line-height:1.6;">${tags}</button>`;
+    return `<div style="line-height:1.6;">${tags}</div>`;   // read-only here; skillsets are edited in the person's editor
   }
   function rows(arr){
     return arr.map(p => {
-      const g = avgGrade(p);
       const ac = AVAIL_COLORS[p.availability];
       const isPaused = p.availability==='unavailable';
       return `<tr>
         <td><button class="project-title-link" data-edit-person="${p.id}" type="button" title="Edit ${esc(p.name)}">${esc(p.name)}</button></td>
-        <td data-label="Location">${esc(p.city)}, ${esc(p.state)}</td>
+        <td data-label="Location">${p.city || p.state ? esc(p.city) + (p.city && p.state ? ', ' : '') + esc(p.state) : '<span style="color:var(--text-faint);">Not set yet</span>'}</td>
         <td data-label="Skillsets">${skillsCell(p)}</td>
-        ${isSubList ? `<td data-label="Licensed States">${(() => { const ls = (window.Compliance ? Compliance.states(p) : []); if(!ls.length) return '<span style="color:var(--text-faint);">Not on file</span>'; const total = Object.keys(window.Compliance.STATES || {}).length; if(total && ls.length >= total) return '<span class="tag" style="background:' + cssVar('--accent') + '22; color:' + cssVar('--accent') + ';" title="' + esc(ls.join(', ')) + '">All states</span>'; const sh = ls.slice(0, 4), ex = ls.length - sh.length; return sh.map(x => '<span class="tag" style="background:' + cssVar('--accent') + '22; color:' + cssVar('--accent') + '; margin:0 4px 4px 0;">' + esc(x) + '</span>').join('') + (ex > 0 ? '<span class="tag" title="' + esc(ls.join(', ')) + '" style="background:var(--bg); color:var(--text-faint); border:1px solid var(--line); margin:0 4px 4px 0;">+ ' + ex + ' more</span>' : ''); })()}</td>` : ''}
+        ${isSubList ? `<td data-label="States" class="mono" style="text-align:center;">${(() => { const ls = (window.Compliance ? Compliance.states(p) : []); return ls.length ? `<span title="${esc(ls.join(', '))}">${ls.length}</span>` : '<span style="color:var(--text-faint);" title="No licensed states on file">0</span>'; })()}</td>` : ''}
         ${isSubList ? docCells(p) : ''}
         ${isSubList ? `<td data-label="Total Team Size"><input type="number" min="1" step="1" value="${p.teamSize||1}" data-quick-teamsize="${p.id}" style="width:70px;" title="Total Team Size"></td>` : ''}
         ${isSubList ? `<td data-label="Total Crews"><input type="number" min="1" step="1" value="${p.crewsAvailable||1}" data-quick-crews="${p.id}" style="width:70px;" title="Total Crews Possible"></td>` : ''}
         ${(isTempList && moneyStaff()) ? `<td data-label="Rate / Person / Day" class="mono">${moneyNum(p.dayRate) > 0 ? moneyFmtUsd(moneyNum(p.dayRate)) : '<span style="color:var(--text-faint);">default ' + moneyFmtUsd(laborSettingsNow().subRatePerPersonDay) + '</span>'}</td>` : ''}
-        <td data-label="Avg. grade">${g!==null ? `<button class="btn small ghost" data-quick-grade="${p.id}" type="button"><span class="mono">${g.toFixed(1)}</span> / 5</button>` : `<button class="btn small ghost" data-quick-grade="${p.id}" type="button" style="color:var(--text-faint);">ungraded</button>`}</td>
         <td data-label="">
           <button class="btn small ghost" data-toggle-pause-person="${p.id}" type="button">${isPaused?'Reactivate':'Pause'}</button>
           ${p.type === 'sub' ? `<button class="project-title-link" data-sublink="${p.id}" type="button" style="font-size:13px; padding:0 8px;" title="Send this sub a link to upload their documents">Send link</button>` : ''}
@@ -9294,7 +9299,7 @@ function peopleTable(list){
       </tr>`;
     }).join('');
   }
-  return `<table class="responsive-table"><thead><tr><th>Name</th><th>Location</th><th>Skillsets</th>${isSubList?'<th>Licensed States</th><th title="Business license on file">BL</th><th title="W-9 on file (with EIN)">W-9</th><th title="Certificate of insurance on file">COI</th><th>Total Team Size</th><th>Total Crews</th>':''}${(isTempList && moneyStaff())?'<th>Rate / Person / Day</th>':''}<th>Avg. grade</th><th></th></tr></thead><tbody>
+  return `<table class="responsive-table"><thead><tr><th>Name</th><th>Location</th><th>Skillsets</th>${isSubList?'<th title="Number of states licensed in">States</th><th title="Business license on file">BL</th><th title="W-9 on file (with EIN)">W-9</th><th title="Certificate of insurance on file">COI</th><th>Total Team Size</th><th>Total Crews</th>':''}${(isTempList && moneyStaff())?'<th>Rate / Person / Day</th>':''}<th></th></tr></thead><tbody>
     ${rows(activeList)}
   </tbody></table>
   ${pausedList.length ? `
@@ -9727,6 +9732,7 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
       <div class="pp-title"><h3>${isNew ? 'Add Person' : esc(d.name || 'Edit Person')}</h3><span id="p_statusChip"></span></div>
       <div class="pp-actions">${!isNew ? `<button class="btn danger small" id="deletePersonBtn" type="button">Remove</button>` : ''}<button class="btn primary" id="savePersonBtn" type="button">Save</button></div>
     </div>
+    <div id="p_reqBar"></div>
     <div id="p_alerts"></div>
     <div class="pp-grid">
       <div class="pp-col">
@@ -9988,18 +9994,18 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
     if(!window.Compliance) return;
     const sub = $p('p_type').value === 'sub', st = readStates(), cm = readComp();
     $p('p_statesCount').textContent = st.length ? st.length + ' state' + (st.length === 1 ? '' : 's') + ' selected' : 'None selected yet';
-    const pill = (el, cls, txt) => { el.className = 'pp-pill ' + cls; el.textContent = txt; };
+    const MK = { ok: ['\u2713', '#1b7f3b'], bad: ['\u2715', '#b42318'], warn: ['\u2715', '#b7791f'] };
+    const pill = (el, cls, txt, mk) => { el.className = 'pp-pill ' + cls; const m = MK[mk || (cls === 'ok' ? 'ok' : cls === 'warn' ? 'warn' : 'bad')]; el.innerHTML = '<b style="font-size:14px;margin-right:6px;color:' + m[1] + ';">' + m[0] + '</b>' + esc(txt); };
     pill($p('p_licPill'), cm.license.has ? 'ok' : '', cm.license.has ? 'On file' : 'Not on file');
     pill($p('p_w9Pill'), cm.w9.has && cm.w9.ein ? 'ok' : (cm.w9.has ? 'warn' : ''), cm.w9.has && cm.w9.ein ? 'On file' : (cm.w9.has ? 'EIN missing' : 'Not on file'));
     const tmp = asPerson(), cs = Compliance.coiStatus(tmp);
     const coiTxt = !cm.coi.expires ? (cm.coi.has ? 'Enter expiration' : 'Not on file') : cs.level === 'expired' ? 'Expired ' + fmtD(cs.expires) : cs.level === 'ok' ? 'Valid to ' + fmtD(cs.expires) : cs.days + ' day' + (cs.days === 1 ? '' : 's') + ' left';
-    pill($p('p_coiPill'), !cm.coi.expires ? (cm.coi.has ? 'warn' : '') : cs.level === 'ok' ? 'ok' : cs.level === 'heads_up' ? 'warn' : 'hard', coiTxt);
+    pill($p('p_coiPill'), !cm.coi.expires ? (cm.coi.has ? 'warn' : '') : cs.level === 'ok' ? 'ok' : cs.level === 'expired' ? 'hard' : 'warn', coiTxt, !cm.coi.expires ? (cm.coi.has ? 'warn' : 'bad') : cs.level === 'expired' ? 'bad' : cs.level === 'ok' ? 'ok' : 'warn');
     const box = $p('p_alerts'), chip = $p('p_statusChip');
     if(!sub){ box.innerHTML = ''; chip.innerHTML = ''; return; }
     const list = Compliance.problems(tmp, DATA), w = Compliance.worst(list);
     chip.innerHTML = w === 'ok' ? '<span class="pp-pill ok">Compliant</span>' : w === 'info' ? '<span class="pp-pill">Incomplete</span>' : w === 'heads_up' ? '<span class="pp-pill warn">Heads-up</span>' : '<span class="pp-pill hard">Action needed</span>';
-    const shown = list.filter(x => x.level !== 'info').concat(list.filter(x => x.level === 'info').slice(0, 3));
-    box.innerHTML = shown.map(x => `<div class="pp-alert ${x.level === 'hard' ? 'hard' : x.level === 'heads_up' ? 'warn' : 'info'}"><span>${x.level === 'hard' ? '⛔' : x.level === 'heads_up' ? '⚠️' : 'ℹ️'}</span><span>${esc(x.text)}</span></div>`).join('');
+    box.innerHTML = '';   // the alert bars are gone: the red / yellow / green marks in the Compliance section say the same thing
   }
   const showSubOnly = () => { const sub = $p('p_type').value === 'sub'; ['p_statesCard', 'p_compCard', 'p_docsCard'].forEach(k => { const el = $p(k); if(el) el.style.display = sub ? '' : 'none'; }); refreshCompliance(); };
   document.querySelectorAll('#p_statesList input, #p_compCard input, #p_email, #p_name').forEach(el => { el.addEventListener('change', refreshCompliance); el.addEventListener('input', refreshCompliance); });
@@ -10029,6 +10035,7 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
   if(offcanvas){ const ocb = document.getElementById('offcanvasCloseBtn'); if(ocb) ocb.onclick = closeModal; }
   const backSchedBtn = document.getElementById('backToScheduleBtn');
   if(backSchedBtn) backSchedBtn.onclick = () => { closeModal(); openPersonScheduleModal(returnToScheduleId); };
+  installDirtyBar(body, 'sub or person', 'savePersonBtn', 'cancelModalBtn2');
   document.getElementById('cancelModalBtn2').onclick = () => {
     closeModal();
     if(returnToScheduleId) setTimeout(()=>openPersonScheduleModal(returnToScheduleId), 50);
@@ -13733,54 +13740,45 @@ async function openRequestsModal(){
    ========================================================= */
 function profileLinkUrl(token){ return new URL('/app/profile.html', location.origin).href + '?t=' + encodeURIComponent(token); }
 function openSendProfileLinkModal(){
-  if(!(BUILDER_MODE || OWNER_MODE)) return;
+  if(GO_PANES['pm.people'] !== 'write') return;
   const body = document.getElementById('modalBody');
   body.innerHTML = `
-    <h3>Send a profile link</h3>
-    <div class="hint" style="margin-bottom:14px;">Creates a personal link where a new W-2 employee or subcontractor fills in their own details. Whatever they submit waits in <b>Profile submissions</b> for you to review — nothing goes onto the board until you add it. The link works once and expires in 14 days.</div>
-    <div class="field"><label>Who is it for?</label>
-      <select id="plType"><option value="w2">W-2 employee</option><option value="sub">Subcontractor</option></select></div>
+    <h3>Get New Subcontractor Onboarded</h3>
+    <div class="hint" style="margin-bottom:14px;">Enter the company and who to send it to. The sub is added to your Subcontractors list, and you get a private link (works for 30 days) where they fill in their own details and upload their business license, W-9 and certificate of insurance.</div>
     <div class="row2">
-      <div class="field"><label>Name (optional)</label><input id="plName" placeholder="Pre-fills the form"></div>
-      <div class="field"><label>Email (optional)</label><input id="plEmail" placeholder="For the email draft"></div>
+      <div class="field"><label>Company Name *</label><input id="plName" placeholder="e.g. Ferris Concrete" autocomplete="off"></div>
+      <div class="field"><label>Email *</label><input id="plEmail" type="email" placeholder="Who the link goes to" autocomplete="off"></div>
     </div>
     <div id="plErr" style="min-height:18px; color:var(--status-delayed); font-size:13px;"></div>
-    <div id="plResult"></div>
     <div class="modal-actions"><span></span><div class="right">
       <button class="btn ghost" id="plCloseBtn" type="button">Close</button>
       <button class="btn primary" id="plCreateBtn" type="button">Create link</button></div></div>`;
   openModal();
   document.getElementById('plCloseBtn').onclick = closeModal;
-  document.getElementById('plCreateBtn').onclick = async () => {
-    const btn = document.getElementById('plCreateBtn'), err = document.getElementById('plErr'), out = document.getElementById('plResult');
-    err.textContent = ''; btn.disabled = true;
-    const kind = document.getElementById('plType').value;
+  const go = async () => {
+    const btn = document.getElementById('plCreateBtn'), err = document.getElementById('plErr');
     const name = document.getElementById('plName').value.trim(), email = document.getElementById('plEmail').value.trim();
-    try{
-      const res = await authFetch(`${BACKEND_URL}/api/intake/invites`, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ kind, name, email }) });
-      const j = await res.json().catch(() => ({}));
-      if(!res.ok){ err.textContent = res.status === 429 ? 'Too many links right now — try again later.' : "That didn't work. Please try again."; btn.disabled = false; return; }
-      const url = profileLinkUrl(j.token);
-      const first = (name.split(/\s+/)[0] || '');
-      const subject = 'Please complete your profile — Lucas Industrial';
-      const mail = `${first ? 'Hi ' + first + ',' : 'Hello,'}\n\nPlease take about 3 minutes to complete your ${kind === 'sub' ? 'company ' : ''}profile for Lucas Industrial using this personal link:\n\n${url}\n\nThe link works once and expires in 14 days. Please don't include Social Security numbers, birth dates or bank details.\n\nThank you,\nLucas Industrial`;
-      out.innerHTML = `<div class="field" style="margin-top:8px;"><label>Link</label>
-        <input id="plLink" readonly value="${esc(url)}" onclick="this.select()">
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
-          <button class="btn small" id="plCopyBtn" type="button">Copy link</button>
-          <button class="btn small primary" id="plMailBtn" type="button">Open Gmail draft</button>
-        </div></div>`;
-      document.getElementById('plCopyBtn').onclick = async () => {
-        const b = document.getElementById('plCopyBtn');
-        try{ await navigator.clipboard.writeText(url); b.textContent = 'Copied ✓'; }
-        catch(e){ const i = document.getElementById('plLink'); i.select(); b.textContent = 'Select + copy above'; }
-      };
-      document.getElementById('plMailBtn').onclick = () => window.open(buildGmailComposeUrl(email, subject, mail), '_blank');
-      btn.textContent = 'Create another';
-      btn.onclick = () => openSendProfileLinkModal();
-    }catch(e){ err.textContent = "Couldn't reach the server."; }
-    btn.disabled = false;
+    err.textContent = '';
+    if(!name){ err.textContent = 'Please enter the company name.'; document.getElementById('plName').focus(); return; }
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ err.textContent = 'Please enter a valid email. That is where the link goes.'; document.getElementById('plEmail').focus(); return; }
+    const dupes = findPossibleDuplicatePeople({ name, email, type: 'sub' }, null).filter(x => x.type === 'sub' || x.p && x.p.type === 'sub');
+    if(dupes.length){
+      const nm = (dupes[0].p || dupes[0]).name;
+      let ok = false; try{ ok = await customConfirm('There is already a sub that looks like this: ' + nm + '. Create a new one anyway?'); }catch(e){ ok = confirm('There is already a sub that looks like this: ' + nm + '. Create a new one anyway?'); }
+      if(!ok) return;
+    }
+    btn.disabled = true; btn.textContent = 'Creating…';
+    const id = uid('ppl');
+    DATA.people.push({ id, type: 'sub', name, email, phone: '', contactName: '', address: '', website: '', city: '', state: '', lat: null, lon: null, availability: 'available', grades: {}, notes: '', skills: [], licStates: [], compliance: {}, teamSize: 1, crewsAvailable: 1 });
+    const saved = await saveData();
+    if(!saved){ DATA.people = DATA.people.filter(x => x.id !== id); err.textContent = "That didn't save. Please try again."; btn.disabled = false; btn.textContent = 'Create link'; return; }
+    try{ await subApi('/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ personId: id, kind: 'created' }) }); }catch(e){}
+    closeModal(); render();
+    openSubLinkDialog(id, 'onboard');
   };
+  document.getElementById('plCreateBtn').onclick = go;
+  document.getElementById('plEmail').onkeydown = e => { if(e.key === 'Enter') go(); };
+  setTimeout(() => { const n = document.getElementById('plName'); if(n) n.focus(); }, 50);
 }
 async function refreshProfileSubsBadge(){
   if(!GATE_PASSED || !(BUILDER_MODE || OWNER_MODE)) return;
@@ -14098,9 +14096,22 @@ function customAlert(message){
     document.getElementById('customConfirmOk').onclick = () => { overlay.classList.remove('open'); resolve(); };
   });
 }
+// A dark "You have unsaved changes" bar (same look as the Estimator's) that appears at the bottom of a project or sub editor on the first edit.
+function installDirtyBar(body, what, saveId, discardId){
+  if(!body || document.getElementById('pmDirtyBar')) return;
+  const bar = document.createElement('div'); bar.id = 'pmDirtyBar'; bar.className = 'pm-dirty'; bar.setAttribute('role', 'status');
+  bar.innerHTML = '<span>You have unsaved changes to this ' + esc(what) + '</span><span class="sp"></span><button class="btn small" id="pmDirtyDiscard" type="button">Discard</button><button class="btn small primary" id="pmDirtySave" type="button">Save</button>';
+  const top = body.querySelector('.pp-top'); (top || body).appendChild(bar);
+  document.getElementById('pmDirtySave').onclick = () => { const b = document.getElementById(saveId); if(b) b.click(); };
+  document.getElementById('pmDirtyDiscard').onclick = async () => {
+    let ok = true; try{ ok = await customConfirm('Discard your unsaved changes?'); }catch(e){ ok = confirm('Discard your unsaved changes?'); }
+    if(!ok) return; const b = document.getElementById(discardId); if(b) b.click(); else closeModal();
+  };
+}
+function showDirtyBar(){ const b = document.getElementById('pmDirtyBar'); if(b){ const t = document.getElementById('p_type'), sp = b.querySelector('span'); if(t && sp) sp.textContent = 'You have unsaved changes to this ' + ({ sub: 'sub', w2: 'W-2 crew member', temp: 'temp crew' }[t.value] || 'person'); b.style.display = 'flex'; if(b.parentNode && b.parentNode.classList) b.parentNode.classList.add('dirty'); } }
 var PM_TOUCHED = false;
 // Reload / Back / closing the tab while a form window has edits that were not saved asks first.
-document.addEventListener('input', e => { try{ if(e.target.closest && e.target.closest('#modalBack.open')) PM_TOUCHED = true; }catch(x){} }, true);
+document.addEventListener('input', e => { try{ if(e.target.closest && e.target.closest('#modalBack.open')){ PM_TOUCHED = true; if(!e.target.closest('#pjMoney,#pmLockBar,#pmDirtyBar')) showDirtyBar(); } }catch(x){} }, true);
 window.addEventListener('beforeunload', e => { try{ const back = document.getElementById('modalBack'); if(PM_TOUCHED && back && back.classList.contains('open')){ e.preventDefault(); e.returnValue = 'You have unsaved changes in the window that is open.'; return e.returnValue; } }catch(x){} });
 // Moving to another screen while a project (or any editor) is open: close it first, asking only if something was typed and not saved. Without this the screen changed underneath and the open project stayed on top.
 async function leaveOpenModal(){
@@ -14112,7 +14123,7 @@ async function leaveOpenModal(){
   }
   closeModal(); return true;
 }
-function closeModal(){ PM_TOUCHED = false; if(document.body.classList.contains('tool-mode')) document.body.classList.add('tool-closed'); clearPresenceEditing(); pmLockStop(); const back=document.getElementById('modalBack'); back.classList.remove('open'); back.classList.remove('offcanvas'); back.classList.remove('fullpage'); back.classList.remove('narrow'); MNY.embed = false; syncSuggestPill(); const bar=document.getElementById('mobileTopBar'); if(bar) bar.style.visibility=''; updateBodyScrollLock(); }
+function closeModal(){ PM_TOUCHED = false; { const db = document.getElementById('pmDirtyBar'); if(db) db.remove(); } if(document.body.classList.contains('tool-mode')) document.body.classList.add('tool-closed'); clearPresenceEditing(); pmLockStop(); const back=document.getElementById('modalBack'); back.classList.remove('open'); back.classList.remove('offcanvas'); back.classList.remove('fullpage'); back.classList.remove('narrow'); MNY.embed = false; syncSuggestPill(); const bar=document.getElementById('mobileTopBar'); if(bar) bar.style.visibility=''; updateBodyScrollLock(); }
 // Deliberately no click-outside-to-close on the backdrop anymore — it was
 // silently discarding unsaved edits on any editor modal (not just people),
 // with nothing to undo it. Every modal already has its own explicit
