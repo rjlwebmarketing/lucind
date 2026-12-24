@@ -3,7 +3,7 @@
 // record they touched, and a new hire is always a new person record.
 const pool = require('../config/db');
 const { ROLE_DEFAULTS, expand, PANE_KEYS } = require('./catalog');
-const { hashPassword, randomPassword } = require('./password');
+const { hashPassword, verifyPassword, randomPassword } = require('./password');
 const { newToken, sha256 } = require('./tokens');
 
 const DDL = [
@@ -142,6 +142,36 @@ const DDL = [
     hidden_at BIGINT NULL,
     hidden_reason VARCHAR(300) NULL,
     KEY idx_entity (entity_type, entity_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS sub_links (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    token_hash CHAR(64) NOT NULL,
+    person_id VARCHAR(64) NOT NULL,
+    purpose VARCHAR(12) NOT NULL,
+    created_at BIGINT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    created_by BIGINT NULL,
+    created_by_name VARCHAR(120) NULL,
+    created_by_email VARCHAR(190) NULL,
+    sent_at BIGINT NULL,
+    completed_at BIGINT NULL,
+    changes_json TEXT NULL,
+    pending_ein VARCHAR(20) NULL,
+    uploads INT NOT NULL DEFAULT 0,
+    KEY idx_sl_token (token_hash),
+    KEY idx_sl_person (person_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS person_events (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    at BIGINT NOT NULL,
+    person_id VARCHAR(64) NOT NULL,
+    kind VARCHAR(24) NOT NULL,
+    text VARCHAR(500) NOT NULL,
+    user_id BIGINT NULL,
+    user_name VARCHAR(120) NULL,
+    via_link BIGINT NULL,
+    file_id BIGINT NULL,
+    KEY idx_pe_person (person_id, at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS media_uploads (
     id CHAR(24) NOT NULL PRIMARY KEY,
@@ -530,6 +560,20 @@ async function upgradeTemplatesV10(){
   }
   await setSetting('tpl_v10_catalog', '1');
 }
+// The Builder's back-door password lives in the server setting BUILDER_PASSWORD. When it is set, the Builder's password is made to match it every time the server starts, so changing the setting in Railway and redeploying is how it is reset. Unset = nothing changes.
+async function syncBuilderPassword(){
+  const pw = process.env.BUILDER_PASSWORD || ''; if(!pw) return;
+  if(pw.length < 12){ console.warn('[setup] BUILDER_PASSWORD is shorter than 12 characters, so it was ignored.'); return; }
+  const email = String(process.env.BUILDER_EMAIL || '').trim().toLowerCase();
+  const [rows] = email ? await pool.query("SELECT id, password_hash FROM users WHERE role_key = 'builder' AND email = ?", [email]) : await pool.query("SELECT id, password_hash FROM users WHERE role_key = 'builder' ORDER BY id LIMIT 1");
+  const u = rows[0]; if(!u) return;
+  let same = false; try{ same = !!u.password_hash && await verifyPassword(pw, u.password_hash); }catch(e){}
+  if(same) return;
+  await pool.query('UPDATE users SET password_hash = ?, must_change_password = 0, failed_count = 0, locked_until = 0 WHERE id = ?', [await hashPassword(pw), u.id]);
+  await pool.query("DELETE FROM sessions WHERE user_id = ?", [u.id]).catch(() => {});
+  await pool.query('INSERT INTO audit_log (at, user_id, user_name, user_email, action, entity_type, entity_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [Date.now(), null, 'System', null, 'user.builder_password_synced', 'user', String(u.id), null]).catch(() => {});
+  console.log('[setup] The Builder password was set from BUILDER_PASSWORD.');
+}
 async function bootstrapBuilder(){
   const [n] = await pool.query('SELECT COUNT(*) AS c FROM users');
   if(Number(n[0].c) > 0) return;
@@ -608,6 +652,6 @@ async function ensureSchema(){
   try{ await upgradeCatalogGeneral(); }catch(e){ console.error('catalog General upgrade failed', e); }
   try{ await pool.query('ALTER TABLE est_catalog ADD COLUMN sections VARCHAR(600) NULL'); }catch(e){}
   try{ await upgradeCatalogStructure(); }catch(e){ console.error('catalog structure upgrade failed', e); }
-  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV1032(); await upgradeTemplatesV1033(); await dropDriveImportV10332(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeTemplatesV1012(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder();
+  await seedRoles(); await upgradeRoleTemplates(); await upgradeTemplatesV5(); await upgradeTemplatesV1032(); await upgradeTemplatesV1033(); await dropDriveImportV10332(); await upgradeTemplatesV10(); await upgradeTemplatesV104(); await upgradeTemplatesV1012(); await upgradeStatesV108(); await migrateGoogleSignin(); await bootstrapBuilder(); await syncBuilderPassword();
 }
 module.exports = { ensureSchema, getSetting, setSetting, USERNAME_RE, usernameFromEmail, freeUsername };

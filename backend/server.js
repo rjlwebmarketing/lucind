@@ -23,6 +23,7 @@ app.use('/api/locks', require('./routes/locks'));
 app.use('/api/ar', require('./routes/ar'));
 app.use('/api/estimator', require('./routes/estimator'));
 app.use('/api/media', require('./routes/media'));
+app.use('/api/sub-links', require('./routes/subLinks'));
 const shares = require('./routes/shares');
 app.use('/api/shares', shares.api);
 app.use('/s', shares.pub);   // public: what an outside person opens from a share link

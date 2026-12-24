@@ -1026,9 +1026,9 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 </div>
 <div class="modal-back" id="modalBack"><div class="modal" id="modalBody"></div></div>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.33.11"></script>
-<script src="/app/estimate-print.js?v=10.33.11"></script>
-<script src="/app/ar.js?v=10.33.11"></script>
+<script src="/app/media.js?v=10.34.0"></script>
+<script src="/app/estimate-print.js?v=10.34.0"></script>
+<script src="/app/ar.js?v=10.34.0"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1044,7 +1044,7 @@ const isOwnerish = () => !!ME && (ME.role === 'builder' || (ME.roles || [ME.role
 // Owner mode (?owner=1): the Owner tab of the platform opens this same app with the company-wide screens instead of the Estimator's own.
 const AR_MODE = (() => { try{ return new URLSearchParams(location.search).get('ar') === '1'; }catch(e){ return false; } })();
 const OWNER_MODE = (() => { try{ return new URLSearchParams(location.search).get('owner') === '1'; }catch(e){ return false; } })();
-const myBid = b => !b || b.ownerId == null || isOwnerish() || (!!ME && Number(b.ownerId) === Number(ME.id));
+const myBid = b => !b || b.ownerId == null || isOwnerish() ||  (!!ME && Number(b.ownerId) === Number(ME.id));
 let LOCKS = {}, BLK = null, BLK_T = null;   // LOCKS: bid id -> who has it open (for the list). BLK: this page's lock on the open bid.
 async function lk(path, id){
   const r = await fetch(GO_CONFIG.API + '/api/locks/' + path, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}), body: JSON.stringify({ kind: 'bid', id: String(id) }), keepalive: path === 'release' });
@@ -1643,7 +1643,7 @@ function tableHtml(list){
   ${list.map(b => { const rwb = rw && myBid(b), live = rwb && !b.archived && b.status !== 'Lost';
   return `<tr>${sel ? `<td data-label="" style="width:32px"><input type="checkbox" data-sel="${b.id}" aria-label="Select ${esc(dispName(b))}" ${SEL.has(b.id) ? 'checked' : ''} ${b.deleted ? 'disabled title="Already deleted"' : delOk(b) ? '' : 'disabled title="Handed off to the Project Manager"'}></td>` : ''}<td><button class="project-title-link" data-edit="${b.id}" type="button">${esc(dispName(b))}</button>${b.splitCount > 1 ? ` <span title="Known to be split: ${b.splitCount} estimates in this project" style="font-size:11px;font-weight:700;padding:1px 8px;border-radius:9px;background:#e8eefc;color:#013CAE;vertical-align:1px">Split</span>` : ''}<br><span style="color:var(--text-faint);font-size:11.5px">${b.code ? '<span class="mono bp-code" style="margin-left:0">' + esc(b.code) + '</span>' : ''}${b.legacyNumber ? ' <span title="Number from the older system">(legacy #' + esc(b.legacyNumber) + ')</span>' : ''}${b.code && b.customer ? ' · ' : ''}${esc(b.customer || '')}${b.legacyNumber && b.amount ? ' · <b style="color:var(--text-dim)">' + money(b.amount) + '</b>' : ''}${b.legacyNumber && b.bidSubmitted ? ' · bid ' + fmtDate(b.bidSubmitted) : ''}</span></td>
     <td data-label="Location">${esc([b.city, b.state].filter(Boolean).join(', ')) || '—'}</td>
-    <td data-label="Status">${(rwb || (rw && b.status === 'Legacy')) && (!isShelved(b) || b.status === 'Legacy') && !b.deleted ? `<select class="status-select" data-status="${b.id}"style="background:${STATUS_COL[b.status]}22;color:${STATUS_COL[b.status]};border:1px solid ${STATUS_COL[b.status]}55;border-radius:8px;padding:4px 8px;font-weight:700">${(b.status === 'Legacy' ? ['Legacy', 'Won', 'Lost'] : STATUSES.filter(x => x !== 'Legacy')).map(s => `<option value="${s}" ${s === b.status ? 'selected' : ''}>${stLabel(s)}</option>`).join('')}</select>` : statusTag(b)}</td>
+    <td data-label="Status">${(rwb || (rw && (b.status === 'Legacy' || (!!b.legacyNumber && !b.projectId)))) && (!isShelved(b) || b.status === 'Legacy') && !b.deleted ? `<select class="status-select" data-status="${b.id}"style="background:${STATUS_COL[b.status]}22;color:${STATUS_COL[b.status]};border:1px solid ${STATUS_COL[b.status]}55;border-radius:8px;padding:4px 8px;font-weight:700">${(b.status === 'Legacy' ? ['Legacy', 'Won', 'Lost'] : STATUSES.filter(x => x !== 'Legacy')).map(s => `<option value="${s}" ${s === b.status ? 'selected' : ''}>${stLabel(s)}</option>`).join('')}</select>` : statusTag(b)}</td>
     <td data-label="Due">${live ? `<input type="date" value="${esc(b.bidDue || '')}" data-date="bidDue" data-id="${b.id}" style="${dateIn}">` : fmtDate(b.bidDue)}</td>
     <td data-label="Job Start">${live ? `<input type="date" value="${esc(b.startDate || '')}" data-date="startDate" data-id="${b.id}" style="${dateIn}">` : (b.startDate ? fmtDate(b.startDate) : '—')}</td>
     <td data-label="Estimator">${esc(b.ownerName)}${rw && !myBid(b) ? ' <span class="tag-vo" title="Only ' + esc(b.ownerName || 'its Estimator') + ' can change this bid. You can open and read it.">view only</span>' : ''}${LOCKS[b.id] && LOCKS[b.id].userId !== (ME && ME.id) ? ' <span class="tag-ed" title="Has it open for editing right now">' + esc(LOCKS[b.id].name) + ' editing</span>' : ''}</td>

@@ -48,15 +48,52 @@
   .tick{font-size:42px; color:var(--ok); line-height:1;}
   .foot{margin-top:18px; font-size:11.5px; color:var(--dim); text-align:center;}
 
+  h2.sec{font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); margin:20px 0 10px;}
+  .ro{margin-top:6px; padding:11px 12px; border:1px solid var(--line); border-radius:4px; background:#F6F9F9; font-weight:500;}
+  .doc{border:1px dashed #9FB3B3; border-radius:8px; padding:14px; margin-bottom:12px; background:#FAFCFC;}
+  .doc .dst{font-size:13px; margin:6px 0; color:var(--dim);} .doc .dst.ok{color:var(--ok); font-weight:700;}
+  .doc .file{display:none;}
+  button.up{padding:10px 14px; font:inherit; font-size:14px; font-weight:700; color:#fff; background:var(--blue); border:0; border-radius:6px; cursor:pointer; margin-top:6px;}
+  button.up.small{padding:7px 12px; font-size:13px; margin-top:0;} button.up.ghost{background:#fff; color:var(--blue); border:1px solid #B9C7C7;} button.up[disabled]{opacity:.6;}
+  .read{margin-top:10px; padding:10px; background:#fff; border:1px solid #D7ECDC; border-radius:8px; font-size:14px;} .read input{display:inline-block; width:auto; margin:4px 6px 4px 0; padding:7px 9px; font-size:15px;}
+  .ok{color:var(--ok); font-weight:700; margin-top:8px;}
 /* titles: every word starts with a capital letter */
 h1{text-transform:capitalize}
+
+  /* ---- subcontractor page (styled like the PM sub editor) ---- */
+  .plain{background:none; border:0; padding:0;}
+  .sp-hdr{background:#fff; border-bottom:4px solid var(--yellow); margin:-20px -16px 0; padding:16px 18px 14px; display:flex; align-items:center; justify-content:space-between; gap:12px;}
+  .sp-hdr img{height:44px; width:auto; display:block;} .sp-tag{font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); text-align:right;}
+  .sp-who{padding:30px 2px 8px;} .sp-eyebrow{font-size:11.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#55ABAB; margin-bottom:6px;}
+  .sp-co{font-size:26px; line-height:1.15; font-weight:700; color:var(--blue); margin-bottom:10px;} .sp-lead{font-size:14px; color:var(--dim); line-height:1.5; margin:0;}
+  .sp-band{font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; padding:9px 14px; border-radius:8px; margin:26px 0 12px;}
+  .sp-band.need{background:#FFF6D6; color:#7A5D00; border:1px solid #F0DC8A;} .sp-band.have{background:#EAF0F0; color:var(--dim); border:1px solid var(--line);}
+  .pc{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px 18px; margin-bottom:14px;}
+  .pc h4{margin:0 0 12px; font-size:12.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--dim);}
+  .fld{display:block; margin-bottom:14px; font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:.03em; color:var(--dim);}
+  .file{display:none !important;} .fld .hint{text-transform:none; letter-spacing:normal; font-weight:400;}
+  .fld input{margin-top:5px; border-radius:10px; padding:10px 14px; text-transform:none; letter-spacing:normal; font-weight:400;}
+  .togs{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;} .tools{margin-top:12px;}
+  .tog{display:inline-flex; align-items:center; background:var(--bg); border:1px solid var(--line); border-radius:20px; padding:8px 14px; font-size:12.5px; font-weight:600; color:var(--dim); cursor:pointer; user-select:none;}
+  .tog.sm{padding:6px 10px; font-size:12px;} .tog input{position:absolute; opacity:0; width:0; height:0;}
+  .tog:has(input:checked){background:#E8F5E9; border-color:#55ABAB; color:#2F7F7F;} .tog:has(input:focus-visible){outline:2px solid var(--blue);}
+  .sbtn{background:#EAF0F0; border:1px solid var(--line); color:var(--text); padding:7px 13px; border-radius:10px; font:inherit; font-size:13px; font-weight:600; cursor:pointer;}
+  .acc{background:#F3F8F8; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:13px; color:var(--dim); margin-bottom:10px;}
+  .ssn{background:#FFF6D6; border:1px solid #F0DC8A; border-radius:8px; padding:10px 12px; font-size:13px; color:#7A5D00; margin-bottom:14px;}
+  .up{border:1px dashed #9FB3B3; border-radius:10px; padding:12px; margin-bottom:10px; background:#FBFCFC;}
+  .drow{padding:10px 0; border-bottom:1px solid var(--line);} .drow:last-of-type{border-bottom:0;} .dline{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;}
+  .dst.g{color:var(--ok); font-weight:700;} .dst.y{color:#7A5D00; font-weight:600;} .dst.r{color:var(--err); font-weight:700;}
+  .derr{background:#FDECEC; border:1px solid #F3B8B8; color:#8A1C1C; border-radius:6px; padding:9px 11px; font-size:13px; margin-top:8px;} .g{color:var(--ok);}
+  .ok-card{background:#F3FAF5; border-color:#CFE7D6;}
+  .sp-savebar{position:sticky; bottom:0; margin-top:10px; padding:12px 0; background:rgba(243,243,243,.96); border-top:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:12px;}
+  .sp-save{padding:12px 22px; font:inherit; font-size:15px; font-weight:700; color:#fff; background:var(--blue); border:0; border-radius:10px; cursor:pointer;} .sp-save[disabled]{opacity:.6;}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="brand"><img src="data:image/png;base64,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" alt="Lucas Industrial logo"><div>LUCAS INDUSTRIAL<small>Project &amp; Dispatch Ops</small></div></div>
   <div class="card" id="root"><p class="lead">Loading…</p></div>
-  <div class="foot">This secure link is for one person and works once.</div>
+  <div class="foot" id="foot">This secure link is for one person.</div>
 </div>
 
 <script src="../config.js"></script>
@@ -93,8 +130,16 @@ async function api(path, opts){
   return { res, body };
 }
 
+const SUBAPI = ((window.GO_CONFIG && GO_CONFIG.API) || '') + '/api/sub-links/public';
 async function start(){
   if(!token){ return message('This link is missing something', 'Please use the full link you were sent, or ask us to send a new one.'); }
+  // A link a Project Manager sent to a subcontractor (documents + details). Anything else falls back to the older profile link below.
+  try{
+    const r = await fetch(SUBAPI + '/form?t=' + encodeURIComponent(token)); let body = {}; try{ body = await r.json(); }catch(e){}
+    if(r.ok) return renderSub(body);
+    if(r.status === 410) return message('This link has expired', 'Please ask us to send you a new one.');
+    if(r.status === 429) return message('Too many tries', 'Please wait a little while and try again.');
+  }catch(e){ return message("We couldn't load the page", 'Please check your connection and try again in a moment.'); }
   let out;
   try { out = await api('/api/intake/form?t=' + encodeURIComponent(token)); }
   catch(e){ return message("We couldn't load the form", 'Please check your connection and try again in a moment.'); }
@@ -187,6 +232,163 @@ function render(nameHint, skills){
     submit.disabled = false; submit.textContent = 'Send my profile';
   });
   show(form);
+}
+// ---------------- subcontractor link: what we need (top) + what we have on file (bottom) ----------------
+function renderSub(f){
+  const sub = f.sub, docs = f.docs, from = f.from || 'Lucas Industrial', pending = {};
+  const isNew = f.purpose === 'onboard';
+  document.getElementById('foot').textContent = 'This secure link is for ' + (sub.name || 'one company') + ' only and works until ' + new Date(f.expiresAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) + '.';
+  const brand = document.querySelector('.brand'); if(brand) brand.outerHTML = '<header class="sp-hdr"><img src="/logo-full.png" alt="Lucas Industrial"><div class="sp-tag">Subcontractor Profile</div></header>';
+  root.className = 'plain';
+  const banner = el('div', { class: 'banner', hidden: '' });
+  const say = t => { banner.textContent = t; banner.hidden = !t; if(t) banner.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  const first = String(sub.contactName || '').trim().split(/\s+/)[0];
+
+  // ---- what is complete and what is not ----
+  const today = new Date().toISOString().slice(0, 10), dayMs = 86400000;
+  const daysLeft = d => d ? Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / dayMs) : null;
+  const coiLeft = daysLeft(docs.coi.expires);
+  const need = {
+    details: !(sub.contactName && sub.phone && sub.email && sub.address),
+    skills: (f.skills || []).length > 0 && !(sub.skills || []).length,
+    states: !(sub.licStates || []).length,
+    license: !docs.license.has, w9: !docs.w9.has,
+    coi: !docs.coi.has || coiLeft == null || coiLeft <= 30
+  };
+  const needKeys = Object.keys(need).filter(k => need[k]);
+  const anyUpload = need.license || need.w9 || need.coi;
+
+  // ---- editable pieces (always built once, placed in the top or the bottom) ----
+  const inputs = {};
+  const fld = (key, label, o) => { o = o || {}; const i = el('input', { type: o.type || 'text', maxlength: o.max || 120, autocomplete: o.ac || 'off', inputmode: o.mode || '' }); i.value = sub[key] == null ? '' : sub[key]; inputs[key] = i;
+    return el('label', { class: 'fld' }, label, i, o.hint ? el('div', { class: 'hint', text: o.hint }) : null); };
+  const detailsCard = () => el('section', { class: 'pc' }, el('h4', { text: 'Company details' }),
+    el('div', { class: 'row' }, fld('name', 'Name / company', { ac: 'organization' }), fld('website', 'Website', { max: 200 })),
+    el('div', { class: 'row' }, fld('contactName', 'Contact name', { ac: 'name' }), fld('phone', 'Phone', { type: 'tel', ac: 'tel', mode: 'tel', max: 40 })),
+    fld('email', 'Email', { type: 'email', ac: 'email', mode: 'email' }),
+    fld('address', 'Home base / address', { ac: 'street-address', max: 200, hint: 'Where your crews are based. We use this to match you with nearby jobs.' }),
+    el('div', { class: 'row' }, fld('teamSize', 'Total team size', { type: 'number', mode: 'numeric' }), fld('crewsAvailable', 'Total crews possible', { type: 'number', mode: 'numeric' })));
+  const sk = new Set(sub.skills || []);
+  const skillBoxes = (f.skills || []).map(s => { const cb = el('input', { type: 'checkbox', value: s }); cb.checked = sk.has(s); return el('label', { class: 'tog' }, cb, s); });
+  const skillsCard = () => el('section', { class: 'pc' }, el('h4', { text: 'Skillsets' }), el('div', { class: 'hint', text: 'Pick every kind of work you do.' }), el('div', { class: 'togs' }, skillBoxes));
+  const ls = new Set(sub.licStates || []);
+  const stateBoxes = (f.states || []).map(s => { const cb = el('input', { type: 'checkbox', value: s.code }); cb.checked = ls.has(s.code); return el('label', { class: 'tog sm', title: s.name }, cb, s.code); });
+  const setAll = v => stateBoxes.forEach(l => { l.querySelector('input').checked = v; });
+  const all = el('button', { type: 'button', class: 'sbtn', text: 'Select all', onclick: () => setAll(true) }), clr = el('button', { type: 'button', class: 'sbtn', text: 'Clear', onclick: () => setAll(false) });
+  const statesCard = () => el('section', { class: 'pc' }, el('h4', { text: 'Licensed states' }), el('div', { class: 'hint', text: 'Pick every state you hold a license in.' }), el('div', { class: 'togs' }, stateBoxes), el('div', { class: 'tools' }, all, ' ', clr));
+
+  // ---- documents ----
+  const MB = 12 * 1048576, extOf = n => (String(n).split('.').pop() || '').toLowerCase();
+  const reject = (j, file) => {
+    if(j.error === 'w9_has_ssn') return 'We did not keep this file. This W-9 shows a Social Security number, and we never take those here. If you have an EIN, please send a W-9 that shows it. If you only have an SSN, please call or email ' + from + '.';
+    if(j.error === 'pdf_or_photo_only') return 'That file type is not accepted' + (file && extOf(file.name) ? ' (.' + extOf(file.name).slice(0, 8) + ')' : '') + '. Please send a PDF or a photo (JPG, PNG or HEIC).';
+    if(j.error === 'file_too_big') return 'That file is over 12 MB. A PDF scan or a photo at lower quality will be smaller.';
+    if(j.error === 'empty_file') return 'That file looks damaged or empty. Please try again or choose another one.';
+    if(j.error === 'too_many_uploads' || j.error === 'too_many_requests') return 'Too many uploads from this link right now. Please try again later, or call or email ' + from + '.';
+    return 'That upload did not go through. Please try again, or choose another file.';
+  };
+  const fmt = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const status = {
+    license: () => docs.license.has ? ['✓ On file', 'g'] : ['Not received yet', ''],
+    w9: () => docs.w9.has ? ['✓ On file' + (docs.w9.ein ? ', EIN ' + docs.w9.ein : ''), 'g'] : ['Not received yet', ''],
+    coi: () => !docs.coi.has ? ['Not received yet', ''] : coiLeft == null ? ['On file, expiration date needed', 'y'] : coiLeft < 0 ? ['Expired ' + fmt(docs.coi.expires), 'r'] : coiLeft <= 30 ? ['Expires ' + fmt(docs.coi.expires) + ' (' + coiLeft + ' day' + (coiLeft === 1 ? '' : 's') + ')', 'y'] : ['✓ Expires ' + fmt(docs.coi.expires), 'g']
+  };
+  function docCard(key, title, hint, compact){
+    const st = el('div', { class: 'dst' }), body = el('div', { class: 'dbody' }), note = el('div', { class: 'derr', hidden: '' });
+    const draw = () => { const [t, c] = status[key](); st.className = 'dst ' + c; st.textContent = t; };
+    const pick = el('input', { type: 'file', accept: 'application/pdf,image/*', class: 'file' });
+    const btn = el('button', { type: 'button', class: 'up small', text: docs[key].has ? 'Upload a newer one' : 'Choose a file' });
+    const oops = t => { note.textContent = t || ''; note.hidden = !t; };
+    btn.onclick = () => pick.click();
+    pick.onchange = async () => {
+      const file = pick.files && pick.files[0]; if(!file) return; oops('');
+      if(!/^(pdf|jpe?g|png|heic|heif)$/.test(extOf(file.name))){ oops(reject({ error: 'pdf_or_photo_only' }, file)); pick.value = ''; return; }
+      if(file.size > MB){ oops('That file is ' + (file.size / 1048576).toFixed(0) + ' MB. The limit is 12 MB. A PDF scan or a photo at lower quality will be smaller.'); pick.value = ''; return; }
+      if(!file.size){ oops(reject({ error: 'empty_file' }, file)); pick.value = ''; return; }
+      btn.disabled = true; btn.textContent = 'Uploading…';
+      try{
+        const r = await fetch(SUBAPI + '/doc?t=' + encodeURIComponent(token) + '&kind=' + key + '&name=' + encodeURIComponent(file.name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+        const j = await r.json().catch(() => ({}));
+        if(!r.ok) oops(reject(j.error ? j : { error: r.status === 429 ? 'too_many_uploads' : r.status === 413 ? 'file_too_big' : r.status === 415 ? 'pdf_or_photo_only' : '' }, file));
+        else{ docs[key].has = true; draw(); confirmStep(key, j); }
+      }catch(e){ oops("We couldn't reach the server. Please check your connection and try again."); }
+      btn.disabled = false; btn.textContent = 'Upload a newer one'; pick.value = '';
+    };
+    function done(msg){ body.replaceChildren(el('div', { class: 'ok' }, msg + ' Press "Save changes" when you are finished so ' + from + ' is told.')); }
+    function confirmStep(k, j){
+      body.replaceChildren(); delete pending[k];
+      if(k === 'coi'){
+        const d = el('input', { type: 'date' }); const ok = el('button', { type: 'button', class: 'up small', text: 'That is right' });
+        if(j.read && j.read.expires) d.value = j.read.expires;
+        pending.coi = true;
+        body.append(el('div', { class: 'read' }, j.read && j.read.expires ? 'We read the expiration date as: ' : 'Please enter the expiration date shown on your certificate: ', d, ok, j.read && j.read.policies && j.read.policies.length > 1 ? el('div', { class: 'hint', text: 'This is the earliest date among your policies (' + j.read.policies.map(p => (p.type || 'policy') + ' ' + p.expires).join(', ') + ').' }) : null));
+        ok.onclick = async () => { if(!d.value){ say('Please choose the expiration date.'); return; } say(''); ok.disabled = true; const r = await fetch(SUBAPI + '/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, kind: 'coi', expires: d.value }) }); if(r.ok){ delete pending.coi; docs.coi.expires = d.value; docs.coi.has = true; done('✓ Saved.'); draw(); } else { ok.disabled = false; say('We could not save that date. Please check it and try again.'); } };
+      }
+      if(k === 'w9'){
+        const ein = el('input', { type: 'text', maxlength: 10, placeholder: '12-3456789', inputmode: 'numeric' }); const ok = el('button', { type: 'button', class: 'up small', text: 'Save' });
+        pending.w9 = true;
+        const found = j.read && j.read.ein;
+        const save = async useRead => { say(''); const r = await fetch(SUBAPI + '/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, kind: 'w9', ein: useRead ? undefined : ein.value, useRead }) }); const x = await r.json().catch(() => ({})); if(r.ok){ delete pending.w9; done('✓ EIN saved.'); } else say(x.message || 'Please enter your EIN like 12-3456789 (not a Social Security number).'); };
+        if(found){ const yes = el('button', { type: 'button', class: 'up small', text: 'That is right' }); yes.onclick = () => save(true); const no = el('button', { type: 'button', class: 'up small ghost', text: 'Change it' }); no.onclick = () => { body.replaceChildren(el('div', { class: 'read' }, 'EIN: ', ein, ok)); }; body.append(el('div', { class: 'read' }, 'We found EIN ' + found + '. ', yes, ' ', no)); }
+        else body.append(el('div', { class: 'read' }, 'Please enter your EIN (not a Social Security number): ', ein, ok));
+        ok.onclick = () => save(false);
+      }
+      if(k === 'license'){ done('✓ Received.'); }
+    }
+    draw();
+    if(compact) return el('div', { class: 'drow' }, el('div', { class: 'dline' }, el('div', {}, el('b', { text: title }), st), btn), body, note, pick);
+    return el('div', { class: 'up' }, el('b', { text: title }), el('div', { class: 'hint', text: hint }), st, btn, body, note, pick);
+  }
+  const DOCS = [['license', 'Business license', 'Your contractor or business license.'], ['w9', 'W-9', 'Your signed IRS Form W-9, showing your EIN.'], ['coi', 'Certificate of insurance (COI)', 'The certificate from your insurance agent. We read the expiration date for you to confirm.']];
+  const accept = () => el('div', { class: 'acc' }, el('b', { text: 'We can take: ' }), 'PDF, JPG, PNG or HEIC, up to 12 MB per file, one file per box. Please send the whole page, flat and readable.');
+  const ssn = () => el('div', { class: 'ssn' }, el('b', { text: 'Please do not send Social Security numbers' }), ', in a file or in any box on this page. Use your business EIN. If you are a sole proprietor and only have an SSN, skip the W-9 here and call or email ' + from + ' instead.');
+
+  // ---- assemble ----
+  const topParts = [];
+  if(!needKeys.length) topParts.push(el('section', { class: 'pc ok-card' }, el('b', { class: 'g', text: '✓ You are all set.' }), el('div', { class: 'hint', text: 'Nothing is needed right now. Check below and change anything that is out of date.' })));
+  if(anyUpload) topParts.push(accept(), ssn());
+  if(need.details) topParts.push(detailsCard());
+  if(need.skills) topParts.push(skillsCard());
+  if(need.states) topParts.push(statesCard());
+  const needDocs = DOCS.filter(d => need[d[0]]);
+  if(needDocs.length) topParts.push(el('section', { class: 'pc' }, el('h4', { text: 'Documents' }), ...needDocs.map(d => docCard(d[0], d[1], d[2], false))));
+
+  const haveParts = [];
+  if(!need.details) haveParts.push(detailsCard());
+  if(!need.skills && (f.skills || []).length) haveParts.push(skillsCard());
+  if(!need.states) haveParts.push(statesCard());
+  const haveDocs = DOCS.filter(d => docs[d[0]].has);
+  if(haveDocs.length) haveParts.push(el('section', { class: 'pc' }, el('h4', { text: 'Compliance' }), ...haveDocs.map(d => docCard(d[0], d[1], d[2], true)), el('div', { class: 'hint', text: 'Compliance only changes when you upload a newer document. PDF, JPG, PNG or HEIC, up to 12 MB. Please do not send Social Security numbers.' })));
+
+  const save = el('button', { class: 'sp-save', type: 'button', text: 'Save changes' });
+  const hp = el('input', { type: 'text', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true' });
+  save.onclick = async () => {
+    say('');
+    if(pending.coi || pending.w9){ say('Please press "That is right" (or save) under your ' + (pending.coi ? 'certificate of insurance' : 'W-9') + ' first.'); return; }
+    save.disabled = true; save.textContent = 'Saving…';
+    try{
+      const data = { hp: hp.value };
+      Object.keys(inputs).forEach(k => { data[k] = inputs[k].value; });
+      data.teamSize = Number(data.teamSize) || 1; data.crewsAvailable = Number(data.crewsAvailable) || 1;
+      if(skillBoxes.length) data.skills = skillBoxes.map(l => l.querySelector('input')).filter(c => c.checked).map(c => c.value);
+      data.licStates = stateBoxes.map(l => l.querySelector('input')).filter(c => c.checked).map(c => c.value);
+      const r = await fetch(SUBAPI + '/details', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, data }) });
+      if(!r.ok){ const j = await r.json().catch(() => ({})); save.disabled = false; save.textContent = 'Save changes'; return say(j.message || (j.field ? 'Please check the ' + j.field + ' field.' : 'We could not save that. Please check what you entered and try again.')); }
+      const r2 = await fetch(SUBAPI + '/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token }) });
+      if(!r2.ok) throw new Error('finish');
+      return message('Thank you!', "We've saved it and " + from + ' has been notified. You can use this same link again until it expires if anything changes.', true);
+    }catch(e){ say('Something went wrong. Please try again in a moment.'); save.disabled = false; save.textContent = 'Save changes'; }
+  };
+
+  const welcome = isNew ? 'Welcome aboard' : 'Welcome back';
+  const lead = isNew ? (first ? first + ', please' : 'Please') + ' add what we need below so we can start sending you work.' : (first ? first + ', here' : 'Here') + ' is what we need, and what we have on file for you.';
+  show(el('div', {},
+    el('div', { class: 'sp-who' }, el('div', { class: 'sp-eyebrow', text: welcome }), el('div', { class: 'sp-co', text: sub.name || 'Your company' }), el('p', { class: 'sp-lead', text: lead })),
+    banner,
+    el('div', { class: 'sp-band need', text: 'Add What We Need' }), ...topParts,
+    haveParts.length ? el('div', { class: 'sp-band have', text: 'Feel Free To Edit What We Have On File' }) : null, ...haveParts,
+    el('div', { class: 'hp' }, hp),
+    el('div', { class: 'sp-savebar' }, el('span', { class: 'hint', text: 'Saving tells ' + from + '.' }), save)));
 }
 start();
 </script>

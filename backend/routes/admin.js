@@ -6,8 +6,6 @@ const { newToken, sha256 } = require('../lib/tokens');
 const { SECTIONS, PANE_KEYS, LEVELS, BUILDER_ONLY } = require('../lib/catalog');
 const { audit } = require('../lib/audit');
 const google = require('../lib/googleSignin');
-const access = require('../lib/accessRequests');
-const { sendMail, resetEmail } = require('../lib/mailer');
 const { USERNAME_RE, usernameFromEmail, freeUsername } = require('../lib/schema');
 
 const router = express.Router();
@@ -16,14 +14,6 @@ const R = requirePerm('admin.users', 'read'), W = requirePerm('admin.users', 'wr
 const emailOk = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 190;
 const wrap = fn => async (req, res) => { try{ await fn(req, res); }catch(e){ console.error('[admin]', e); res.status(500).json({ error: 'server_error' }); } };
 
-async function sendInvite(u, ip, by){
-  const token = newToken(), now = Date.now();
-  await pool.query('INSERT INTO password_resets (token_hash, user_id, kind, created_at, expires_at) VALUES (?, ?, ?, ?, ?)', [sha256(token), u.id, 'invite', now, now + 72 * 3600 * 1000]);
-  const link = (process.env.APP_URL || 'https://go.lucasindustrial.us') + '/reset?token=' + token;
-  const m = resetEmail({ name: u.name, link, hours: 72, invite: true, username: u.username });
-  await sendMail({ to: u.email, subject: m.subject, text: m.text, html: m.html });
-  await audit(by, 'user.invite_sent', 'user', u.id, null, ip);
-}
 const shape = (u, ov, extra) => ({ id: Number(u.id), username: u.username || null, email: u.email, name: u.name, role: u.role_key, extraRoles: extra || [], status: u.status, authMode: u.auth_mode === 'google' ? 'google' : 'both', googleLinked: !!u.google_sub, mustChangePassword: !!u.must_change_password, lastLoginAt: u.last_login_at == null ? null : Number(u.last_login_at), createdAt: Number(u.created_at), overrides: ov || {} });
 
 const anyOf = (...keys) => (req, res, next) => keys.some(k => req.perms && req.perms[k] && req.perms[k] !== 'none') ? next() : res.status(403).json({ error: 'forbidden' });
@@ -77,29 +67,15 @@ router.post('/users', W, wrap(async (req, res) => {
   if(b.authMode === 'both' && b.role !== 'builder' && !isBuilder) return res.status(403).json({ error: 'builder_only_password' });
   const authMode = (b.role === 'builder' || (b.authMode === 'both' && isBuilder)) ? 'both' : 'google';
   if(authMode === 'google' && !email.endsWith('@' + google.domain())) return res.status(409).json({ error: 'needs_company_email' });
-  const temp = authMode !== 'google' && b.mode === 'temp' ? randomPassword() : null;
+  const temp = authMode !== 'google' ? randomPassword() : null;   // only the Builder can grant a password; it is handed over once
   const [ins] = await pool.query('INSERT INTO users (email, username, name, role_key, status, password_hash, must_change_password, auth_mode, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [email, username, name, b.role, 'active', temp ? await hashPassword(temp) : null, authMode === 'google' ? 0 : 1, authMode, Date.now(), req.user.id]);
   const u = { id: ins.insertId, email, username, name, role_key: b.role };
   await saveExtraRoles(u.id, xr.roles);
   await audit(req.user, 'user.create', 'user', u.id, { email, username, name, role: b.role, extraRoles: xr.roles, authMode }, req.ip);
-  if(!temp && authMode !== 'google') await sendInvite(u, req.ip, req.user);
-  try{ await access.close(email, 'approved', req.user.id); }catch(e){ console.error('[access] close failed', e.message); }
   res.json({ id: Number(u.id), username, temporaryPassword: temp, authMode });
 }));
 
-// People who signed in with a company Google account before anyone set them up.
-router.get('/access-requests', R, wrap(async (req, res) => {
-  const [rows] = await pool.query("SELECT id, email, name, first_seen, last_seen, attempts FROM access_requests WHERE status = 'pending' ORDER BY first_seen");
-  res.json({ requests: rows.map(r => ({ id: Number(r.id), email: r.email, name: r.name, firstSeen: Number(r.first_seen), lastSeen: Number(r.last_seen), attempts: Number(r.attempts) })) });
-}));
-router.post('/access-requests/:id/decline', W, wrap(async (req, res) => {
-  const [rows] = await pool.query("SELECT * FROM access_requests WHERE id = ? AND status = 'pending'", [Number(req.params.id)]); const r = rows[0];
-  if(!r) return res.status(404).json({ error: 'not_found' });
-  await access.close(r.email, 'declined', req.user.id);
-  await audit(req.user, 'access.decline', 'user', null, { email: r.email }, req.ip);
-  res.json({ ok: true });
-}));
 
 router.patch('/users/:id', W, wrap(async (req, res) => {
   const id = Number(req.params.id), b = req.body || {};
@@ -199,21 +175,6 @@ router.post('/users/:id/enable', W, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Builder fallback: set a temporary password, or email a fresh link.
-router.post('/users/:id/reset-password', W, wrap(async (req, res) => {
-  const id = Number(req.params.id), mode = (req.body && req.body.mode) === 'email' ? 'email' : 'temp';
-  const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [id]); const u = rows[0];
-  if(!u) return res.status(404).json({ error: 'not_found' });
-  if(await ownerGuard(req, u)) return res.status(403).json({ error: 'owner_only' });
-  if(u.role_key === 'builder' && req.user.role_key !== 'builder') return res.status(403).json({ error: 'forbidden' });
-  if(u.auth_mode === 'google') return res.status(409).json({ error: 'google_only' });
-  if(mode === 'email'){ await sendInvite(u, req.ip, req.user); return res.json({ ok: true }); }
-  const temp = randomPassword();
-  await pool.query('UPDATE users SET password_hash = ?, must_change_password = 1, failed_count = 0, locked_until = 0 WHERE id = ?', [await hashPassword(temp), id]);
-  await revokeSessions(id);
-  await audit(req.user, 'user.temp_password', 'user', id, null, req.ip);
-  res.json({ ok: true, temporaryPassword: temp });
-}));
 
 // Builder only: type a password for someone. They are asked to change it at first sign-in unless mustChange is false.
 router.post('/users/:id/set-password', W, wrap(async (req, res) => {

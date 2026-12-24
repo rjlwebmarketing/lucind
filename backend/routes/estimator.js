@@ -24,11 +24,13 @@ const lbLib = require('../lib/leaderboards');
 async function bidGuard(req, res, next){
   try{
     const id = Number(req.params.id) || 0;
-    const [r] = await pool.query('SELECT owner_id, owner_name, status FROM est_bids WHERE id = ?', [id]);
+    const [r] = await pool.query('SELECT owner_id, owner_name, status, legacy_number, project_id FROM est_bids WHERE id = ?', [id]);
     if(!r.length) return res.status(404).json({ error: 'not_found' });
     if(r[0].owner_id != null && !editlock.isOwnerish(req.user) && Number(r[0].owner_id) !== Number(req.user.id)){
-      // An older (Legacy) bid is filed under Mike Lucas, but any Estimator may work through that list and mark each one Won or Lost. Nothing else on it is theirs to change.
-      if(r[0].status === 'Legacy' && (req.method === 'PATCH' || /\/scopes$/.test(req.path)) && req.user.role_key !== 'pm' && !(req.user.roles || []).every(x => x === 'pm')) req.legacyTriage = true;
+      // An older (Legacy) bid is filed under Mike Lucas, but any Estimator may work through that list and mark each Won, Lost or back to Legacy. That stays true after it has been marked (it keeps its old Legacy number). Handing off, linking to a project and archiving are still its owner's.
+      const older = (r[0].status === 'Legacy' || !!r[0].legacy_number) && !r[0].project_id;
+      const statusOnlyPath = (req.method === 'PATCH' && /^\/bids\/\d+$/.test(req.path)) || /\/scopes$/.test(req.path);   // marking Won / Lost is all that is theirs: no details, estimate, hand-off or archive
+      if(older && statusOnlyPath && req.user.role_key !== 'pm' && !(req.user.roles || []).every(x => x === 'pm')) req.legacyTriage = true;
       else return res.status(403).json({ error: 'not_your_bid', ownerName: r[0].owner_name || '' });
     }
     const held = await editlock.blockedBy('bid', id, req.user);
@@ -143,7 +145,7 @@ router.patch('/bids/:id', W, bidGuard, wrap(async (req, res) => {
   const [r] = await pool.query('SELECT * FROM est_bids WHERE id = ?', [Number(req.params.id)]);
   if(!r.length) return res.status(404).json({ error: 'not_found' });
   const cur = r[0], b = req.body || {};
-  if(req.legacyTriage && !(Object.keys(b).every(k => k === 'status') && ['Won', 'Lost'].includes(b.status))) return res.status(403).json({ error: 'not_your_bid', ownerName: cur.owner_name || '', message: 'You can mark an older bid Won or Lost; other changes belong to its estimator.' });
+  if(req.legacyTriage && !(Object.keys(b).every(k => k === 'status') && ['Legacy', 'Won', 'Lost'].includes(b.status))) return res.status(403).json({ error: 'not_your_bid', ownerName: cur.owner_name || '', message: 'You can mark an older bid Won or Lost (or switch it); other changes belong to its estimator.' });
   if(DATE_KEYS.some(k => !dateOk(b[k]))) return res.status(400).json({ error: 'bad_date' });
   if(cur.project_id && ((b.startDate !== undefined && String(b.startDate || '') !== String(cur.start_date || '')) || (b.endDate !== undefined && String(b.endDate || '') !== String(cur.end_date || '')))) return res.status(409).json({ error: 'pm_owns_dates', message: 'This bid was handed off. The Project Manager owns the dates now.' });
   if(b.status !== undefined && !STATUSES.includes(b.status)) return res.status(400).json({ error: 'bad_status' });

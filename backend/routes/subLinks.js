@@ -1,0 +1,211 @@
+// Sub onboarding and compliance links.
+//   A PM (anyone with the People screen) makes a link for ONE sub: "onboard" (new sub: details + documents) or "compliance" (update documents).
+//   The sub opens it with no login, uploads their business license, W-9 and certificate of insurance, and the AI reads the COI expiration date and the W-9 EIN
+//   for the sub to confirm. Everything goes straight onto the sub's record (documents in the sub's own folder, nothing ever overwritten) and is written to the
+//   sub's history with the name of the PM who sent the link. The PM gets a notice when the sub finishes.
+// The link is the credential: 192 random bits, stored hashed, valid 30 days, usable more than once in that window, touches only that one sub.
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const pool = require('../config/db');
+const { requireAuth, requirePerm, blockUntilPasswordChanged } = require('../lib/auth');
+const { audit } = require('../lib/audit');
+const { notify } = require('../lib/notify');
+const handoff = require('../lib/handoff');
+const states = require('../lib/states');
+// Anything shaped like a Social Security number (123-45-6789, 123 45 6789 or nine digits in a row) is refused in text boxes.
+const SSN_RE = /(?:^|[^\d])\d{3}[-\s]\d{2}[-\s]\d{4}(?:$|[^\d])|(?:^|[^\d])\d{9}(?:$|[^\d])/;
+const SSN_MSG = 'That looks like a Social Security number, so we have not saved it. Please remove it and try again.';
+const router = express.Router();
+
+const TTL_MS = 30 * 24 * 3600 * 1000;
+const DIR = process.env.FILES_DIR || path.join(__dirname, '..', 'data', 'files');
+const MAX_BYTES = 12 * 1024 * 1024, MAX_UPLOADS_PER_LINK = 30;
+const sha256 = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+const wrap = fn => async (req, res) => { try{ await fn(req, res); }catch(e){ console.error('[sublinks]', e); res.status(e.status || 500).json({ error: e.status === 503 ? 'busy' : 'server_error' }); } };
+const DOCS = { license: { kind: 'Business License', label: 'business license' }, w9: { kind: 'W-9', label: 'W-9' }, coi: { kind: 'Certificate of Insurance (COI)', label: 'certificate of insurance' } };
+const EXT = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif' };
+const MAGIC = { pdf: b => b.slice(0, 5).toString() === '%PDF-', jpg: b => b[0] === 0xFF && b[1] === 0xD8, jpeg: b => b[0] === 0xFF && b[1] === 0xD8, png: b => b.slice(1, 4).toString() === 'PNG', heic: b => b.slice(4, 8).toString() === 'ftyp', heif: b => b.slice(4, 8).toString() === 'ftyp' };
+const extOf = n => (String(n).split('.').pop() || '').toLowerCase();
+const cleanName = n => String(n || 'document').replace(/[\\/\u0000-\u001f]/g, '_').replace(/\.\./g, '_').slice(0, 120) || 'document';
+const iso = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + 'T12:00:00Z'));
+
+// ---- tiny rate limiter (per address) ----
+const win = new Map();
+const hit = (name, key, max, ms) => { const now = Date.now(), k = name + ':' + key, l = (win.get(k) || []).filter(t => now - t < ms); if(l.length >= max){ win.set(k, l); return false; } l.push(now); win.set(k, l); return true; };
+setInterval(() => { const now = Date.now(); for(const [k, l] of win){ const f = l.filter(t => now - t < 3600000); f.length ? win.set(k, f) : win.delete(k); } }, 600000).unref();
+
+async function event(personId, kind, text, o){ o = o || {};
+  try{ await pool.query('INSERT INTO person_events (at, person_id, kind, text, user_id, user_name, via_link, file_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [Date.now(), String(personId), kind, String(text).slice(0, 500), o.userId || null, o.userName ? String(o.userName).slice(0, 120) : null, o.linkId || null, o.fileId || null]); }
+  catch(e){ console.error('[sublinks] event failed', e.message); } }
+const personOf = (board, id) => (board.people || []).find(p => p && String(p.id) === String(id));
+const maskEin = e => { const d = String(e || '').replace(/\D/g, ''); return d.length === 9 ? '**-***' + d.slice(5) : ''; };
+
+// What the AI is asked to read. It only ever returns the date / EIN, and the result is checked here and then confirmed by the sub.
+async function readDoc(kind, buf, ext){
+  const key = process.env.ANTHROPIC_API_KEY; if(!key || buf.length > 18 * 1048576) return null;
+  const type = ext === 'pdf' ? 'document' : /^(jpe?g|png)$/.test(ext) ? 'image' : null; if(!type) return null;
+  const media_type = EXT[ext];
+  const prompt = kind === 'coi'
+    ? 'This should be an insurance certificate (ACORD certificate of liability insurance). Reply with ONLY a JSON object: {"expires": "YYYY-MM-DD" or null, "policies": [{"type": "...", "expires": "YYYY-MM-DD"}]}. "policies" lists each policy line on the certificate (general liability, workers compensation, auto, umbrella...) with its expiration date. "expires" is the EARLIEST of those expiration dates. Use null when it is not a certificate or no date can be read.'
+    : 'This should be an IRS Form W-9. Reply with ONLY a JSON object: {"tin_type": "ein" or "ssn" or "none", "ein": "NN-NNNNNNN" or null}. tin_type is "ssn" if the taxpayer identification number on the form is written as a Social Security number (three digits, two digits, four digits) or looks like one, "ein" if it is an Employer Identification Number (two digits, seven digits), and "none" if it is blank or unreadable. Give the EIN only when tin_type is "ein". Never return a Social Security number or any of its digits.';
+  const model = process.env.AI_CONTRACT_MODEL || (process.env.AI_ALLOWED_MODELS || 'claude-sonnet-4-6').split(',')[0].trim();
+  try{
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model, max_tokens: 500, messages: [{ role: 'user', content: [{ type, source: { type: 'base64', media_type, data: buf.toString('base64') } }, { type: 'text', text: prompt }] }] }) });
+    const j = await r.json(); if(!r.ok) throw new Error((j.error && j.error.message) || 'ai_failed');
+    const m = /\{[\s\S]*\}/.exec((j.content || []).map(c => c.text || '').join('')); const o = m ? JSON.parse(m[0]) : {};
+    if(kind === 'coi'){ const pol = (Array.isArray(o.policies) ? o.policies : []).filter(x => x && iso(x.expires)).slice(0, 8).map(x => ({ type: String(x.type || '').slice(0, 60), expires: x.expires }));
+      let ex = iso(o.expires) ? o.expires : null; if(pol.length){ const min = pol.map(x => x.expires).sort()[0]; ex = min; } return { expires: ex, policies: pol }; }
+    const ssn = String(o.tin_type || '').toLowerCase() === 'ssn'; const ein = !ssn && /^\d{2}-\d{7}$/.test(String(o.ein || '')) ? o.ein : null; return { ein, ssn };
+  }catch(e){ console.error('[sublinks] read failed', e.message); return null; }
+}
+
+// ======================= PUBLIC (the secret link is the credential) =======================
+async function linkOf(req, res){
+  const ip = String(req.ip || ''); if(!hit('l', ip, 240, 3600000)){ res.status(429).json({ error: 'too_many_requests' }); return null; }
+  const t = String(req.query.t || (req.body && req.body.t) || '');   // (a custom header would need a CORS change; the secret rides in the query / body)
+  if(t.length < 20 || t.length > 100){ res.status(404).json({ error: 'invalid_link' }); return null; }
+  const [rows] = await pool.query('SELECT * FROM sub_links WHERE token_hash = ?', [sha256(t)]);
+  const l = rows[0]; if(!l){ res.status(404).json({ error: 'invalid_link' }); return null; }
+  if(Number(l.expires_at) < Date.now()){ res.status(410).json({ error: 'link_expired' }); return null; }
+  const board = (await handoff.readBoard()).board, p = personOf(board, l.person_id);
+  if(!p || p.type !== 'sub'){ res.status(404).json({ error: 'invalid_link' }); return null; }
+  return { l, p, board };
+}
+const licOf = p => Array.from(new Set((Array.isArray(p.licStates) ? p.licStates : []).map(v => states.normState(v)).filter(Boolean)));
+const docState = p => { const c = p.compliance || {}; return { license: { has: !!(c.license && c.license.has) }, w9: { has: !!(c.w9 && c.w9.has), ein: maskEin(c.w9 && c.w9.ein) }, coi: { has: !!(c.coi && c.coi.has), expires: (c.coi && c.coi.expires) || '' } }; };
+const trackChange = async (l, what) => { const cur = (() => { try{ return JSON.parse(l.changes_json || '[]'); }catch(e){ return []; } })(); if(!cur.includes(what)) cur.push(what); await pool.query('UPDATE sub_links SET changes_json = ? WHERE id = ?', [JSON.stringify(cur), l.id]); l.changes_json = JSON.stringify(cur); };
+
+router.get('/public/form', wrap(async (req, res) => {
+  const x = await linkOf(req, res); if(!x) return; const { l, p } = x;
+  const skills = Array.isArray(x.board.skills) ? x.board.skills.filter(s => typeof s === 'string').slice(0, 100) : [];
+  res.json({ purpose: l.purpose, from: l.created_by_name || 'Lucas Industrial', completed: !!l.completed_at, expiresAt: Number(l.expires_at), skills,
+    states: Object.keys(states.NAMES).map(c => ({ code: c, name: states.NAMES[c] })),
+    sub: { name: p.name || '', contactName: p.contactName || '', phone: p.phone || '', email: p.email || '', website: p.website || '', address: p.address || '', city: p.city || '', state: p.state || '', teamSize: p.teamSize || 1, crewsAvailable: p.crewsAvailable || 1, skills: p.skills || [], licStates: licOf(p) }, docs: docState(p) });
+}));
+
+router.post('/public/doc', express.raw({ type: () => true, limit: '13mb' }), wrap(async (req, res) => {
+  const x = await linkOf(req, res); if(!x) return; const { l, p } = x;
+  const doc = DOCS[String(req.query.kind || '')]; if(!doc) return res.status(400).json({ error: 'bad_kind' });
+  if(Number(l.uploads) >= MAX_UPLOADS_PER_LINK || !hit('up', String(req.ip || ''), 40, 3600000)) return res.status(429).json({ error: 'too_many_uploads' });
+  const name = cleanName(req.query.name), ext = extOf(name), body = req.body;
+  if(!Buffer.isBuffer(body) || !body.length) return res.status(400).json({ error: 'empty_file' });
+  if(body.length > MAX_BYTES) return res.status(413).json({ error: 'file_too_big', maxMb: 12 });
+  if(!EXT[ext] || !MAGIC[ext](body)) return res.status(415).json({ error: 'pdf_or_photo_only' });
+  // A W-9 that shows a Social Security number is turned away before anything is kept.
+  let read = null;
+  if(String(req.query.kind) === 'w9'){
+    read = await readDoc('w9', body, ext);
+    if(read && read.ssn){ await event(p.id, 'rejected', p.name + "'s W-9 was turned away because it showed a Social Security number (not stored). Call or email them for an EIN.", { linkId: l.id }); return res.status(422).json({ error: 'w9_has_ssn' }); }
+  }
+  const sha = crypto.createHash('sha256').update(body).digest('hex');
+  const stored = Date.now().toString(36) + '-' + crypto.randomBytes(8).toString('hex') + '.' + ext;
+  await fs.promises.mkdir(DIR, { recursive: true }); await fs.promises.writeFile(path.join(DIR, stored), body, { flag: 'wx' });
+  const by = String(p.name || 'Sub').slice(0, 100) + ' (profile link)';
+  const [r] = await pool.query('INSERT INTO media_files (entity_type, entity_id, name, stored_name, mime, size, sha256, kind, caption, uploaded_by, uploaded_by_name, uploaded_by_username, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?)',
+    ['person', String(p.id), name, stored, EXT[ext], body.length, sha, doc.kind, 'Sent by the sub through the link from ' + (l.created_by_name || 'Lucas Industrial'), by, Date.now()]);
+  const fileId = Number(r.insertId);
+  await pool.query('UPDATE sub_links SET uploads = uploads + 1 WHERE id = ?', [l.id]);
+  const key = String(req.query.kind);
+  await handoff.editBoard(b => { const q = personOf(b, p.id); if(!q) return false; q.compliance = q.compliance || {}; const c = q.compliance[key] = q.compliance[key] || {}; c.has = true; return true; }, 'pre-sublink-doc', 'system');
+  await trackChange(l, doc.label);
+  await event(p.id, 'doc', p.name + ' uploaded their ' + doc.label + ' through the link sent by ' + (l.created_by_name || 'a PM'), { linkId: l.id, fileId });
+  if(key === 'coi') read = await readDoc(key, body, ext);
+  // The EIN itself is held server-side until the sub confirms it (the sub only ever sees it masked).
+  if(read && read.ein) await pool.query('UPDATE sub_links SET pending_ein = ? WHERE id = ?', [read.ein, l.id]).catch(() => {});
+  res.json({ ok: true, fileId, name, read: read ? (key === 'w9' ? { ein: read.ein ? maskEin(read.ein) : null } : read) : null, readOk: !!read && !!(read.expires || read.ein) });
+}));
+
+router.post('/public/confirm', express.json({ limit: '10kb' }), wrap(async (req, res) => {
+  const x = await linkOf(req, res); if(!x) return; const { l, p } = x, b = req.body || {};
+  if(b.kind === 'coi'){
+    if(!iso(b.expires)) return res.status(400).json({ error: 'bad_date' });
+    await handoff.editBoard(bd => { const q = personOf(bd, p.id); if(!q) return false; q.compliance = q.compliance || {}; q.compliance.coi = Object.assign(q.compliance.coi || {}, { has: true, expires: b.expires }); return true; }, 'pre-sublink-coi', 'system');
+    await trackChange(l, 'certificate of insurance'); await event(p.id, 'update', p.name + ' confirmed their certificate of insurance expires ' + b.expires + ', via the link sent by ' + (l.created_by_name || 'a PM'), { linkId: l.id });
+    return res.json({ ok: true });
+  }
+  if(b.kind === 'w9'){
+    const pend = l.pending_ein;
+    const ein = /^\d{2}-\d{7}$/.test(String(b.ein || '')) ? b.ein : (b.useRead && /^\d{2}-\d{7}$/.test(String(pend || '')) ? pend : null);
+    if(!ein) return res.status(400).json({ error: 'bad_ein', message: 'Please enter your EIN like 12-3456789.' });
+    await handoff.editBoard(bd => { const q = personOf(bd, p.id); if(!q) return false; q.compliance = q.compliance || {}; q.compliance.w9 = Object.assign(q.compliance.w9 || {}, { has: true, ein }); return true; }, 'pre-sublink-w9', 'system');
+    await trackChange(l, 'W-9'); await event(p.id, 'update', p.name + ' confirmed their W-9 EIN, via the link sent by ' + (l.created_by_name || 'a PM'), { linkId: l.id });
+    return res.json({ ok: true });
+  }
+  if(b.kind === 'license'){ if(b.number !== undefined){ const num = String(b.number || '').slice(0, 60); await handoff.editBoard(bd => { const q = personOf(bd, p.id); if(!q) return false; q.compliance = q.compliance || {}; q.compliance.license = Object.assign(q.compliance.license || {}, { has: true, number: num }); return true; }, 'pre-sublink-lic', 'system'); } return res.json({ ok: true }); }
+  res.status(400).json({ error: 'bad_kind' });
+}));
+
+const F = [['name', 120], ['phone', 40], ['email', 120], ['website', 200], ['address', 200], ['contactName', 100]];
+router.post('/public/details', express.json({ limit: '20kb' }), wrap(async (req, res) => {
+  const x = await linkOf(req, res); if(!x) return; const { l, p } = x, d = (req.body && req.body.data) || {};
+  if(d.hp && String(d.hp).trim()) return res.json({ ok: true });
+  const patch = {};
+  for(const [k, max] of F){ if(d[k] === undefined) continue; if(typeof d[k] !== 'string' || /[\u0000-\u001f]/.test(d[k]) || d[k].length > max) return res.status(400).json({ error: 'bad_field', field: k }); if(SSN_RE.test(d[k])) return res.status(400).json({ error: 'looks_like_ssn', field: k, message: SSN_MSG }); patch[k] = d[k].trim(); }
+  if(patch.name !== undefined && !patch.name) return res.status(400).json({ error: 'bad_field', field: 'name', message: 'Please enter your company name.' });
+  if(patch.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(patch.email)) return res.status(400).json({ error: 'bad_field', field: 'email', message: 'That email address does not look right.' });
+  if(patch.phone && !/^[0-9+()\-.\sx]{7,40}$/i.test(patch.phone)) return res.status(400).json({ error: 'bad_field', field: 'phone', message: 'That phone number does not look right.' });
+  for(const k of ['teamSize', 'crewsAvailable']){ if(d[k] === undefined) continue; const n = Number(d[k]); if(!Number.isInteger(n) || n < 1 || n > 500) return res.status(400).json({ error: 'bad_field', field: k }); patch[k] = n; }
+  if(Array.isArray(d.skills)){ const known = Array.isArray(x.board.skills) ? x.board.skills : []; patch.skills = d.skills.filter(s => typeof s === 'string' && known.includes(s)).slice(0, 60); }
+  if(Array.isArray(d.licStates)) patch.licStates = Array.from(new Set(d.licStates.map(v => states.normState(v)).filter(Boolean))).sort();
+  const changed = [];
+  await handoff.editBoard(b => { const q = personOf(b, p.id); if(!q) return false; let any = false;
+    Object.keys(patch).forEach(k => { const before = JSON.stringify(q[k] == null ? '' : q[k]), after = JSON.stringify(patch[k]); if(before !== after){ q[k] = patch[k]; changed.push(k); any = true; } }); return any; }, 'pre-sublink-details', 'system');
+  if(changed.length){ await trackChange(l, 'company details'); await event(p.id, 'update', p.name + ' updated their ' + changed.map(k => k === 'licStates' ? 'licensed states' : k === 'contactName' ? 'contact name' : k === 'teamSize' ? 'team size' : k === 'crewsAvailable' ? 'crews' : k).join(', ') + ', via the link sent by ' + (l.created_by_name || 'a PM') + (changed.includes('address') ? ' (the home base on the map still needs a PM check)' : ''), { linkId: l.id }); }
+  res.json({ ok: true, changed });
+}));
+
+router.post('/public/finish', express.json({ limit: '5kb' }), wrap(async (req, res) => {
+  const x = await linkOf(req, res); if(!x) return; const { l, p } = x;
+  let list = []; try{ const j = JSON.parse(l.changes_json || '[]'); list = Array.isArray(j) ? j : (j.list || []); }catch(e){}
+  const first = !l.completed_at; await pool.query('UPDATE sub_links SET completed_at = ? WHERE id = ?', [Date.now(), l.id]);
+  const text = l.purpose === 'onboard' ? p.name + ' finished onboarding.' : p.name + ' updated their ' + (list.filter(s => s !== 'company details').join(' and ') || 'information') + '.';
+  await event(p.id, 'completed', l.purpose === 'onboard' ? p.name + ' completed the profile link sent by ' + (l.created_by_name || 'a PM') : p.name + ' finished updating through the link sent by ' + (l.created_by_name || 'a PM') + (list.length ? ' (' + list.join(', ') + ')' : ''), { linkId: l.id });
+  if(l.created_by) await notify({ kind: 'sub_link_done', text, route: '/pm?view=people', toUser: Number(l.created_by) });
+  res.json({ ok: true, first });
+}));
+
+// ======================= STAFF (anyone who can edit People) =======================
+router.use(requireAuth, blockUntilPasswordChanged);
+const W = requirePerm('pm.people', 'write'), R = requirePerm('pm.people', 'read');
+const baseUrl = () => process.env.APP_URL || 'https://go.lucasindustrial.us';
+
+router.post('/create', W, express.json({ limit: '5kb' }), wrap(async (req, res) => {
+  const b = req.body || {}, purpose = b.purpose === 'compliance' ? 'compliance' : 'onboard';
+  const board = (await handoff.readBoard()).board, p = personOf(board, b.personId);
+  if(!p || p.type !== 'sub') return res.status(404).json({ error: 'sub_not_found' });
+  if(!hit('mk', String(req.user.id), 60, 3600000)) return res.status(429).json({ error: 'too_many_links' });
+  const token = crypto.randomBytes(24).toString('base64url'), now = Date.now();
+  const [r] = await pool.query('INSERT INTO sub_links (token_hash, person_id, purpose, created_at, expires_at, created_by, created_by_name, created_by_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [sha256(token), String(p.id), purpose, now, now + TTL_MS, req.user.id, req.user.name, req.user.email]);
+  const url = baseUrl() + '/app/profile.html?t=' + token;
+  await event(p.id, 'link', req.user.name + (purpose === 'onboard' ? ' made a profile link for ' : ' made a compliance-update link for ') + p.name, { userId: req.user.id, userName: req.user.name, linkId: Number(r.insertId) });
+  await audit(req.user, 'sublink.create', 'person', String(p.id), { purpose }, req.ip);
+  const first = String(p.contactName || p.name || '').split(/\s+/)[0] || 'there';
+  const exp = (p.compliance && p.compliance.coi && p.compliance.coi.expires) || '';
+  const subject = purpose === 'onboard' ? 'Please complete your company profile with Lucas Industrial' : 'Updated insurance certificate needed';
+  const text = purpose === 'onboard'
+    ? 'Hi ' + first + ',\n\nTo get you set up with Lucas Industrial, please complete your company profile and upload your business license, W-9 and certificate of insurance. It takes about 5 minutes and needs no login:\n\n' + url + '\n\nThe link works for 30 days.\n\nThanks,\n' + req.user.name
+    : 'Hi ' + first + ',\n\n' + (exp ? 'The certificate of insurance we have on file for ' + p.name + ' expires on ' + exp + '. ' : 'We need an updated certificate of insurance for ' + p.name + '. ') + 'Please upload the new one here (no login needed):\n\n' + url + '\n\nThe link works for 30 days.\n\nThanks,\n' + req.user.name;
+  res.json({ ok: true, id: Number(r.insertId), url, expiresAt: now + TTL_MS, email: { to: p.email || '', subject, text } });
+}));
+// The PM sent it (by hand until sending is switched on): record that.
+router.post('/:id/sent', W, wrap(async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM sub_links WHERE id = ?', [Number(req.params.id) || 0]); const l = rows[0]; if(!l) return res.status(404).json({ error: 'not_found' });
+  if(Number(l.created_by) !== Number(req.user.id)) return res.status(403).json({ error: 'forbidden' });
+  await pool.query('UPDATE sub_links SET sent_at = ? WHERE id = ?', [Date.now(), l.id]);
+  const board = (await handoff.readBoard()).board, p = personOf(board, l.person_id);
+  await event(l.person_id, 'sent', req.user.name + (l.purpose === 'onboard' ? ' sent a profile link' : ' requested updated compliance documents') + (p && p.email ? ' to ' + p.email : ''), { userId: req.user.id, userName: req.user.name, linkId: l.id });
+  res.json({ ok: true });
+}));
+router.post('/event', W, express.json({ limit: '5kb' }), wrap(async (req, res) => {
+  const b = req.body || {}, kinds = { created: 'created by', edited: 'details changed by' };
+  if(!kinds[b.kind] || !b.personId) return res.status(400).json({ error: 'bad_request' });
+  await event(b.personId, b.kind, (b.text ? String(b.text).slice(0, 380) : 'Sub ' + kinds[b.kind] + ' ' + req.user.name), { userId: req.user.id, userName: req.user.name }); res.json({ ok: true });
+}));
+router.get('/events', R, wrap(async (req, res) => {
+  const [rows] = await pool.query('SELECT id, at, kind, text, user_name, file_id FROM person_events WHERE person_id = ? ORDER BY at DESC, id DESC LIMIT 300', [String(req.query.personId || '')]);
+  res.json({ events: rows.map(r => ({ id: Number(r.id), at: Number(r.at), kind: r.kind, text: r.text, by: r.user_name || '', fileId: r.file_id ? Number(r.file_id) : null })) });
+}));
+module.exports = router;

@@ -6,9 +6,7 @@ const { createSession, revokeSessions, effectivePerms, publicUser, requireAuth }
 const { MENU, SECTIONS, SHARED_PANES, lvl } = require('../lib/catalog');
 const { limiter } = require('../lib/throttle');
 const { audit } = require('../lib/audit');
-const { sendMail, resetEmail } = require('../lib/mailer');
 const google = require('../lib/googleSignin');
-const access = require('../lib/accessRequests');
 
 const router = express.Router();
 const MAX_FAILS = 5, LOCK_MS = 15 * 60 * 1000, RESET_HOURS = 1;
@@ -71,9 +69,8 @@ router.post('/google', limiter('google', 30, 15 * 60 * 1000), async (req, res) =
     }
     const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [v.email]); const u = rows[0], now = Date.now();
     if(!u){
-      // A real company account with no access yet is a request for access: record it once and tell the Builder and Owner.
-      let rq = { status: 'pending', isNew: false }; try{ rq = await access.record(v.email, v.name); if(rq.isNew) await access.alertNew(v.email, v.name); }catch(e){ console.error('[access] record failed', e.message); }
-      await audit(null, 'login.google.fail', 'user', null, { reason: 'not_set_up', email: v.email, request: rq.status }, ip); return res.status(403).json({ error: 'google_not_set_up' }); }
+      // A company Google account with no user record: new hires are created as users before their first sign-in, so this is simply refused.
+      await audit(null, 'login.google.fail', 'user', null, { reason: 'not_set_up', email: v.email }, ip); return res.status(403).json({ error: 'google_not_set_up' }); }
     if(u.status !== 'active'){ await audit(u, 'login.google.fail', 'user', u.id, { reason: 'disabled' }, ip); return res.status(403).json({ error: 'account_disabled' }); }
     // The first Google sign-in links the account; after that the same Google account id must match (an address that is later reassigned cannot take it over).
     if(u.google_sub && u.google_sub !== v.sub){ await audit(u, 'login.google.fail', 'user', u.id, { reason: 'account_mismatch' }, ip); return res.status(403).json({ error: 'google_failed' }); }
@@ -101,40 +98,6 @@ router.get('/me', requireAuth, async (req, res) => {
 });
 
 // Always answers the same way, whether or not the address has an account.
-router.post('/forgot', limiter('forgot', 10, 60 * 60 * 1000), async (req, res) => {
-  const generic = { ok: true, message: 'If that address has an account, a reset link is on its way.' };
-  try{
-    const u = await findUser(req.body && (req.body.login || req.body.email));
-    if(u && u.status === 'active' && u.auth_mode !== 'google'){
-      const token = newToken(), now = Date.now();
-      await pool.query('INSERT INTO password_resets (token_hash, user_id, kind, created_at, expires_at) VALUES (?, ?, ?, ?, ?)', [sha256(token), u.id, 'reset', now, now + RESET_HOURS * 3600 * 1000]);
-      const link = (process.env.APP_URL || 'https://go.lucasindustrial.us') + '/reset?token=' + token;
-      const m = resetEmail({ name: u.name, link, hours: RESET_HOURS, invite: false, username: u.username });
-      await sendMail({ to: u.email, subject: m.subject, text: m.text, html: m.html });
-      await audit(u, 'password.reset_requested', 'user', u.id, null, req.ip);
-    }
-  }catch(e){ console.error('[forgot]', e.message); }
-  res.json(generic);
-});
-
-router.post('/reset', limiter('reset', 20, 60 * 60 * 1000), async (req, res) => {
-  try{
-    const token = String((req.body && req.body.token) || ''), pw = String((req.body && req.body.password) || '');
-    const [rows] = await pool.query('SELECT * FROM password_resets WHERE token_hash = ?', [sha256(token)]);
-    const r = rows[0], now = Date.now();
-    if(!r || r.used_at || Number(r.expires_at) < now) return res.status(400).json({ error: 'link_invalid_or_expired' });
-    const [us] = await pool.query('SELECT * FROM users WHERE id = ?', [r.user_id]);
-    const u = us[0];
-    if(!u || u.status !== 'active' || u.auth_mode === 'google') return res.status(400).json({ error: 'link_invalid_or_expired' });
-    const problem = passwordProblem(pw, u.email);
-    if(problem) return res.status(400).json({ error: 'weak_password', message: problem });
-    await pool.query('UPDATE users SET password_hash = ?, must_change_password = 0, failed_count = 0, locked_until = 0 WHERE id = ?', [await hashPassword(pw), u.id]);
-    await pool.query('UPDATE password_resets SET used_at = ? WHERE token_hash = ?', [now, r.token_hash]);
-    await revokeSessions(u.id);
-    await audit(u, 'password.reset_done', 'user', u.id, null, req.ip);
-    res.json({ ok: true });
-  }catch(e){ console.error('[reset]', e); res.status(500).json({ error: 'server_error' }); }
-});
 
 router.post('/change-password', requireAuth, limiter('chpw', 20, 60 * 60 * 1000), async (req, res) => {
   try{

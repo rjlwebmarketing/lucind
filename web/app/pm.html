@@ -1078,7 +1078,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.33.11"></script>
+<script src="/app/media.js?v=10.34.0"></script>
 <script src="/app/compliance.js?v=10.5.0"></script>
 <script>
 /* =========================================================
@@ -9207,6 +9207,55 @@ function renderPeople(){
   ${showingW2 ? tempPanel : ''}`}
   `;
 }
+// BL / W-9 / COI columns on the Subs list: green check = on file, red X = missing, yellow X = a COI that expires within 30 days (or has no expiration date entered).
+function docMark(kind, tip){ const c = { ok: ['✓', '#1b7f3b'], bad: ['✕', '#b42318'], warn: ['✕', '#b7791f'] }[kind]; return '<td data-label="" style="text-align:center;"><span title="' + esc(tip) + '" aria-label="' + esc(tip) + '" style="font-weight:700;font-size:17px;color:' + c[1] + ';">' + c[0] + '</span></td>'; }
+function docCells(p){
+  const C = window.Compliance; if(!C) return '<td></td><td></td><td></td>';
+  const bl = C.licenseOnFile(p) ? docMark('ok', 'Business license on file') : docMark('bad', 'No business license on file');
+  const w9 = C.w9OnFile(p) ? docMark('ok', 'W-9 on file') : docMark('bad', ((p.compliance || {}).w9 || {}).has ? 'W-9 on file but the EIN is missing' : 'No W-9 on file');
+  const cs = C.coiStatus(p), has = !!((p.compliance || {}).coi || {}).has;
+  let coi;
+  if(cs.level === 'expired') coi = docMark('bad', 'COI expired ' + cs.expires);
+  else if(cs.level === 'missing') coi = has ? docMark('warn', 'COI on file but no expiration date entered') : docMark('bad', 'No COI on file');
+  else if(cs.days <= 30) coi = docMark('warn', 'COI expires ' + cs.expires + ' (' + cs.days + ' day' + (cs.days === 1 ? '' : 's') + ')');
+  else coi = docMark('ok', 'COI valid to ' + cs.expires);
+  return bl + w9 + coi;
+}
+// ---- Sub links: send a sub their private onboarding / compliance link, and show the sub's communications + changes ----
+function subApi(path, opts){ return authFetch(GO_CONFIG.API + '/api/sub-links' + path, opts); }
+async function renderPersonHistory(mount, personId){
+  mount.innerHTML = '<div class="hint">Loading history…</div>';
+  try{
+    const j = await (await subApi('/events?personId=' + encodeURIComponent(personId))).json(); const ev = j.events || [];
+    const fmt = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const hot = e => e.kind === 'completed' || e.kind === 'doc' || e.kind === 'update';
+    mount.innerHTML = `<details class="coll" open><summary style="font-weight:600;font-size:13px"><span class="caret">▶</span>Communications &amp; Changes <span class="hint" style="margin:0;font-weight:400">${ev.length} entr${ev.length === 1 ? 'y' : 'ies'}</span></summary>` + (ev.length
+      ? `<table class="responsive-table" style="margin-top:6px"><thead><tr><th>When</th><th>What</th></tr></thead><tbody>${ev.map(e => `<tr><td data-label="When" style="white-space:nowrap">${esc(fmt(e.at))}</td><td data-label="What" style="${hot(e) ? 'color:var(--ok,#1b7f3b)' : ''}">${esc(e.text)}${e.by && !e.text.includes(e.by) ? ' <span class="hint" style="margin:0">(' + esc(e.by) + ')</span>' : ''}</td></tr>`).join('')}</tbody></table>`
+      : '<div class="hint" style="margin-top:6px">Nothing yet. Links you send and what the sub does with them will show here.</div>') + '</details>';
+  }catch(e){ mount.innerHTML = '<div class="hint">History could not be loaded.</div>'; }
+}
+async function openSubLinkDialog(personId, purpose){
+  let j; try{ const r = await subApi('/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ personId, purpose }) }); j = await r.json(); if(!r.ok) throw new Error(j.error || r.status); }
+  catch(e){ await customAlert('Could not make the link (' + (e.message || 'error') + ').'); return; }
+  const back = document.createElement('div'); back.style.cssText = 'position:fixed;inset:0;background:rgba(20,28,40,.55);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px';
+  const em = j.email || {}; const mailto = 'mailto:' + encodeURIComponent(em.to || '') + '?subject=' + encodeURIComponent(em.subject || '') + '&body=' + encodeURIComponent(em.text || '');
+  back.innerHTML = `<div class="pp-card" style="max-width:560px;width:100%;max-height:90vh;overflow:auto;background:var(--panel,#fff);padding:18px;border-radius:12px" role="dialog" aria-label="Sub link">
+    <h3 style="margin:0 0 4px">${purpose === 'onboard' ? 'Onboarding link' : 'Request updated documents'}</h3>
+    <div class="hint" style="margin:0 0 10px">Private link for this sub only. Works for 30 days. Nothing has been sent yet.</div>
+    <div class="field"><label>Link</label><div style="display:flex;gap:6px"><input id="slUrl" readonly value="${esc(j.url)}" style="flex:1"><button class="btn small" id="slCopy" type="button">Copy link</button></div></div>
+    <div class="field"><label>Email to ${esc(em.to || '(no email on file)')}</label><input id="slSub" value="${esc(em.subject || '')}"><textarea id="slBody" rows="9" style="margin-top:6px">${esc(em.text || '')}</textarea></div>
+    <div class="hint">Send it from your own email (button below opens a draft), then press "I sent it" so it is recorded in this sub's history.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px"><button class="btn ghost" id="slClose" type="button">Close</button><button class="btn small" id="slCopyMail" type="button">Copy email text</button><a class="btn small" id="slMail" href="${mailto}">Open an email draft</a><button class="btn primary" id="slSent" type="button">I sent it</button></div></div>`;
+  document.body.appendChild(back);
+  const q = id => back.querySelector('#' + id), close = () => back.remove();
+  q('slClose').onclick = close;
+  const copy = async (t, btn, label) => { try{ await navigator.clipboard.writeText(t); }catch(e){ const x = document.createElement('textarea'); x.value = t; document.body.appendChild(x); x.select(); try{ document.execCommand('copy'); }catch(e2){} x.remove(); } const o = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = o; }, 1200); };
+  q('slCopy').onclick = () => copy(j.url, q('slCopy'));
+  q('slCopyMail').onclick = () => copy(q('slBody').value, q('slCopyMail'));
+  const upd = () => { q('slMail').href = 'mailto:' + encodeURIComponent(em.to || '') + '?subject=' + encodeURIComponent(q('slSub').value) + '&body=' + encodeURIComponent(q('slBody').value); };
+  q('slSub').oninput = q('slBody').oninput = upd;
+  q('slSent').onclick = async () => { q('slSent').disabled = true; try{ await subApi('/' + j.id + '/sent', { method: 'POST' }); }catch(e){} close(); const hm = document.getElementById('p_histMount'); if(hm) renderPersonHistory(hm, personId); showToast && showToast({ text: 'Recorded in the sub\'s history.', force: true }); };
+}
 function peopleTable(list){
   if(!list.length) return '<div class="empty">None added yet.</div>';
   const isSubList = list.some(p => p.type==='sub'), isTempList = list.some(p => p.type==='temp');
@@ -9230,20 +9279,22 @@ function peopleTable(list){
         <td><button class="project-title-link" data-edit-person="${p.id}" type="button" title="Edit ${esc(p.name)}">${esc(p.name)}</button></td>
         <td data-label="Location">${esc(p.city)}, ${esc(p.state)}</td>
         <td data-label="Skillsets">${skillsCell(p)}</td>
-        ${isSubList ? `<td data-label="Licensed States">${(window.Compliance && Compliance.states(p).length) ? esc(Compliance.states(p).join(', ')) : '<span style="color:var(--text-faint);">Not on file</span>'}</td><td data-label="Compliance">${complianceChip(p)}</td>` : ''}
+        ${isSubList ? `<td data-label="Licensed States">${(() => { const ls = (window.Compliance ? Compliance.states(p) : []); if(!ls.length) return '<span style="color:var(--text-faint);">Not on file</span>'; const total = Object.keys(window.Compliance.STATES || {}).length; if(total && ls.length >= total) return '<span class="tag" style="background:' + cssVar('--accent') + '22; color:' + cssVar('--accent') + ';" title="' + esc(ls.join(', ')) + '">All states</span>'; const sh = ls.slice(0, 4), ex = ls.length - sh.length; return sh.map(x => '<span class="tag" style="background:' + cssVar('--accent') + '22; color:' + cssVar('--accent') + '; margin:0 4px 4px 0;">' + esc(x) + '</span>').join('') + (ex > 0 ? '<span class="tag" title="' + esc(ls.join(', ')) + '" style="background:var(--bg); color:var(--text-faint); border:1px solid var(--line); margin:0 4px 4px 0;">+ ' + ex + ' more</span>' : ''); })()}</td>` : ''}
+        ${isSubList ? docCells(p) : ''}
         ${isSubList ? `<td data-label="Total Team Size"><input type="number" min="1" step="1" value="${p.teamSize||1}" data-quick-teamsize="${p.id}" style="width:70px;" title="Total Team Size"></td>` : ''}
         ${isSubList ? `<td data-label="Total Crews"><input type="number" min="1" step="1" value="${p.crewsAvailable||1}" data-quick-crews="${p.id}" style="width:70px;" title="Total Crews Possible"></td>` : ''}
         ${(isTempList && moneyStaff()) ? `<td data-label="Rate / Person / Day" class="mono">${moneyNum(p.dayRate) > 0 ? moneyFmtUsd(moneyNum(p.dayRate)) : '<span style="color:var(--text-faint);">default ' + moneyFmtUsd(laborSettingsNow().subRatePerPersonDay) + '</span>'}</td>` : ''}
         <td data-label="Avg. grade">${g!==null ? `<button class="btn small ghost" data-quick-grade="${p.id}" type="button"><span class="mono">${g.toFixed(1)}</span> / 5</button>` : `<button class="btn small ghost" data-quick-grade="${p.id}" type="button" style="color:var(--text-faint);">ungraded</button>`}</td>
         <td data-label="">
           <button class="btn small ghost" data-toggle-pause-person="${p.id}" type="button">${isPaused?'Reactivate':'Pause'}</button>
+          ${p.type === 'sub' ? `<button class="project-title-link" data-sublink="${p.id}" type="button" style="font-size:13px; padding:0 8px;" title="Send this sub a link to upload their documents">Send link</button>` : ''}
           <button class="project-title-link" data-person-sched="${p.id}" type="button" style="font-size:13px; padding:0 8px;">Assignments</button>
           <button class="btn small danger" data-delete-person="${p.id}" type="button">Delete</button>
         </td>
       </tr>`;
     }).join('');
   }
-  return `<table class="responsive-table"><thead><tr><th>Name</th><th>Location</th><th>Skillsets</th>${isSubList?'<th>Licensed States</th><th>Compliance</th><th>Total Team Size</th><th>Total Crews</th>':''}${(isTempList && moneyStaff())?'<th>Rate / Person / Day</th>':''}<th>Avg. grade</th><th></th></tr></thead><tbody>
+  return `<table class="responsive-table"><thead><tr><th>Name</th><th>Location</th><th>Skillsets</th>${isSubList?'<th>Licensed States</th><th title="Business license on file">BL</th><th title="W-9 on file (with EIN)">W-9</th><th title="Certificate of insurance on file">COI</th><th>Total Team Size</th><th>Total Crews</th>':''}${(isTempList && moneyStaff())?'<th>Rate / Person / Day</th>':''}<th>Avg. grade</th><th></th></tr></thead><tbody>
     ${rows(activeList)}
   </tbody></table>
   ${pausedList.length ? `
@@ -9750,7 +9801,7 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
         <section class="pp-card" id="p_statesCard" style="${(d.type==='sub')?'':'display:none;'}"><h4>Licensed States</h4>
           <div class="hint" style="margin:0 0 8px">The states this subcontractor is licensed to work in. A sub is only recommended for jobs in these states. If none are entered, they still show up with a warning.</div>
           <div id="p_statesList" style="display:flex; flex-wrap:wrap; gap:6px;">${Object.keys(_st).map(c => `<label class="skill-toggle state-toggle" title="${esc(_st[c])}"><input type="checkbox" value="${c}" ${_ls.includes(c)?'checked':''}> ${c}</label>`).join('')}</div>
-          <div style="margin-top:8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;"><button class="btn ghost small" type="button" id="p_statesHome">Add home state${d.state ? ' ('+esc(d.state)+')' : ''}</button><button class="btn ghost small" type="button" id="p_statesClear">Clear</button><span class="hint" id="p_statesCount" style="margin:0"></span></div>
+          <div style="margin-top:8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;"><button class="btn ghost small" type="button" id="p_statesHome">Add home state${d.state ? ' ('+esc(d.state)+')' : ''}</button><button class="btn ghost small" type="button" id="p_statesAll">Select all</button><button class="btn ghost small" type="button" id="p_statesClear">Clear</button><span class="hint" id="p_statesCount" style="margin:0"></span></div>
         </section>
         <section class="pp-card"><h4>Grades</h4>
     <div class="field" style="margin:0">
@@ -9776,6 +9827,11 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
               <div class="hint">Heads-up 30 days before it expires, hard warning at 10 days. The warning also fires earlier when a job they are on runs past the expiration.</div>
               <div style="margin-top:6px;"><button class="btn small" type="button" id="p_coiNotice">Email notice to this sub…</button></div></div>
           </div>
+        </section>
+        <section class="pp-card" id="p_linkCard" style="${(d.type==='sub')?'':'display:none;'}"><h4>Profile &amp; Compliance Links</h4>
+          ${isNew ? '<div class="hint">Save this sub first. Then you can send them a link to fill in their details and upload their business license, W-9 and certificate of insurance.</div>' : `<div class="hint" style="margin:0 0 8px">Send this sub a private link (works for 30 days, no login). They upload their documents and the page reads the COI date for them to confirm; everything lands on this record and you get a notice when they finish.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" type="button" id="p_linkOnboard">Send onboarding link…</button><button class="btn small ghost" type="button" id="p_linkComp">Request updated documents…</button></div>`}
+          <div id="p_histMount" style="margin-top:12px"></div>
         </section>
         <section class="pp-card" id="p_docsCard" style="${(d.type==='sub')?'':'display:none;'}"><h4>Documents</h4>
           <div class="hint" style="margin:0 0 6px">Certificates of insurance, licenses and W-9s. Add a new one whenever it is renewed; the older ones stay on record (use Hide, with a reason). Everything added, hidden or restored is recorded with who and when.${isNew ? ' Files you add now are attached to this person once you press Save.' : ''}</div>
@@ -9948,9 +10004,12 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
   const showSubOnly = () => { const sub = $p('p_type').value === 'sub'; ['p_statesCard', 'p_compCard', 'p_docsCard'].forEach(k => { const el = $p(k); if(el) el.style.display = sub ? '' : 'none'; }); refreshCompliance(); };
   document.querySelectorAll('#p_statesList input, #p_compCard input, #p_email, #p_name').forEach(el => { el.addEventListener('change', refreshCompliance); el.addEventListener('input', refreshCompliance); });
   $p('p_type').addEventListener('change', showSubOnly);
+  $p('p_statesAll').onclick = () => { document.querySelectorAll('#p_statesList input').forEach(x => { x.checked = true; }); refreshCompliance(); };
   $p('p_statesClear').onclick = () => { document.querySelectorAll('#p_statesList input').forEach(x => { x.checked = false; }); refreshCompliance(); };
   $p('p_statesHome').onclick = () => { const code = Compliance.stateCode((personAddressOverride && personAddressOverride.state) || d.state || ''); const el = code && document.querySelector('#p_statesList input[value="' + code + '"]'); if(el){ el.checked = true; refreshCompliance(); } else customAlert('Pick the address first so the home state is known.'); };
   $p('p_coiNotice').onclick = () => openCoiNoticeDialog(asPerson());
+  if(!isNew){ const lo = $p('p_linkOnboard'), lc = $p('p_linkComp'); if(lo) lo.onclick = () => openSubLinkDialog(d.id, 'onboard'); if(lc) lc.onclick = () => openSubLinkDialog(d.id, 'compliance'); }
+  if(!isNew && $p('p_histMount')) renderPersonHistory($p('p_histMount'), d.id);
   if(window.MediaPanel && $p('p_docsMount')) MediaPanel.mount($p('p_docsMount'), { type: 'person', id: d.id, api: GO_CONFIG.API, token: () => AUTH_TOKEN, me: () => GO_USER && GO_USER.id,
     title: 'Documents', dropText: 'Drop a COI, license or W-9 here, or use "Add files". The older ones stay on record.', hideTip: 'Hide (the file stays on record; nothing is deleted)',
     guessKind: n => /coi|insur|acord|certificate/i.test(n) ? 'Certificate of Insurance (COI)' : /w-?9/i.test(n) ? 'W-9' : /licen[cs]e/i.test(n) ? 'Business License' : '',
@@ -10070,6 +10129,7 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
       if(isNew) DATA.people.push(newRec);
       else DATA.people = DATA.people.map(x=>x.id===d.id ? newRec : x);
       saveData(); closeModal(); render();
+      if(isNew && newRec.type === 'sub'){ try{ subApi('/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ personId: newRec.id, kind: 'created' }) }); }catch(e){} }
       if(submissionId) dismissProfileSubmissions([submissionId]);
       if(returnToScheduleId) setTimeout(()=>openPersonScheduleModal(returnToScheduleId), 50);
     }
@@ -13497,7 +13557,7 @@ function applyReadOnly(){
     el.disabled = true; if('readOnly' in el) el.readOnly = true; });
   document.querySelectorAll('#main button,#modalBody button').forEach(b => {
     if(b.matches('[data-quick-skills],[data-quick-grade]')){ b.style.pointerEvents = 'none'; b.disabled = true; return; }
-    if(b.matches('[data-edit-person],[data-person-sched],[data-people-filter],[data-toggle-paused-section],[data-edit-proj],.offcanvas-close,#offcanvasCloseBtn')) return;
+    if(b.matches('[data-edit-person],[data-person-sched],[data-sublink],[data-people-filter],[data-toggle-paused-section],[data-edit-proj],.offcanvas-close,#offcanvasCloseBtn')) return;
     const t = (b.textContent || '').trim();
     if(b.matches('[data-delete-person],[data-delete-proj],[data-toggle-pause-person],[data-delete-skill],.btn.primary') || RO_HIDE.test(t)) b.style.display = 'none';
   });
@@ -14349,6 +14409,7 @@ function wireCommon(){
     }
   });
   document.querySelectorAll('[data-person-sched]').forEach(b => b.onclick = () => openPersonScheduleModal(b.dataset.personSched));
+  document.querySelectorAll('[data-sublink]').forEach(b => b.onclick = () => { const pp = DATA.people.find(x => x.id === b.dataset.sublink) || {}, c = pp.compliance || {}; const none = !(c.license && c.license.has) && !(c.w9 && c.w9.has) && !(c.coi && c.coi.has); openSubLinkDialog(b.dataset.sublink, none ? 'onboard' : 'compliance'); });
   document.querySelectorAll('[data-toggle-pause-person]').forEach(b => b.onclick = async () => {
     const person = DATA.people.find(p=>p.id===b.dataset.togglePausePerson);
     if(!person) return;

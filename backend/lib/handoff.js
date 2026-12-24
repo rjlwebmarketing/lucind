@@ -217,6 +217,19 @@ async function purgeProject(id, role){
   const e = new Error('busy'); e.status = 503; throw e;
 }
 
+// Change the board once, safely: mutate(board) edits a copy and returns true if anything changed. Same compare-and-swap + backup as every other server-side board edit.
+async function editBoard(mutate, label, role){
+  for(let attempt = 0; attempt < 4; attempt++){
+    const cur = await readBoard(); if(!cur.row) return false;
+    const next = structuredClone(cur.board);
+    if(!mutate(next)) return false;
+    try{ await require('../pm/lib/boardStore').writeSnapshot(cur.row.data_json, cur.board, label || 'pre-edit', role || 'system', true, 0); }catch(e){ console.error('[handoff] snapshot failed', e.message); }
+    next.revision = (Number.isInteger(cur.board.revision) ? cur.board.revision : 0) + 1;
+    const [r] = await pool.query('UPDATE board_data SET data_json = ?, revision = revision + 1 WHERE id = 1 AND revision = ?', [JSON.stringify(next), cur.row.revision]);
+    if(r.affectedRows === 1) return true;
+  }
+  const e = new Error('busy'); e.status = 503; throw e;
+}
 // Owner / Builder: move projects to other Project Managers in one save. map: { projectId: { id, name } }. Returns [{ id, code, name, from, to }] for the ones that changed.
 async function reassignProjects(map, role){
   const want = new Map(Object.entries(map || {}).map(([k, v]) => [String(k), v]));
@@ -250,4 +263,4 @@ async function purgeProjects(ids, role){
   const e = new Error('busy'); e.status = 503; throw e;
 }
 
-module.exports = { reassignProjects, purgeProjects, renameProjects, purgeProject, reviveProject, removeProjects, moneyBlock, pricing, scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };
+module.exports = { editBoard, reassignProjects, purgeProjects, renameProjects, purgeProject, reviveProject, removeProjects, moneyBlock, pricing, scopeBreak, contractFrom, projectFrom, withSow, sowFrom, addToBoard, readBoard };
