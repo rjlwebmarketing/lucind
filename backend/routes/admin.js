@@ -6,6 +6,7 @@ const { newToken, sha256 } = require('../lib/tokens');
 const { SECTIONS, PANE_KEYS, LEVELS, BUILDER_ONLY } = require('../lib/catalog');
 const { audit } = require('../lib/audit');
 const google = require('../lib/googleSignin');
+const gmail = require('../lib/gmail');
 const { USERNAME_RE, usernameFromEmail, freeUsername } = require('../lib/schema');
 
 const router = express.Router();
@@ -268,6 +269,14 @@ router.get('/backup', requirePerm('builder.settings', 'read'), wrap(async (req, 
   res.end();
   await audit(req.user, 'backup.download', 'system', 0, counts, req.ip);
 }));
+// Builder only: send one test email, from you to you, to find out whether Google has approved sending yet.
+router.post('/mail-test', requirePerm('builder.settings', 'write'), wrap(async (req, res) => {
+  if(!gmail.enabled()) return res.status(503).json({ error: 'not_configured', message: 'GMAIL_SERVICE_ACCOUNT_JSON is not set in Railway.' });
+  try{ await gmail.sendAs({ from: req.user.email, fromName: req.user.name, to: req.user.email, subject: 'Lucas Industrial Go: test email', text: 'This is a test from the Go platform. If you can read it, Google sending is working for ' + req.user.email + '.' }); }
+  catch(e){ if(!(e instanceof gmail.MailError)) throw e; return res.status(e.code === 'not_approved' || e.code === 'token_failed' || e.code === 'send_failed' ? 502 : 400).json({ error: e.code, message: e.message }); }
+  await audit(req.user, 'mail.test', 'system', 0, {}, req.ip);
+  res.json({ ok: true, to: req.user.email });
+}));
 router.get('/system', requirePerm('builder.settings', 'read'), wrap(async (req, res) => {
   let db = false; try{ await pool.query('SELECT 1'); db = true; }catch(e){}
   const [uc] = await pool.query("SELECT status, COUNT(*) n FROM users GROUP BY status");
@@ -276,6 +285,7 @@ router.get('/system', requirePerm('builder.settings', 'read'), wrap(async (req, 
     node: process.version, uptimeSeconds: Math.round(process.uptime()), time: Date.now(),
     database: { ok: db },
     mail: { provider: env.MAIL_PROVIDER || 'console', from: env.MAIL_FROM || null, keySet: has('RESEND_API_KEY'), live: (env.MAIL_PROVIDER || '') === 'resend' && has('RESEND_API_KEY') },
+    gmail: { keySet: gmail.enabled(), goInbox: gmail.goInbox() || null, domain: process.env.MAIL_DOMAIN || 'lucasindustrial.us', you: gmail.allowedSender(req.user.email) ? req.user.email : null },
     ai: { keySet: has('ANTHROPIC_API_KEY') },
     google: { oauthConfigured: has('GOOGLE_OAUTH_CLIENT_ID') && has('GOOGLE_OAUTH_CLIENT_SECRET'), driveKeySet: has('DRIVE_TOKEN_KEY'), publicBackendUrl: env.PUBLIC_BACKEND_URL || null },
     app: { appUrl: env.APP_URL || 'https://go.lucasindustrial.us', allowedOrigins: env.ALLOWED_ORIGINS || null },

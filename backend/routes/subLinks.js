@@ -14,6 +14,7 @@ const { audit } = require('../lib/audit');
 const { notify } = require('../lib/notify');
 const handoff = require('../lib/handoff');
 const states = require('../lib/states');
+const gmail = require('../lib/gmail');
 // Anything shaped like a Social Security number (123-45-6789, 123 45 6789 or nine digits in a row) is refused in text boxes.
 const SSN_RE = /(?:^|[^\d])\d{3}[-\s]\d{2}[-\s]\d{4}(?:$|[^\d])|(?:^|[^\d])\d{9}(?:$|[^\d])/;
 const SSN_MSG = 'That looks like a Social Security number, so we have not saved it. Please remove it and try again.';
@@ -206,6 +207,29 @@ router.post('/create', W, express.json({ limit: '5kb' }), wrap(async (req, res) 
   res.json({ ok: true, id: Number(r.insertId), url, expiresAt: now + TTL_MS, email: { to: p.email || '', subject, text } });
 }));
 // The PM sent it (by hand until sending is switched on): record that.
+// ---- Sending through the company's Google Workspace (as the PM who clicks send; the company inbox and the PM are copied) ----
+const sendLog = new Map();   // user id -> send times, for a simple hourly cap
+router.get('/mail-status', W, wrap(async (req, res) => {
+  const ok = gmail.enabled() && gmail.allowedSender(req.user.email);
+  res.json({ enabled: ok, from: ok ? req.user.email : '', copiesGo: !!gmail.goInbox() });
+}));
+router.post('/:id/send', W, express.json({ limit: '30kb' }), wrap(async (req, res) => {
+  const [rows] = await pool.query('SELECT * FROM sub_links WHERE id = ?', [Number(req.params.id) || 0]); const l = rows[0]; if(!l) return res.status(404).json({ error: 'not_found' });
+  if(Number(l.created_by) !== Number(req.user.id)) return res.status(403).json({ error: 'forbidden' });
+  if(Number(l.expires_at) < Date.now()) return res.status(410).json({ error: 'expired' });
+  if(!gmail.enabled()) return res.status(503).json({ error: 'not_configured' });
+  const b = req.body || {}, subject = String(b.subject || '').slice(0, 200).trim(), text = String(b.text || '').slice(0, 6000);
+  if(!subject || !text.trim()) return res.status(400).json({ error: 'bad_request' });
+  const hits = (sendLog.get(req.user.id) || []).filter(t => t > Date.now() - 3600000); if(hits.length >= 20) return res.status(429).json({ error: 'too_many' });
+  const p = personOf((await handoff.readBoard()).board, l.person_id); if(!p) return res.status(404).json({ error: 'not_found' });
+  // The only place this goes is the email on the sub's own record.
+  try{ var r = await gmail.sendAs({ from: req.user.email, fromName: req.user.name, to: p.email, subject, text }); }
+  catch(e){ if(!(e instanceof gmail.MailError)) throw e; const st = { not_approved: 502, bad_sender: 400, bad_recipient: 400, token_failed: 502, send_failed: 502, not_configured: 503 }[e.code] || 502; return res.status(st).json({ error: e.code, message: e.message }); }
+  sendLog.set(req.user.id, hits.concat(Date.now()));
+  await pool.query('UPDATE sub_links SET sent_at = ? WHERE id = ?', [Date.now(), l.id]);
+  await event(l.person_id, 'sent', req.user.name + ' emailed ' + (l.purpose === 'onboard' ? 'a profile link' : 'a request for updated documents') + ' to ' + p.email + (r.bcc.length ? ' (copied to ' + r.bcc.join(' and ') + ')' : ''), { userId: req.user.id, userName: req.user.name, linkId: l.id });
+  res.json({ ok: true, to: p.email, bcc: r.bcc });
+}));
 router.post('/:id/sent', W, wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT * FROM sub_links WHERE id = ?', [Number(req.params.id) || 0]); const l = rows[0]; if(!l) return res.status(404).json({ error: 'not_found' });
   if(Number(l.created_by) !== Number(req.user.id)) return res.status(403).json({ error: 'forbidden' });

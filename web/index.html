@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-build" content="10.34.1"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
+<meta name="app-build" content="10.35.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{
@@ -395,11 +395,13 @@ async function builderSettings(el){
     ${row('Server', 'Node ' + esc(sy.node) + ' · up ' + up(sy.uptimeSeconds))}
     ${row('App address', esc(sy.app.appUrl))}
     ${row('People', esc((u.active || 0) + ' active, ' + (u.disabled || 0) + ' turned off'))}</table></div>
-  <div class="card"><h2>Email</h2><table>
-    ${row('Sending', yn(sy.mail.live, 'Live (' + sy.mail.provider + ')', 'Not sending — mode: ' + sy.mail.provider))}
-    ${row('Sender address', esc(sy.mail.from || 'not set'))}
-    ${row('Resend key', yn(sy.mail.keySet, 'Set', 'Missing'))}</table>
-    <div class="mut" style="margin-top:8px">Until sending is live, invite and reset links are written to the server log instead of emailed. Keys are set in Railway, never here.</div></div>
+  <div class="card"><h2>Email (Google Workspace)</h2><table>
+    ${row('Service account key', yn(sy.gmail.keySet, 'Set in Railway', 'Missing (GMAIL_SERVICE_ACCOUNT_JSON)'))}
+    ${row('Sends as', sy.gmail.you ? esc(sy.gmail.you) : '<span class="mut">Your address is not @' + esc(sy.gmail.domain) + ', so a test cannot send as you</span>')}
+    ${row('Company inbox copied (BCC)', yn(!!sy.gmail.goInbox, esc(sy.gmail.goInbox || ''), 'Not set (GO_INBOX_EMAIL)'))}
+    ${row('Google approval', '<span id="mtRes" class="mut">Not tested yet</span>')}</table>
+    <div class="row" style="margin-top:10px"><button class="btn sm" id="mtBtn" style="flex:0;white-space:nowrap" ${sy.gmail.keySet && sy.gmail.you ? '' : 'disabled'}>Send a test email to me</button></div>
+    <div class="mut" style="margin-top:8px">PMs send sub links as themselves from their own company address. The sender and go@ are copied. Keys are set in Railway, never here. Approval for sending is a one-time step in the Google Workspace Admin console (domain-wide delegation, gmail.send only).</div></div>
   <div class="card"><h2>Backup</h2><div class="mut">One file with everything people have entered: people and roles, bids and estimates, the catalog, contracts, PM projects, history. Save it somewhere safe (not in the shared folder) before every update. It contains sign-in password hashes, so keep it private. The uploaded files themselves (drawings, PDFs, photos) are not inside it.</div>
     <div class="row" style="margin-top:10px"><button class="btn sm" id="bk" style="flex:0;white-space:nowrap">Download a backup of my data</button><span id="bkm" class="mut"></span></div></div>
   <div class="card"><h2>AI</h2><table>${row('Anthropic key', yn(sy.ai.keySet, 'Set', 'Missing'))}</table></div>
@@ -409,6 +411,12 @@ async function builderSettings(el){
     ${row('Callback base', esc(sy.google.publicBackendUrl || 'not set'))}
     ${row('Connection', '<span id="dst" class="mut">checking…</span>')}</table>
     <div class="row" style="margin-top:10px"><button class="btn sm" id="dc" style="flex:0">Connect Drive</button><button class="btn sec sm" id="dt" style="flex:0">Test</button><button class="btn sec sm" id="dd" style="flex:0">Disconnect</button></div><div id="dm"></div></div>`;
+  $('#mtBtn').onclick = async () => {
+    const out = $('#mtRes'); $('#mtBtn').disabled = true; out.className = 'mut'; out.textContent = 'Sending…';
+    try{ const j = await api('POST', '/admin/mail-test', {}); out.className = ''; out.innerHTML = '<span class="tag act">Working</span> Check the inbox for ' + esc(j.to); }
+    catch(e){ out.className = ''; out.innerHTML = '<span class="tag dis">Not working yet</span> ' + esc(({ not_approved: 'Google has not approved sending for this app yet. The Workspace admin needs to add the Client ID with the gmail.send permission.', bad_sender: 'Google would not let the app send as you. Check that your address is a Workspace user.', not_configured: 'The key is not set in Railway.' })[e && e.code] || say(e)); }
+    $('#mtBtn').disabled = false;
+  };
   $('#bk').onclick = async () => {
     const m = $('#bkm'); m.textContent = 'Preparing the backup…'; $('#bk').disabled = true;
     try{
