@@ -30,7 +30,7 @@ async function effectivePerms(user){
   ov.forEach(r => { if(r.perm_key in out) out[r.perm_key] = r.level; });
   return out;
 }
-const publicUser = u => ({ id: Number(u.id), username: u.username || null, email: u.email, name: u.name, role: u.role_key, roles: u.roles || [u.role_key], mustChangePassword: !!u.must_change_password });
+const publicUser = u => ({ id: Number(u.id), username: u.username || null, email: u.email, name: u.name, role: u.role_key, roles: u.roles || [u.role_key], mustChangePassword: !!u.must_change_password, phone: u.phone || '' });
 
 // Express middleware: who is calling? Sets req.user, req.perms, req.sessionHash.
 async function requireAuth(req, res, next){

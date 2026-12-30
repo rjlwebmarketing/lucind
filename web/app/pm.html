@@ -1096,7 +1096,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.36.1"></script>
+<script src="/app/media.js?v=10.37.0"></script>
 <script src="/app/compliance.js?v=10.5.0"></script>
 <script>
 /* =========================================================
@@ -7685,8 +7685,9 @@ function renderBidsProject(pid){
     const lbl = { proposal: 'Proposal In', declined: 'Declined', invited: 'Waiting', listed: 'Not E-mailed Yet' }[state];
     const lateWait = state === 'invited' && st.pastDue;
     return `<div class="mny-row" style="flex-wrap:wrap;">
-      <div style="flex:1; min-width:180px;"><strong>${esc(bidsPersonName(i))}</strong><br><span style="color:var(--text-faint); font-size:11.5px;">${pe && pe.email ? esc(pe.email) : 'no e-mail on file'}${i.invitedAt ? ' · invited ' + esc(fmtDate(i.invitedAt.slice(0, 10))) : ''}${i.remindedAt ? ' · reminded ' + esc(fmtDate(i.remindedAt.slice(0, 10))) : ''}</span>${bidsActivityLine(p.id, i)}</div>
+      <div style="flex:1; min-width:180px;"><strong>${esc(bidsPersonName(i))}</strong><br><span style="color:var(--text-faint); font-size:11.5px;">${pe && pe.email ? esc(pe.email) : 'no e-mail on file'}${i.invitedAt ? ' · invited ' + esc(fmtDate(i.invitedAt.slice(0, 10))) + (i.invitedBy ? ' by ' + esc(i.invitedBy) : '') : ''}${i.remindedAt ? ' · reminded ' + esc(fmtDate(i.remindedAt.slice(0, 10))) : ''}</span>${bidsActivityLine(p.id, i)}</div>
       <span class="tag" style="background:${col}22; color:${col};">${lateWait ? 'Overdue' : lbl}</span>
+      ${state === 'listed' ? `<button class="btn primary small" data-b="mail-one" data-id="${esc(i.id)}" type="button">E-mail Now</button>` : ''}
       ${state === 'invited' || state === 'listed' ? `<button class="btn ghost small" data-b="decline" data-id="${esc(i.id)}" type="button">Mark Declined</button>` : ''}
       ${state === 'declined' ? `<button class="btn ghost small" data-b="undecline" data-id="${esc(i.id)}" type="button">Undo</button>` : ''}
       ${moneyStaff() ? `<button class="btn ghost small" data-b="inv-del" data-id="${esc(i.id)}" type="button">Delete</button>` : `<button class="btn ghost small" data-b="inv-void" data-id="${esc(i.id)}" type="button">Void</button>`}
@@ -7760,7 +7761,6 @@ function renderBidsProject(pid){
   ${bidsNewFromSubsHTML(p)}
   <div class="panel" style="margin-bottom:20px;"><div class="panel-head"><h3>Invitations</h3>
     <span style="display:flex; gap:6px; flex-wrap:wrap;"><button class="btn small primary" data-b="invite" type="button">+ Invite Subs</button>
-    ${listedN ? `<button class="btn small" data-b="send-listed" type="button">E-mail Invitation to ${listedN} Not Yet E-mailed</button>` : ''}
     <button class="btn small ghost" data-b="remind" type="button" ${st.waiting ? '' : 'disabled'}>E-mail Waiting Subs (${st.waiting})</button></span></div>
     <div class="panel-body">${inviteRows || '<div class="hint">Nobody invited yet. Pick the subs you want proposals from, then e-mail them all at once.</div>'}</div></div>
 
@@ -7780,15 +7780,16 @@ function wireBidsPage(){
     if(a === 'open-money'){ openMoneyModal(p.id, { from: 'bids' }); return; }
     if(a === 'invite'){ openBidInviteModal(p.id); return; }
     if(a === 'remind'){ const b = ensureBids(p); openBidEmailModal(p.id, moneyLive(b.invites).filter(i => bidInviteState(p, i) === 'invited').map(i => i.id), 'reminder'); return; }
-    if(a === 'send-listed'){ const b = ensureBids(p); openBidEmailModal(p.id, moneyLive(b.invites).filter(i => bidInviteState(p, i) === 'listed').map(i => i.id), 'invite'); return; }
+    if(a === 'mail-one'){ openBidEmailModal(p.id, [id], 'invite'); return; }
     if(a === 'sub-accept'){ await bidsAcceptResponse(p.id, Number(bt.dataset.link)); return; }
     if(a === 'sub-dismiss'){ await bidsDismissResponse(Number(bt.dataset.link)); return; }
     if(a === 'prop-new'){ openBidProposalModal(p.id, null); return; }
     if(a === 'prop-edit'){ openBidProposalModal(p.id, id); return; }
     const b = ensureBids(p);
     if(a === 'decline' || a === 'undecline'){ const i = moneyById(b.invites, id); if(i){ i.declined = a === 'decline'; i.declinedAt = a === 'decline' ? moneyToday() : ''; bidsAfter(); } return; }
-    if(a === 'inv-void'){ const i = moneyById(b.invites, id); if(i){ i.void = true; bidsAfter(); } return; }
-    if(a === 'inv-del'){ if(await customConfirm('Delete this invitation from the list?')){ b.invites = b.invites.filter(x => x.id !== id); bidsAfter(); } return; }
+    const gone = i => (i && i.invitedAt ? bidsPersonName(i) + ' was already e-mailed. Removing this turns off their link, and if they change their mind you will need to invite them again. (Mark Declined is reversible and keeps their link working.)\n\nRemove it anyway?' : null);
+    if(a === 'inv-void'){ const i = moneyById(b.invites, id); if(i && (!gone(i) || await customConfirm(gone(i)))){ i.void = true; bidsAfter(); } return; }
+    if(a === 'inv-del'){ const i = moneyById(b.invites, id); if(await customConfirm(gone(i) || 'Delete this invitation from the list?')){ b.invites = b.invites.filter(x => x.id !== id); bidsAfter(); } return; }
     if(a === 'prop-void'){ const x = moneyById(b.proposals, id); if(x){ x.void = !x.void; bidsAfter(); } return; }
     if(a === 'prop-del'){ const x = moneyById(b.proposals, id); if(x && await customConfirm(`Delete ${bidsPersonName(x)}'s proposal for good? (Use Void to keep it on record.)`)){ b.proposals = b.proposals.filter(y => y.id !== id); bidsAfter(); } return; }
     if(a === 'award'){ await bidsAward(p.id, id); return; }
@@ -7872,22 +7873,36 @@ function openBidInviteModal(pid){
   };
   openModal('page');
 }
+// What a sub sees never carries our internal job number ("... - LI-000754").
+function bidsSubFacingName(name){ return String(name || '').replace(/\s*-\s*LI-\d+\s*$/i, '').trim(); }
+function bidsEmailSubject(p, kind){
+  const b = p.bids || newBids(), nm = bidsSubFacingName(p.name), place = [p.city, p.state].filter(Boolean).join(', ');
+  const hasPlace = !place || (p.city && nm.toLowerCase().includes(String(p.city).toLowerCase()));   // our standard project name already holds the city
+  return (kind === 'reminder' ? 'Reminder: proposal due - ' : 'Request for proposal - ') + nm + (hasPlace ? '' : ' (' + place + ')') + (b.dueAt ? ' - due ' + bidsFmtDue(b.dueAt) : '');
+}
 function bidsEmailText(p, kind){
-  const b = p.bids || newBids();
+  const b = p.bids || newBids(), me = (typeof GO_USER !== 'undefined' && GO_USER) || {};
   const lines = [];
   const phases = (p.phases || []).slice().sort((x, y) => x.number - y.number);
-  if(kind === 'reminder') lines.push('Hello,', '', `This is a reminder that your proposal for the project below is due ${bidsFmtDue(b.dueAt)}. If you can't bid, please use your link below to let us know.`);
-  else lines.push('Hello,', '', `Lucas Industrial is requesting a proposal for the project below. Please send your proposal by ${bidsFmtDue(b.dueAt)}.`);
-  lines.push('', 'PROJECT: ' + p.name, 'LOCATION: ' + [p.city, p.state].filter(Boolean).join(', '));
-  if(!phases.length && p.plannedStart) lines.push('DATES: ' + fmtDate(p.plannedStart) + (p.plannedEnd ? ' to ' + fmtDate(p.plannedEnd) : ''));
-  if(phases.length) lines.push('PHASES:', ...phases.map(ph => `  Phase ${ph.number}: ${ph.plannedStart ? fmtDate(ph.plannedStart) : 'dates TBD'}${ph.plannedEnd ? ' to ' + fmtDate(ph.plannedEnd) : ''}${(ph.requiredSkills || []).length ? ' - ' + ph.requiredSkills.join(', ') : ''}`));
-  else if((p.requiredSkills || []).length) lines.push('SKILLS NEEDED: ' + p.requiredSkills.join(', '));
+  const dueTxt = b.dueAt ? bidsFmtDue(b.dueAt) : '';
+  lines.push('Hi {NAME},', '');
+  if(kind === 'reminder') lines.push(dueTxt ? `This is a reminder that your proposal for the project below is due ${dueTxt}. If you can't bid, use the link below to let us know.` : `This is a reminder about your proposal for the project below. If you can't bid, use the link below to let us know.`);
+  else lines.push('We are requesting a proposal for the project below.' + (dueTxt ? ` The deadline to receive proposals is ${dueTxt}.` : ''));
+  const SOFT = 'As always, dates are soft landings.';
+  lines.push('', 'PROJECT: ' + bidsSubFacingName(p.name), 'LOCATION: ' + [p.city, p.state].filter(Boolean).join(', '));
+  if(phases.length){
+    lines.push('PHASES:', ...phases.map(ph => `  Phase ${ph.number}: ${ph.plannedStart ? fmtDate(ph.plannedStart) : 'dates TBD'}${ph.plannedEnd ? ' to ' + fmtDate(ph.plannedEnd) : ''}${(ph.requiredSkills || []).length ? ' - ' + ph.requiredSkills.join(', ') : ''}`), SOFT);
+  }else{
+    if(p.plannedStart) lines.push('DATES: ' + fmtDate(p.plannedStart) + (p.plannedEnd ? ' to ' + fmtDate(p.plannedEnd) : ''), SOFT);
+    if((p.requiredSkills || []).length) lines.push('SKILLS NEEDED: ' + p.requiredSkills.join(', '));
+  }
   if(p.crewNeeded) lines.push('CREW NEEDED: ' + p.crewNeeded);
-  if(b.scope && b.scope.trim()) lines.push('', 'SCOPE:', b.scope.trim());
-  lines.push('', 'YOUR PERSONAL LINK (keep this e-mail - you can open the link as many times as you like before the deadline):', '{LINK}',
-    '', 'On that page you can see the full project details, download them as a PDF, save a draft and come back later, send your proposal (your total price or a price per phase, and what is included and excluded), or tell us you can\'t bid.',
-    '', 'Thank you,', 'Lucas Industrial');
-  return lines.join('\n');
+  if(b.scope && b.scope.trim()) lines.push('SCOPE: ' + b.scope.trim().replace(/\n{2,}/g, '\n'));
+  const phone = me.phone ? ' ' + me.phone : '';
+  lines.push('', '{LINK}', '', 'Keep this email: you can open the link as many times as you like' + (dueTxt ? ' before the deadline.' : '.'),
+    '', 'Reach out if you run into issues.' + phone,
+    '', (me.name || 'Lucas Industrial'), 'Lucas Industrial', (me.phone ? me.phone + ' · ' : '') + (me.email || ''));
+  return lines.join('\n').replace(/\n+$/, '');
 }
 /* ---- What subs have done on their links (opened it, saved a draft, sent a proposal, declined) ---- */
 const BIDSUB = { items: [], views: [], at: 0, loading: false };
@@ -7987,59 +8002,102 @@ function bidsGmailUrl(to, subject, body){ return buildGmailComposeUrl(Array.isAr
 async function openBidEmailModal(pid, inviteIds, kind, pendingPersonIds){
   const p = DATA.projects.find(x => x.id === pid); if(!p) return;
   const b = ensureBids(p);
-  // Picked subs become real (but not yet e-mailed) invitations right away: each one needs its own saved invitation so it can have its own link.
-  let created = false;
-  const ids = inviteIds.slice();
-  (pendingPersonIds || []).forEach(personId => {
-    let inv = moneyLive(b.invites).find(z => z.personId === personId);
-    if(!inv){ inv = { id: uid('inv'), personId, invitedAt: '' }; b.invites.push(inv); created = true; }
-    if(!ids.includes(inv.id)) ids.push(inv.id);
-  });
-  const body = document.getElementById('modalBody');
-  body.innerHTML = '<div class="hint" style="padding:20px;">Preparing each sub\'s personal link&hellip;</div>';
-  body.onclick = null; body.onchange = null; body.oninput = null;
-  openModal('page');
-  { const ok = await saveData(); if(!ok){ bidsCloseModal(); await customAlert('The board could not be saved just now, so the links could not be made. Please try again in a moment.'); return; } }
-  const invs = ids.map(id => moneyById(b.invites, id)).filter(Boolean);
-  let links = {};
-  try{
-    const res = await authFetch(`${BACKEND_URL}/api/proposals/links/batch`, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ projectId: pid, items: invs.map(i => ({ inviteId: i.id, personId: i.personId || '' })) }) });
-    const j = await res.json().catch(() => ({}));
-    if(!res.ok) throw new Error('links');
-    (j.items || []).forEach(it => { if(it.token) links[it.inviteId] = proposalLinkUrl(it.token); });
-  }catch(e){ bidsCloseModal(); await customAlert('The personal links could not be made just now. Please check your connection and try again.'); return; }
-  const rows = invs.map(i => ({ i, pe: DATA.people.find(x => x.id === i.personId), url: links[i.id] }));
-  const subject = (kind === 'reminder' ? 'Reminder: proposal due - ' : 'Request for proposal - ') + p.name + ' (' + [p.city, p.state].filter(Boolean).join(', ') + ')' + (b.dueAt ? ' - due ' + bidsFmtDue(b.dueAt) : '');
-  const markSent = inv => { const nowIso = new Date().toISOString(); if(kind === 'reminder') inv.remindedAt = nowIso; else if(!inv.invitedAt) inv.invitedAt = nowIso; saveData(); };
+  const me = (typeof GO_USER !== 'undefined' && GO_USER) || {};
+  let ms = {}; try{ ms = await (await authFetch(`${BACKEND_URL}/api/proposals/mail-status`)).json(); }catch(e){}
+  const canSend = !!ms.enabled;
+  // Nothing is created by opening this page. A picked sub only becomes an invitation (with its own link) at the moment
+  // you press Send, Send to all or Copy link, so backing out leaves nothing behind.
+  const rows = [], seen = new Set();
+  const addRow = (i, personId) => { const key = i ? 'i:' + i.id : 'p:' + personId; if(seen.has(key)) return; seen.add(key); rows.push({ k: rows.length, i, personId: personId || '', pe: DATA.people.find(x => x.id === personId), url: null, sentAt: null, err: '' }); };
+  inviteIds.forEach(id => { const i = moneyById(b.invites, id); if(i) addRow(i, i.personId || ''); });
+  (pendingPersonIds || []).forEach(personId => { const ex = moneyLive(b.invites).find(z => z.personId === personId); if(ex) addRow(ex, personId); else addRow(null, personId); });
+  const nameOf = r => r.pe ? r.pe.name : (r.i ? bidsPersonName(r.i) : 'this sub');
+  const firstOf = r => { const c = r.pe && String(r.pe.contactName || '').trim().split(/\s+/)[0]; return c || nameOf(r); };
+  const subject0 = bidsEmailSubject(p, kind);
+  const emailRows = () => rows.filter(r => r.pe && r.pe.email);
   const rowHtml = r => {
-    const name = r.pe ? r.pe.name : bidsPersonName(r.i), sent = kind === 'reminder' ? r.i.remindedAt : r.i.invitedAt;
-    return `<div class="mny-row" style="flex-wrap:wrap;" data-inv="${esc(r.i.id)}">
-      <div style="flex:1; min-width:180px;"><strong>${esc(name)}</strong><br><span style="font-size:11.5px; color:${r.pe && r.pe.email ? 'var(--text-faint)' : 'var(--status-delayed)'};">${r.pe && r.pe.email ? esc(r.pe.email) : 'no e-mail on file - copy the link and reach them by phone/text'}</span>
-        <span class="sent-note" style="display:${sent ? 'inline' : 'none'}; font-size:11.5px; color:var(--ok);"> &middot; marked sent</span></div>
-      <span style="display:flex; gap:6px; flex-wrap:wrap;"><button class="btn small" data-b="copy-link" type="button">Copy Link</button><button class="btn small" data-b="copy" type="button">Copy Message</button>${r.pe && r.pe.email ? '<button class="btn primary small" data-b="mail" type="button">Open in Gmail</button>' : ''}</span></div>`;
+    const has = r.pe && r.pe.email;
+    return `<div class="mny-row" style="flex-wrap:wrap;" data-key="${r.k}">
+      <div style="flex:1; min-width:180px;"><strong>${esc(nameOf(r))}</strong><br><span style="font-size:11.5px; color:${has ? 'var(--text-faint)' : 'var(--status-delayed)'};">${has ? esc(r.pe.email) : 'no e-mail on file - copy the link and reach them by phone/text'}</span>
+        <span class="sent-note" style="font-size:11.5px; color:var(--ok); display:${r.sentAt ? 'inline' : 'none'};">${r.sentAt ? ' &middot; &#10003; E-mailed ' + esc(new Date(r.sentAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })) : ''}</span>
+        <span class="err-note" style="font-size:11.5px; color:var(--status-delayed); display:${r.err ? 'inline' : 'none'};">${r.err ? ' &middot; ' + esc(r.err) : ''}</span></div>
+      <span style="display:flex; gap:6px; flex-wrap:wrap;"><button class="btn small" data-b="copy-link" type="button">Copy Link</button></span>
+    </div>`;
   };
+  const body = document.getElementById('modalBody');
+  body.onclick = null; body.onchange = null; body.oninput = null;
   body.innerHTML = `
     <button class="btn ghost small" data-b="back" type="button" style="margin-bottom:12px;">&larr; Back</button>
     <h3>${kind === 'reminder' ? 'E-mail Waiting Subs' : 'E-mail the Invitation'}</h3>
     ${!b.dueAt ? `<div class="mny-warn" style="margin-bottom:10px;">No deadline is set. Close this and set one under Deadline &amp; Scope first, or send as is.</div>` : ''}
-    <div class="hint" style="margin-bottom:10px;">Each sub gets their own e-mail with their own personal link. They can open it as many times as they need, save a draft, send a proposal or decline. Their answer shows up on this page for you to confirm.</div>
-    <div class="field"><label>Subject</label><input id="be_subject" value="${esc(subject)}"></div>
-    <div class="field"><label>Message (edit if you like - {LINK} becomes each sub's own link; the contract value is never included)</label><textarea id="be_body" style="min-height:260px;">${esc(bidsEmailText(p, kind))}</textarea></div>
+    <div class="hint" style="margin-bottom:10px;">Nothing is sent or created until you press a button. Each sub gets their own e-mail with their own personal link. They can open it as many times as they need, save a draft, send a proposal or decline. Their answer shows up on this page for you to confirm.</div>
+    <div class="field"><label>Subject</label><input id="be_subject" value="${esc(subject0)}"></div>
+    <div class="field"><label>Message (edit if you like - {NAME} becomes each sub's first name or company, {LINK} becomes each sub's own link; the contract value is never included)</label><textarea id="be_body" style="min-height:300px;">${esc(bidsEmailText(p, kind))}</textarea></div>
     <div id="be_rows">${rows.map(rowHtml).join('')}</div>
-    <div class="modal-actions"><span></span><div class="right"><button class="btn primary" data-b="done" type="button">Done</button></div></div>`;
-  const textFor = r => moneyVal('be_body').split('{LINK}').join(r.url);
+    <div class="hint" id="be_fine" style="margin-top:14px;"></div>
+    <div id="be_msg" style="min-height:18px; font-size:13px; color:var(--status-delayed);"></div>
+    <div style="display:flex; gap:8px; align-items:center; margin-top:10px;"><button class="btn primary" id="be_send" type="button"></button><button class="btn ghost" data-b="done" type="button">Close</button></div>`;
+  openModal('page');
+  const sendBtn = document.getElementById('be_send'), fine = document.getElementById('be_fine'), msg = document.getElementById('be_msg');
+  const todo = () => emailRows().filter(r => !r.sentAt);
+  const refresh = () => {
+    const n = todo().length, all = emailRows().length;
+    if(!canSend || !all){ sendBtn.style.display = 'none'; }
+    else { sendBtn.style.display = ''; sendBtn.disabled = n === 0; sendBtn.textContent = n === 0 ? 'Sent \u2713' : (n > 1 ? `Send to all (${n})` : 'Send email now'); }
+    fine.innerHTML = !canSend ? 'Sending is not available right now. Copy each sub\'s link and send it another way.'
+      : !all ? 'None of these subs has an e-mail on file. Copy their links and reach them another way.'
+      : all === 1 ? `Sends this from <strong>${esc(ms.from || me.email || '')}</strong> to ${esc(emailRows()[0].pe.email)}. Submission info comes here, but any back-and-forth happens in your e-mail.`
+      : `Sends this from <strong>${esc(ms.from || me.email || '')}</strong> to each sub's e-mail on file (${all} of ${rows.length} subs have one). Submission info comes here, but any back-and-forth happens in your e-mail.`;
+  };
+  refresh();
+  // Make the invitation (if it does not exist yet) and its personal link for these rows, only when asked.
+  const ensure = async targets => {
+    const need = targets.filter(r => !r.url); if(!need.length) return true;
+    const fresh = need.filter(r => !r.i);
+    fresh.forEach(r => { r.i = { id: uid('inv'), personId: r.personId, invitedAt: '' }; b.invites.push(r.i); });
+    if(fresh.length){
+      const ok = await saveData();
+      if(!ok){ fresh.forEach(r => { b.invites = b.invites.filter(x => x !== r.i); r.i = null; }); msg.textContent = 'The board could not be saved just now, so nothing was sent. Try again in a moment.'; return false; }
+    }
+    try{
+      const res = await authFetch(`${BACKEND_URL}/api/proposals/links/batch`, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ projectId: pid, items: need.map(r => ({ inviteId: r.i.id, personId: r.personId || '' })) }) });
+      const j = await res.json().catch(() => ({})); if(!res.ok) throw new Error('links');
+      (j.items || []).forEach(it => { const r = need.find(z => z.i && z.i.id === it.inviteId); if(r && it.token) r.url = proposalLinkUrl(it.token); });
+    }catch(e){ msg.textContent = 'The personal links could not be made just now. Check your connection and try again.'; return false; }
+    return need.every(r => r.url);
+  };
+  const markSent = r => { const nowIso = new Date().toISOString(); if(kind === 'reminder') r.i.remindedAt = nowIso; else { if(!r.i.invitedAt) r.i.invitedAt = nowIso; r.i.invitedBy = me.name || ''; } r.sentAt = Date.now(); };
+  const paint = r => { const el = body.querySelector('[data-key="' + r.k + '"]'); if(!el) return; const sn = el.querySelector('.sent-note'), en = el.querySelector('.err-note');
+    sn.style.display = r.sentAt ? 'inline' : 'none'; sn.innerHTML = r.sentAt ? ' &middot; &#10003; E-mailed ' + esc(new Date(r.sentAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })) : '';
+    en.style.display = r.err ? 'inline' : 'none'; en.innerHTML = r.err ? ' &middot; ' + esc(r.err) : ''; };
+  const ERR = { not_approved: 'Google has not finished approving sending for the app yet.', bad_sender: 'Only company e-mail addresses can send from here.', bad_recipient: 'No valid e-mail on file.', too_many: 'Too many e-mails in a short time. Try again later.', not_configured: 'Sending is not set up.', send_failed: 'Google did not accept it.', token_failed: 'Could not get permission from Google.' };
+  sendBtn.onclick = async () => {
+    const targets = todo(); if(!targets.length) return;
+    msg.textContent = ''; sendBtn.disabled = true; const label = sendBtn.textContent; sendBtn.textContent = 'Sending\u2026';
+    if(!await ensure(targets)){ sendBtn.disabled = false; sendBtn.textContent = label; return; }
+    const subj = moneyVal('be_subject'), txt = moneyVal('be_body');
+    let j = {}, ok = false;
+    try{
+      const res = await authFetch(`${BACKEND_URL}/api/proposals/send`, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ projectId: pid, kind, items: targets.map(r => ({ inviteId: r.i.id, subject: subj, text: txt.split('{NAME}').join(firstOf(r)) })) }) });
+      j = await res.json().catch(() => ({})); ok = res.ok;
+      if(!ok) msg.textContent = ERR[j.error] || 'The e-mails did not send. Nothing was recorded.';
+    }catch(e){ msg.textContent = 'Could not reach the server. Nothing was sent.'; }
+    let sent = 0;
+    if(ok) (j.items || []).forEach(it => { const r = targets.find(z => z.i && z.i.id === it.inviteId); if(!r) return; if(it.ok){ markSent(r); r.err = ''; sent++; } else r.err = ERR[it.error] || 'Did not send.'; });
+    if(sent) await saveData();
+    rows.forEach(paint); refresh();
+    if(sent && showToast) showToast({ text: sent === 1 ? 'E-mail sent.' : sent + ' e-mails sent.', force: true });
+    if(targets.length - sent && ok) msg.textContent = (targets.length - sent) + ' did not send. See the red note on each.';
+    if(!sent){ sendBtn.disabled = todo().length === 0; }
+  };
   body.onclick = async ev => {
     const bt = ev.target.closest('[data-b]'); if(!bt) return;
     const a = bt.dataset.b;
     if(a === 'back' || a === 'done'){ bidsCloseModal(); return; }
-    const rowEl = bt.closest('[data-inv]'), r = rowEl && rows.find(z => z.i.id === rowEl.dataset.inv); if(!r) return;
-    const note = () => { const n = rowEl.querySelector('.sent-note'); if(n) n.style.display = 'inline'; };
-    if(a === 'copy-link'){ try{ await navigator.clipboard.writeText(r.url); bt.textContent = 'Copied ✓'; }catch(e){ bt.textContent = 'Copy blocked'; } return; }
-    if(a === 'copy'){ try{ await navigator.clipboard.writeText('Subject: ' + moneyVal('be_subject') + '\n\n' + textFor(r)); bt.textContent = 'Copied ✓ - Marked as Sent'; markSent(r.i); note(); }catch(e){ bt.textContent = 'Copy blocked'; } return; }
-    if(a === 'mail'){
-      markSent(r.i); note();
-      window.open(bidsGmailUrl(r.pe.email, moneyVal('be_subject'), textFor(r)), '_blank');
-      bt.textContent = 'Opened ✓ - Marked as Sent';
+    const rowEl = bt.closest('[data-key]'), r = rowEl && rows.find(z => String(z.k) === rowEl.dataset.key); if(!r) return;
+    if(a === 'copy-link'){
+      bt.disabled = true; if(!await ensure([r])){ bt.disabled = false; return; }
+      try{ await navigator.clipboard.writeText(r.url); bt.textContent = 'Copied \u2713'; }catch(e){ bt.textContent = 'Copy blocked'; } bt.disabled = false;
     }
   };
 }
@@ -9258,27 +9316,25 @@ async function openSubLinkDialog(personId, purpose){
     <div class="hint" style="margin:0 0 10px">The unique link is for this sub and only works for 30 days.</div>
     <div class="field"><label>Link</label><div style="display:flex;gap:6px"><input id="slUrl" readonly value="${esc(j.url)}" style="flex:1"><button class="btn small" id="slCopy" type="button">Copy link</button></div></div>
     <div class="field"><label>Email to ${esc(em.to || '(no email on file)')}</label><input id="slSub" value="${esc(em.subject || '')}"><textarea id="slBody" rows="9" style="margin-top:6px">${esc(em.text || '')}</textarea></div>
-    ${canSend ? `<div class="hint">Sends this from <strong>${esc(ms.from)}</strong> to ${esc(em.to)}. Submission info comes here, but any back-and-forth happens in your email.</div>` : '<div class="hint">Send it from your own email, then press "I sent it myself" so it is recorded in this sub\'s history.</div>'}
+    ${canSend ? `<div class="hint">Sends this from <strong>${esc(ms.from)}</strong> to ${esc(em.to)}. Submission info comes here, but any back-and-forth happens in your email.</div>` : `<div class="hint" style="color:var(--status-delayed)">${em.to ? 'Sending is not available right now. Copy the link above and send it another way.' : 'There is no email on file for this sub. Add one in their record, or copy the link above and send it another way.'}</div>`}
     <div id="slMsg" style="min-height:18px; font-size:13px; color:var(--status-delayed); margin-top:6px;"></div>
-    <div style="display:flex;gap:8px;justify-content:flex-start;align-items:center;flex-wrap:wrap;margin-top:12px">${canSend ? '<button class="btn primary" id="slSend" type="button">Send email now</button>' : ''}<button class="btn ${canSend ? 'small' : 'primary'}" id="slCopyMail" type="button">Copy email text</button><button class="btn small" id="slSent" type="button">I sent it myself</button><button class="btn ghost" id="slClose" type="button">Close</button></div></div>`;
+    <div style="display:flex;gap:8px;justify-content:flex-start;align-items:center;flex-wrap:wrap;margin-top:12px">${canSend ? '<button class="btn primary" id="slSend" type="button">Send email now</button>' : ''}<button class="btn ghost" id="slClose" type="button">Close</button></div></div>`;
   document.body.appendChild(back);
   const q = id => back.querySelector('#' + id), close = () => back.remove();
   q('slClose').onclick = close;
   const copy = async (t, btn, label) => { try{ await navigator.clipboard.writeText(t); }catch(e){ const x = document.createElement('textarea'); x.value = t; document.body.appendChild(x); x.select(); try{ document.execCommand('copy'); }catch(e2){} x.remove(); } const o = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = o; }, 1200); };
   q('slCopy').onclick = () => copy(j.url, q('slCopy'));
-  q('slCopyMail').onclick = () => copy(q('slBody').value, q('slCopyMail'));
   if(q('slSend')) q('slSend').onclick = async () => {
     const b = q('slSend'), msg = q('slMsg'); msg.textContent = ''; b.disabled = true; b.textContent = 'Sending…';
     try{
       const r = await subApi('/' + j.id + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: q('slSub').value, text: q('slBody').value }) }); const x = await r.json().catch(() => ({}));
       if(!r.ok){
-        msg.textContent = ({ not_approved: 'Google has not finished approving sending for the app yet, so nothing was sent. Use "Copy email text" for now.', bad_sender: 'Only company email addresses can send from here. Use "Copy email text" instead.', bad_recipient: 'This sub has no valid email on file. Add one in their record first.', too_many: 'That is a lot of emails in a short time. Please try again later.', expired: 'This link has expired. Close this and make a new one.' })[x.error] || 'The email did not send. Nothing was recorded. Use "Copy email text" instead.';
+        msg.textContent = ({ not_approved: 'Google has not finished approving sending for the app yet, so nothing was sent. Copy the link above and send it another way for now.', bad_sender: 'Only company email addresses can send from here. Copy the link above and send it another way.', bad_recipient: 'This sub has no valid email on file. Add one in their record first.', too_many: 'That is a lot of emails in a short time. Please try again later.', expired: 'This link has expired. Close this and make a new one.' })[x.error] || 'The email did not send. Nothing was recorded. Copy the link above and send it another way.';
         b.disabled = false; b.textContent = 'Send email now'; return;
       }
       close(); const hm = document.getElementById('p_histMount'); if(hm) renderPersonHistory(hm, personId); showToast && showToast({ text: 'Sent to ' + x.to + '. Recorded in the sub\'s history.', force: true });
     }catch(e){ msg.textContent = 'Could not reach the server. Nothing was sent.'; b.disabled = false; b.textContent = 'Send email now'; }
   };
-  q('slSent').onclick = async () => { q('slSent').disabled = true; try{ await subApi('/' + j.id + '/sent', { method: 'POST' }); }catch(e){} close(); const hm = document.getElementById('p_histMount'); if(hm) renderPersonHistory(hm, personId); showToast && showToast({ text: 'Recorded in the sub\'s history.', force: true }); };
 }
 function peopleTable(list){
   if(!list.length) return '<div class="empty">None added yet.</div>';

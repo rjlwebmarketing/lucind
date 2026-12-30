@@ -3,7 +3,7 @@
 // (contract value, pay apps, customer / GC, store number, contacts, project notes, other subs, other proposals,
 // margins) can never reach a sub, no matter what is added to the board later.
 const str = v => (v === null || v === undefined) ? '' : String(v);
-const GRACE_MS = 3 * 24 * 60 * 60 * 1000; // a sub may still submit / change an answer this long after the due date
+const GRACE_MS = 60 * 60 * 1000; // links close one hour after the proposal deadline (we must have our subs locked in by then)
 
 function dueMs(dueAt) { const t = dueAt ? new Date(dueAt).getTime() : NaN; return Number.isFinite(t) ? t : null; }
 
@@ -19,7 +19,7 @@ function infoFor(board, projectId, inviteId, now) {
     requiredSkills: (ph.requiredSkills || []).map(str).filter(Boolean).slice(0, 30)
   }));
   const safe = {
-    name: str(p.name), address: str(p.address), city: str(p.city), state: str(p.state),
+    name: str(p.name).replace(/\s*-\s*LI-\d+\s*$/i, ''), address: str(p.address), city: str(p.city), state: str(p.state),
     plannedStart: str(p.plannedStart).slice(0, 10), plannedEnd: str(p.plannedEnd).slice(0, 10),
     requiredSkills: (p.requiredSkills || []).map(str).filter(Boolean).slice(0, 30),
     crewNeeded: Number.isFinite(Number(p.crewNeeded)) ? Number(p.crewNeeded) : null,

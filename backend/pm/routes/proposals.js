@@ -12,7 +12,7 @@
 //     GET  /api/proposals/pdf?t=TOKEN     -> PDF of the project details
 //
 // Safeguards: the link is derived from a server-side secret (HMAC), so it can be re-sent in a reminder but
-// can't be guessed; it works as many times as the sub likes until the proposal deadline plus a short grace
+// can't be guessed; it works as many times as the sub likes until one hour after the proposal deadline (a small grace)
 // period, or until the invitation is voided; the public endpoints can read nothing except the allowlisted
 // project details (lib/proposalInfo.js — never contract value, customer or contacts); every field is
 // validated; rate-limited per address; and nothing a sub types touches the board until staff confirm it.
@@ -166,6 +166,49 @@ router.post('/links/batch', requireAuth(...STAFF), wrap(async (req, res) => {
     out.push({ inviteId, linkId, token: await tokenFor(linkId) });
   }
   res.json({ items: out });
+}));
+
+// ---- e-mail the invitation / reminder: sent through the company's Google Workspace as the PM who presses send ----
+const gmail = require('../../lib/gmail');
+const emailHtml = require('../../lib/emailHtml');
+const FINE = 'If you decline, just come back here if you change your mind.';
+const appBase = () => process.env.APP_URL || 'https://go.lucasindustrial.us';
+router.post('/send', requireAuth(...STAFF), express.json({ limit: '200kb' }), wrap(async (req, res) => {
+  const b = req.body || {};
+  const projectId = str(b.projectId, 64, false), kind = b.kind === 'reminder' ? 'reminder' : 'invite';
+  const items = Array.isArray(b.items) ? b.items.slice(0, 60) : null;
+  if (!projectId || !items || !items.length) return res.status(400).json({ error: 'bad_request' });
+  if (!gmail.enabled()) return res.status(503).json({ error: 'not_configured' });
+  const board = await loadBoard(), out = [];
+  const people = new Map((board.people || []).filter(x => x && x.id).map(x => [String(x.id), x]));
+  for (const it of items) {
+    const inviteId = str(it && it.inviteId, 64, false), subject = str(it && it.subject, 200, false), text = str(it && it.text, 8000, true);
+    if (!inviteId || !subject || !text || !text.includes('{LINK}')) { out.push({ inviteId, ok: false, error: 'bad_request' }); continue; }
+    if (!hit('rfqsend', String(req.user.id), 80, 60 * 60 * 1000)) { out.push({ inviteId, ok: false, error: 'too_many' }); continue; }
+    if (!infoFor(board, projectId, inviteId, Date.now())) { out.push({ inviteId, ok: false, error: 'no_such_invitation' }); continue; }
+    const [rows] = await pool.query('SELECT id, person_id FROM proposal_links WHERE project_id = ? AND invite_id = ?', [projectId, inviteId]);
+    if (!rows.length) { out.push({ inviteId, ok: false, error: 'no_link' }); continue; }
+    // The only place it goes is the e-mail on that sub's own record (never an address from the request).
+    const pe = people.get(String(rows[0].person_id || '')); const to = pe && String(pe.email || '').trim();
+    if (!to || !EMAIL_RE.test(to)) { out.push({ inviteId, ok: false, error: 'bad_recipient' }); continue; }
+    const token = await tokenFor(Number(rows[0].id)), url = appBase() + '/app/proposal.html?t=' + encodeURIComponent(token), decline = url + '&decline=1';
+    const htmlText = text.split('{LINK}').join(url);
+    // the plain-text version also carries the "can't bid" link, right after the personal link
+    const blocks = htmlText.split(/\n{2,}/), at = blocks.findIndex(x => x.trim() === url);
+    if (at >= 0) blocks.splice(at + (blocks[at + 1] && /^(keep this email|the link works)/i.test(blocks[at + 1]) ? 2 : 1), 0, "Can't bid? Tell us here: " + decline, FINE);
+    try {
+      const r = await gmail.sendAs({ from: req.user.email, fromName: req.user.name, to, subject, text: blocks.join('\n\n'), html: emailHtml.render(htmlText, { button: kind === 'reminder' ? 'View Project & Respond' : 'View Project & Submit Proposal', secondary: { label: 'Can\u2019t Bid', url: decline }, finePrint: FINE }) });
+      out.push({ inviteId, ok: true, to, bcc: r.bcc });
+    } catch (e) {
+      if (!(e instanceof gmail.MailError)) throw e;
+      out.push({ inviteId, ok: false, error: e.code, message: e.message });
+    }
+  }
+  await audit('proposal_email', req, req.auth.role, `${kind}: ${out.filter(x => x.ok).length} sent, ${out.filter(x => !x.ok).length} not sent (project ${projectId})`);
+  res.json({ items: out });
+}));
+router.get('/mail-status', requireAuth(...STAFF), wrap(async (req, res) => {
+  res.json({ enabled: gmail.enabled() && gmail.allowedSender(req.user.email), from: req.user.email });
 }));
 
 router.get('/submissions', requireAuth(...STAFF), wrap(async (req, res) => {

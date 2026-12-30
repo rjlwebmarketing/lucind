@@ -43,6 +43,8 @@
   button{font:inherit; font-size:16px; font-weight:700; border-radius:4px; cursor:pointer; padding:13px 16px;}
   button.primary{width:100%; color:#fff; background:var(--blue); border:0;}
   button.alt{width:100%; color:var(--blue); background:#fff; border:1.5px solid var(--blue); margin-top:10px;}
+  .soft{font-size:12.5px; font-style:italic; color:var(--dim); margin:6px 0 0;}
+  .chips{display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 12px;} button.chip{background:#fff; border:1px solid var(--line,#c3cbd1); color:inherit; border-radius:999px; padding:9px 14px; font-size:14px; font-weight:600; width:auto; margin:0;} button.chip.on{background:var(--accent,#0a3fb0); border-color:var(--accent,#0a3fb0); color:#fff;}
   button.link{background:none; border:0; color:var(--dim); font-size:14px; font-weight:600; text-decoration:underline; padding:10px 0; width:100%; margin-top:6px;}
   button[disabled]{opacity:.6; cursor:default;}
   a.dl{display:inline-block; margin-top:10px; padding:11px 14px; border:1.5px solid var(--blue); border-radius:4px; color:var(--blue); font-weight:700; text-decoration:none; font-size:14px;}
@@ -120,6 +122,7 @@ function detailsCard(){
     el('h1', { text: p.name }),
     el('p', { class: 'lead', text: 'Lucas Industrial is asking for your proposal on this project.' }),
     el('dl', { class: 'facts' }, rows.map(r => [el('dt', { text: r[0] }), el('dd', { text: r[1] })])),
+    el('p', { class: 'soft', text: 'As always, dates are soft landings.' }),
     (p.phases || []).length ? el('div', {}, el('h2', { text: 'Phases', style: 'margin-top:14px;' }),
       el('table', {}, el('thead', {}, el('tr', {}, ['Phase', 'Start', 'Finish', 'Skills'].map(h => el('th', { text: h })))),
         el('tbody', {}, p.phases.map(ph => el('tr', {}, el('td', { text: 'Phase ' + ph.number }), el('td', { text: fmtDay(ph.plannedStart) || 'TBD' }), el('td', { text: fmtDay(ph.plannedEnd) || 'TBD' }), el('td', { text: (ph.requiredSkills || []).join(', ') })))))) : null,
@@ -136,15 +139,15 @@ function render(){
   const parts = [];
 
   if(mine && mine.status === 'submitted') parts.push(el('div', { class: 'banner good', text: '✓ Your proposal was sent on ' + fmtWhen(mine.submittedAt) + '. You can change it and send it again until the deadline.' }));
-  else if(mine && mine.status === 'declined') parts.push(el('div', { class: 'banner', text: 'You told us you are not able to bid on this project. If that changes, you can still send a proposal below' + (closed ? '' : '.') }));
+  else if(mine && mine.status === 'declined') parts.push(el('div', { class: 'banner', text: 'You told us you can’t bid on this project.' + (closed ? '' : ' Changed your mind? You can still send a proposal below' + (p.dueAt ? ' until ' + fmtDue(p.dueAt) + '.' : '.')) }));
   else if(mine && mine.status === 'draft') parts.push(el('div', { class: 'banner', text: 'Your draft was saved ' + fmtWhen(mine.updatedAt) + '. Nothing has been sent to us yet.' }));
-  else if(info.pastDue && !closed) parts.push(el('div', { class: 'banner bad', text: 'The deadline has passed. You can still send your proposal for a short time, but please contact us first.' }));
+  else if(info.pastDue && !closed) parts.push(el('div', { class: 'banner bad', text: 'The deadline has passed. This link closes one hour after the deadline, so send your proposal now or contact us.' }));
   if(mine && mine.data && mine.data.draft && mine.status !== 'draft') parts.push(el('div', { class: 'banner', text: 'Showing your unsent changes. The proposal we have on file is the one sent ' + fmtWhen(mine.submittedAt) + '.' }));
 
   parts.push(detailsCard());
 
   if(closed){
-    const why = { past_due: 'The deadline for this request has passed, so we are no longer taking changes here.', awarded: 'This project has been awarded.', project_done: 'This project is complete.' }[closed] || 'This request is closed.';
+    const why = { past_due: 'The deadline for this request has passed, so this link is now closed. Reach out to us if you still want to be considered.', awarded: 'This project has been awarded.', project_done: 'This project is complete.' }[closed] || 'This request is closed.';
     parts.push(card(el('h2', { text: 'Closed' }), el('p', { class: 'lead', text: why + ' If you need anything, please contact Lucas Industrial.' })));
     return show(...parts);
   }
@@ -227,25 +230,33 @@ function render(){
     if(res.ok){ okNote.textContent = '✓ Draft saved. Come back to this same link any time.'; okNote.hidden = false; okNote.scrollIntoView({ block: 'center' }); return; }
     showErr(res, body);
   }));
-  declineBtn.addEventListener('click', () => {
-    const reason = el('textarea', { maxlength: '1000', placeholder: 'Optional: a short reason (schedule, location, scope…)' });
-    reason.value = mine && mine.status === 'declined' ? (mine.data.reason || '') : '';
+  const openDecline = () => {
+    const REASONS = ['Can’t make the dates', 'Too busy right now', 'Not a fit for us', 'Other'];
+    let chosen = '';
+    const note = el('textarea', { maxlength: '900', placeholder: 'Add a note (optional)' });
+    const prior = mine && mine.status === 'declined' ? (mine.data.reason || '') : '';
+    note.value = prior;
+    const chips = el('div', { class: 'chips' }, REASONS.map(t => { const c = el('button', { class: 'chip', type: 'button', text: t }); c.addEventListener('click', () => { chosen = chosen === t ? '' : t; chips.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x.textContent === chosen)); }); return c; }));
     const err = el('div', { class: 'err', hidden: '' });
-    const go = el('button', { class: 'primary', type: 'button', text: 'Send: we can’t bid' });
-    const back = el('button', { class: 'link', type: 'button', text: 'Back to my proposal' });
+    const go = el('button', { class: 'primary', type: 'button', text: 'Confirm: we can’t bid' });
+    const back = el('button', { class: 'link', type: 'button', text: 'Changed your mind? Open the full project page' });
     go.addEventListener('click', async () => { go.disabled = true; try {
-      const { res, body } = await post('/api/proposals/decline', { reason: reason.value });
-      if(res.ok) return message('Thanks for letting us know', 'We have noted that you can’t bid on this project. If anything changes, reopen this same link and send a proposal before the deadline.', true);
+      const reason = (chosen ? chosen + (note.value.trim() ? ' - ' : '') : '') + note.value.trim();
+      const { res, body } = await post('/api/proposals/decline', { reason: reason.slice(0, 1000) });
+      if(res.ok) return message('Thanks for letting us know', 'We have noted that you can’t bid on ' + info.project.name + '. This link stays open ' + (info.project.dueAt ? 'until ' + fmtDue(info.project.dueAt) : 'for now') + '. If you change your mind, just come back to the email and use the blue button.', true);
       if(res.status === 410) return start();
-      err.textContent = body.message || 'Something went wrong. Please try again.'; err.hidden = false;
-    } catch(e){ err.textContent = 'We couldn’t reach the server. Please try again.'; err.hidden = false; } go.disabled = false; });
+      err.textContent = body.message || 'Something went wrong. Try again.'; err.hidden = false;
+    } catch(e){ err.textContent = 'We couldn’t reach the server. Try again.'; err.hidden = false; } go.disabled = false; });
     back.addEventListener('click', () => render());
-    show(card(el('h1', { text: 'Not able to bid?' }), el('p', { class: 'lead', text: 'No problem — just let us know so we can plan around it. You can change your mind later with this same link.' }), reason, err, el('div', { style: 'height:12px;' }), go, back));
-  });
+    show(card(el('h1', { text: 'Can’t bid on this one?' }), el('p', { class: 'lead', text: info.project.name + '. Thanks for letting us know. Pick a reason if you like, then confirm. You can change your mind later with this same link.' }), chips, note, err, el('div', { style: 'height:12px;' }), go, back));
+  };
+  declineBtn.addEventListener('click', openDecline);
 
   parts.push(card(form));
   show(...parts);
+  if(!autoDeclineDone && /[?&]decline=1(&|$)/.test(location.search) && !closed && !(mine && mine.status === 'submitted')){ autoDeclineDone = true; openDecline(); }
 }
+let autoDeclineDone = false;
 start();
 </script>
 </body>

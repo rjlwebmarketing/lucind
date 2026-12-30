@@ -184,31 +184,9 @@ const baseUrl = () => process.env.APP_URL || 'https://go.lucasindustrial.us';
 
 
 // ---- The email: plain text is what the PM sees and edits; the branded HTML copy is built from that same text ----
-const escH = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const URL_ONLY = /^https?:\/\/[^\s<>"]+$/;
-const BUTTON_LABEL = asked => asked === 'new onboard info' ? 'Complete your profile' : asked === 'certificate of insurance' ? 'Upload your new certificate' : 'Update your profile';
-function renderEmailHtml(text, button){
-  const blocks = String(text || '').replace(/\r/g, '').trim().split(/\n{2,}/).map(b => b.trim()).filter(Boolean);
-  const P = 'margin:0 0 14px;font-size:15px;line-height:1.6;color:#1f2a33';
-  let out = '', sig = null;
-  const last = blocks.length - 1;
-  if(blocks.length > 3 && !URL_ONLY.test(blocks[last]) && blocks[last].split('\n').length >= 2 && !/:$/.test(blocks[last].split('\n')[0])) sig = blocks.pop();
-  for(let i = 0; i < blocks.length; i++){
-    const b = blocks[i];
-    if(URL_ONLY.test(b)){
-      const note = blocks[i + 1] && /^the link works/i.test(blocks[i + 1]) ? blocks[++i] : '';
-      out += '<p style="margin:4px 0 16px"><a href="' + escH(b) + '" style="display:inline-block;background:#0a3fb0;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;border-radius:8px;padding:12px 22px">' + escH(button) + '</a></p>'
-        + '<p style="margin:0 0 16px;font-size:12.5px;line-height:1.6;color:#6b7780">Or copy this link into your browser:<br><a href="' + escH(b) + '" style="color:#6b7780">' + escH(b) + '</a>' + (note ? '<br>' + escH(note) : '') + '</p>';
-    }else out += '<p style="' + P + '">' + escH(b).replace(/\n/g, '<br>') + '</p>';
-  }
-  if(sig){ const L = sig.split('\n'); out += '<div style="border-top:1px solid #e6e9ec;margin-top:6px;padding-top:12px;font-size:13px;line-height:1.55;color:#1f2a33"><b>' + escH(L[0]) + '</b>' + (L.length > 1 ? '<br><span style="color:#6b7780">' + L.slice(1).map(escH).join('<br>') + '</span>' : '') + '</div>'; }
-  const logo = baseUrl() + '/logo-full.png';
-  return '<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f3f5f7">'
-    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f5f7"><tr><td align="center" style="padding:20px 12px">'
-    + '<table role="presentation" width="520" cellpadding="0" cellspacing="0" style="width:100%;max-width:520px;background:#ffffff;border:1px solid #e1e6ea;border-radius:10px;font-family:Arial,Helvetica,sans-serif">'
-    + '<tr><td style="padding:16px 22px;border-bottom:4px solid #ffdc4b"><img src="' + escH(logo) + '" alt="Lucas Industrial" height="40" style="display:block;height:40px;width:auto;border:0"></td></tr>'
-    + '<tr><td style="padding:22px">' + out + '</td></tr></table></td></tr></table></body></html>';
-}
+const emailHtml = require('../lib/emailHtml');
+const BUTTON_LABEL = asked => asked === 'new onboard info' ? 'Complete Your Profile' : asked === 'certificate of insurance' ? 'Upload Your New Certificate' : 'Update Your Profile';
+const renderEmailHtml = (text, button) => emailHtml.render(text, { button });
 function reachLine(user){ return 'Reach out if you run into issues.' + (user.phone ? ' ' + user.phone : ''); }
 function sigBlock(user){ return user.name + '\nLucas Industrial\n' + (user.phone ? user.phone + ' · ' : '') + user.email; }
 // What a link asks the sub for, in words: the same rules the sub's page uses for "Add What We Need".
