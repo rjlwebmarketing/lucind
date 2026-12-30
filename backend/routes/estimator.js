@@ -597,7 +597,7 @@ async function latestRun(bidId){
   }
   return run;
 }
-const AI_MSG = { ai_not_configured: 'Estimator AI is not set up on the server yet (the Anthropic key is missing).', no_documents: 'There is nothing the AI can read yet. Add the GC email and the plan set (PDF) to the bid\'s files.', ai_too_long: 'The draft was too long for one pass. Try with fewer documents.', ai_bad_answer: 'The AI answer could not be read. Try again.' };
+const AI_MSG = { ai_not_configured: 'The Estimator AI isn\'t available right now. Please let Rob know.', no_documents: 'There is nothing the AI can read yet. Add the GC email and the plan set (PDF) to the bid\'s files.', ai_too_long: 'The draft was too long for one pass. Try with fewer documents.', ai_bad_answer: 'The AI answer could not be read. Try again.' };
 async function runAiJob(runId, bidId, user){
   try{
     const out = await estAi.draftForBid(bidId, stage => pool.query('UPDATE est_ai_runs SET stage = ? WHERE id = ?', [stage, runId]).catch(() => {}));
@@ -606,9 +606,9 @@ async function runAiJob(runId, bidId, user){
     await audit(user, 'estimator.ai_draft', 'bid', bidId, { run: runId, lines: out.draft.lines.length, model: out.model }, null);
   }catch(e){
     const code = e.code || (e.status === 401 ? 'ai_key_rejected' : e.status === 404 ? 'ai_model_not_found' : e.status === 429 ? 'ai_busy' : e.status === 413 ? 'ai_too_big' : 'ai_failed');
-    const msg = AI_MSG[code] || (code === 'ai_key_rejected' ? 'The Anthropic key was rejected.' : code === 'ai_model_not_found' ? 'The AI model name is not available to this key (' + estAi.modelName() + '). Set AI_ESTIMATOR_MODEL on the server.' : code === 'ai_busy' ? 'The AI service is busy. Try again in a minute.' : code === 'ai_too_big' ? 'The documents together are too large for the AI. Try with fewer or smaller files.' : 'The AI could not finish (' + String(e.message || 'error').slice(0, 200) + ').');
+    const msg = AI_MSG[code] || (code === 'ai_key_rejected' ? 'The Estimator AI isn\'t available right now. Please let Rob know.' : code === 'ai_model_not_found' ? 'The Estimator AI isn\'t available right now. Please let Rob know.' : code === 'ai_busy' ? 'The AI service is busy. Try again in a minute.' : code === 'ai_too_big' ? 'The documents together are too large for the AI. Try with fewer or smaller files.' : 'The AI could not finish this one. Please try again, and let Rob know if it keeps happening.');
     console.error('[estimator-ai]', code, e.message);
-    await pool.query("UPDATE est_ai_runs SET status = 'failed', stage = NULL, finished_at = ?, error_code = ?, error_msg = ? WHERE id = ?", [Date.now(), code, msg.slice(0, 500), runId]).catch(() => {});
+    await pool.query("UPDATE est_ai_runs SET status = 'failed', stage = NULL, finished_at = ?, error_code = ?, error_msg = ? WHERE id = ?", [Date.now(), code, (msg + ' Please take a screenshot of this and send it to Rob. (Code ' + code + ', run ' + runId + ')').slice(0, 500), runId]).catch(() => {});
   }
 }
 router.post('/bids/:id/ai-draft', W, bidGuard, wrap(async (req, res) => {
