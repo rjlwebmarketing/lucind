@@ -78,6 +78,16 @@ h1{text-transform:capitalize}
   .tog.sm{padding:6px 10px; font-size:12px;} .tog input{position:absolute; opacity:0; width:0; height:0;}
   .tog:has(input:checked){background:#E8F5E9; border-color:#55ABAB; color:#2F7F7F;} .tog:has(input:focus-visible){outline:2px solid var(--blue);}
   .sbtn{background:#EAF0F0; border:1px solid var(--line); color:var(--text); padding:7px 13px; border-radius:10px; font:inherit; font-size:13px; font-weight:600; cursor:pointer;}
+  .step{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:12px;}
+  .step .sh{display:flex; align-items:center; gap:10px; margin-bottom:10px; list-style:none; cursor:default;} .step .st{flex:1; font-size:15.5px; font-weight:700;}
+  .step .num{width:26px; height:26px; border-radius:50%; background:var(--blue); color:#fff; font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; flex:none;} .step .num.done{background:var(--ok);}
+  .step .tag{font-size:10px; font-weight:800; border-radius:99px; padding:2px 9px; background:#FFE9B0; color:#7A5D00; text-transform:uppercase; white-space:nowrap;} .step .tag.g{background:#D9F0E0; color:#1D6A33;}
+  .step.bad{border-color:var(--err); box-shadow:0 0 0 2px #F8D4D6;} .step.bad .num{background:var(--err);} .step.bad .tag{background:#F8D4D6; color:var(--err);}
+  details.step.have > summary{cursor:pointer; margin-bottom:0;} details.step.have[open] > summary{margin-bottom:12px;} details.step.have > summary::-webkit-details-marker{display:none;}
+  .step .sum{font-size:12px; font-weight:400; color:var(--dim); margin-top:2px;} .step .edit{font-size:12px; font-weight:700; color:var(--blue);} details.step.have[open] .edit{display:none;}
+  .step .pc{border:0; padding:0; margin:0 0 12px;} .step .acc, .step .ssn{margin-bottom:12px;}
+  .req{color:var(--err); font-size:12.5px; font-weight:700; margin:-4px 0 12px;} .topbar{background:var(--err); color:#fff; border-radius:10px; padding:11px 14px; font-size:13px; font-weight:700; margin-bottom:14px;}
+  .skipw9{display:flex; gap:8px; align-items:flex-start; font-size:13px; color:var(--dim); margin:2px 0 4px; cursor:pointer;} .skipw9 input{margin-top:3px; width:auto;}
   .acc{background:#F3F8F8; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:13px; color:var(--dim); margin-bottom:10px;}
   .ssn{background:#FFF6D6; border:1px solid #F0DC8A; border-radius:8px; padding:10px 12px; font-size:13px; color:#7A5D00; margin-bottom:14px;}
   .up{border:1px dashed #9FB3B3; border-radius:10px; padding:12px; margin-bottom:10px; background:#FBFCFC;}
@@ -116,10 +126,10 @@ function el(tag, attrs, ...kids){
 }
 function show(...nodes){ root.replaceChildren(...nodes); window.scrollTo(0, 0); }
 
-function message(title, text, tick){
+function message(title, text, tick, plain){
   show(el('div', { class: 'center' },
     tick ? el('div', { class: 'tick', text: '✓' }) : null,
-    el('h1', { text: title }),
+    el('h1', { text: title, style: plain ? 'text-transform:none' : '' }),
     el('p', { class: 'lead', text })));
 }
 
@@ -132,23 +142,23 @@ async function api(path, opts){
 
 const SUBAPI = ((window.GO_CONFIG && GO_CONFIG.API) || '') + '/api/sub-links/public';
 async function start(){
-  if(!token){ return message('This link is missing something', 'Please use the full link you were sent, or ask us to send a new one.'); }
+  if(!token){ return message('This link is missing something', 'Use the full link you were sent, or ask us to send a new one.'); }
   // A link a Project Manager sent to a subcontractor (documents + details). Anything else falls back to the older profile link below.
   try{
     const r = await fetch(SUBAPI + '/form?t=' + encodeURIComponent(token)); let body = {}; try{ body = await r.json(); }catch(e){}
     if(r.ok) return renderSub(body);
-    if(r.status === 410) return message('This link has expired', 'Please ask us to send you a new one.');
-    if(r.status === 429) return message('Too many tries', 'Please wait a little while and try again.');
-  }catch(e){ return message("We couldn't load the page", 'Please check your connection and try again in a moment.'); }
+    if(r.status === 410) return message('This link has expired', 'Ask us to send you a new one.');
+    if(r.status === 429) return message('Too many tries', 'Wait a little while and try again.');
+  }catch(e){ return message("We couldn't load the page", 'Check your connection and try again in a moment.'); }
   let out;
   try { out = await api('/api/intake/form?t=' + encodeURIComponent(token)); }
-  catch(e){ return message("We couldn't load the form", 'Please check your connection and try again in a moment.'); }
+  catch(e){ return message("We couldn't load the form", 'Check your connection and try again in a moment.'); }
   const { res, body } = out;
-  if(res.status === 404) return message("This link isn't valid", 'Please use the full link you were sent, or ask us to send a new one.');
+  if(res.status === 404) return message("This link isn't valid", 'Use the full link you were sent, or ask us to send a new one.');
   if(res.status === 410 && body.error === 'link_used') return message('Already received', 'This profile link has already been used — thank you! If something needs to change, just let us know.', true);
-  if(res.status === 410) return message('This link has expired', 'Please ask us to send you a new one.');
-  if(res.status === 429) return message('Too many tries', 'Please wait a little while and try again.');
-  if(!res.ok) return message("We couldn't load the form", 'Please try again in a moment.');
+  if(res.status === 410) return message('This link has expired', 'Ask us to send you a new one.');
+  if(res.status === 429) return message('Too many tries', 'Wait a little while and try again.');
+  if(!res.ok) return message("We couldn't load the form", 'Try again in a moment.');
   kind = body.kind;
   render(body.nameHint || '', body.skills || []);
 }
@@ -280,12 +290,12 @@ function renderSub(f){
   // ---- documents ----
   const MB = 12 * 1048576, extOf = n => (String(n).split('.').pop() || '').toLowerCase();
   const reject = (j, file) => {
-    if(j.error === 'w9_has_ssn') return 'We did not keep this file. This W-9 shows a Social Security number, and we never take those here. If you have an EIN, please send a W-9 that shows it. If you only have an SSN, please call or email ' + from + '.';
-    if(j.error === 'pdf_or_photo_only') return 'That file type is not accepted' + (file && extOf(file.name) ? ' (.' + extOf(file.name).slice(0, 8) + ')' : '') + '. Please send a PDF or a photo (JPG, PNG or HEIC).';
+    if(j.error === 'w9_has_ssn') return 'We did not keep this file. This W-9 shows a Social Security number, and we never take those here. If you have an EIN, send a W-9 that shows it. If you only have an SSN, call or email ' + from + '.';
+    if(j.error === 'pdf_or_photo_only') return 'That file type is not accepted' + (file && extOf(file.name) ? ' (.' + extOf(file.name).slice(0, 8) + ')' : '') + '. Send a PDF or a photo (JPG, PNG or HEIC).';
     if(j.error === 'file_too_big') return 'That file is over 12 MB. A PDF scan or a photo at lower quality will be smaller.';
-    if(j.error === 'empty_file') return 'That file looks damaged or empty. Please try again or choose another one.';
-    if(j.error === 'too_many_uploads' || j.error === 'too_many_requests') return 'Too many uploads from this link right now. Please try again later, or call or email ' + from + '.';
-    return 'That upload did not go through. Please try again, or choose another file.';
+    if(j.error === 'empty_file') return 'That file looks damaged or empty. Try again or choose another one.';
+    if(j.error === 'too_many_uploads' || j.error === 'too_many_requests') return 'Too many uploads from this link right now. Try again later, or call or email ' + from + '.';
+    return 'That upload did not go through. Try again, or choose another file.';
   };
   const fmt = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   const status = {
@@ -310,8 +320,8 @@ function renderSub(f){
         const r = await fetch(SUBAPI + '/doc?t=' + encodeURIComponent(token) + '&kind=' + key + '&name=' + encodeURIComponent(file.name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
         const j = await r.json().catch(() => ({}));
         if(!r.ok) oops(reject(j.error ? j : { error: r.status === 429 ? 'too_many_uploads' : r.status === 413 ? 'file_too_big' : r.status === 415 ? 'pdf_or_photo_only' : '' }, file));
-        else{ docs[key].has = true; draw(); confirmStep(key, j); }
-      }catch(e){ oops("We couldn't reach the server. Please check your connection and try again."); }
+        else{ docs[key].has = true; draw(); confirmStep(key, j); window.__docChanged && window.__docChanged(); }
+      }catch(e){ oops("We couldn't reach the server. Check your connection and try again."); }
       btn.disabled = false; btn.textContent = 'Upload a newer one'; pick.value = '';
     };
     function done(msg){ body.replaceChildren(el('div', { class: 'ok' }, msg + ' Press "Save changes" when you are finished so ' + from + ' is told.')); }
@@ -321,16 +331,16 @@ function renderSub(f){
         const d = el('input', { type: 'date' }); const ok = el('button', { type: 'button', class: 'up small', text: 'That is right' });
         if(j.read && j.read.expires) d.value = j.read.expires;
         pending.coi = true;
-        body.append(el('div', { class: 'read' }, j.read && j.read.expires ? 'We read the expiration date as: ' : 'Please enter the expiration date shown on your certificate: ', d, ok, j.read && j.read.policies && j.read.policies.length > 1 ? el('div', { class: 'hint', text: 'This is the earliest date among your policies (' + j.read.policies.map(p => (p.type || 'policy') + ' ' + p.expires).join(', ') + ').' }) : null));
-        ok.onclick = async () => { if(!d.value){ say('Please choose the expiration date.'); return; } say(''); ok.disabled = true; const r = await fetch(SUBAPI + '/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, kind: 'coi', expires: d.value }) }); if(r.ok){ delete pending.coi; docs.coi.expires = d.value; docs.coi.has = true; done('✓ Saved.'); draw(); } else { ok.disabled = false; say('We could not save that date. Please check it and try again.'); } };
+        body.append(el('div', { class: 'read' }, j.read && j.read.expires ? 'We read the expiration date as: ' : 'Enter the expiration date shown on your certificate: ', d, ok, j.read && j.read.policies && j.read.policies.length > 1 ? el('div', { class: 'hint', text: 'This is the earliest date among your policies (' + j.read.policies.map(p => (p.type || 'policy') + ' ' + p.expires).join(', ') + ').' }) : null));
+        ok.onclick = async () => { if(!d.value){ say('Choose the expiration date.'); return; } say(''); ok.disabled = true; const r = await fetch(SUBAPI + '/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, kind: 'coi', expires: d.value }) }); if(r.ok){ delete pending.coi; docs.coi.expires = d.value; docs.coi.has = true; done('✓ Saved.'); draw(); } else { ok.disabled = false; say('We could not save that date. Check it and try again.'); } };
       }
       if(k === 'w9'){
         const ein = el('input', { type: 'text', maxlength: 10, placeholder: '12-3456789', inputmode: 'numeric' }); const ok = el('button', { type: 'button', class: 'up small', text: 'Save' });
         pending.w9 = true;
         const found = j.read && j.read.ein;
-        const save = async useRead => { say(''); const r = await fetch(SUBAPI + '/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, kind: 'w9', ein: useRead ? undefined : ein.value, useRead }) }); const x = await r.json().catch(() => ({})); if(r.ok){ delete pending.w9; done('✓ EIN saved.'); } else say(x.message || 'Please enter your EIN like 12-3456789 (not a Social Security number).'); };
+        const save = async useRead => { say(''); const r = await fetch(SUBAPI + '/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, kind: 'w9', ein: useRead ? undefined : ein.value, useRead }) }); const x = await r.json().catch(() => ({})); if(r.ok){ delete pending.w9; done('✓ EIN saved.'); } else say(x.message || 'Enter your EIN like 12-3456789 (not a Social Security number).'); };
         if(found){ const yes = el('button', { type: 'button', class: 'up small', text: 'That is right' }); yes.onclick = () => save(true); const no = el('button', { type: 'button', class: 'up small ghost', text: 'Change it' }); no.onclick = () => { body.replaceChildren(el('div', { class: 'read' }, 'EIN: ', ein, ok)); }; body.append(el('div', { class: 'read' }, 'We found EIN ' + found + '. ', yes, ' ', no)); }
-        else body.append(el('div', { class: 'read' }, 'Please enter your EIN (not a Social Security number): ', ein, ok));
+        else body.append(el('div', { class: 'read' }, 'Enter your EIN (not a Social Security number): ', ein, ok));
         ok.onclick = () => save(false);
       }
       if(k === 'license'){ done('✓ Received.'); }
@@ -340,55 +350,128 @@ function renderSub(f){
     return el('div', { class: 'up' }, el('b', { text: title }), el('div', { class: 'hint', text: hint }), st, btn, body, note, pick);
   }
   const DOCS = [['license', 'Business license', 'Your contractor or business license.'], ['w9', 'W-9', 'Your signed IRS Form W-9, showing your EIN.'], ['coi', 'Certificate of insurance (COI)', 'The certificate from your insurance agent. We read the expiration date for you to confirm.']];
-  const accept = () => el('div', { class: 'acc' }, el('b', { text: 'We can take: ' }), 'PDF, JPG, PNG or HEIC, up to 12 MB per file, one file per box. Please send the whole page, flat and readable.');
-  const ssn = () => el('div', { class: 'ssn' }, el('b', { text: 'Please do not send Social Security numbers' }), ', in a file or in any box on this page. Use your business EIN. If you are a sole proprietor and only have an SSN, skip the W-9 here and call or email ' + from + ' instead.');
+  const accept = () => el('div', { class: 'acc' }, el('b', { text: 'We can take: ' }), 'PDF, JPG, PNG or HEIC, up to 12 MB per file, one file per box. Send the whole page, flat and readable.');
+  const ssn = w9 => el('div', { class: 'ssn' }, el('b', { text: 'Do not send Social Security numbers' }), ', in a file or in any box on this page. Use your business EIN.' + (w9 ? ' If you are a sole proprietor and only have an SSN, check the box under the W-9 and call or email ' + from + ' instead.' : ''));
 
-  // ---- assemble ----
-  const topParts = [];
-  if(!needKeys.length) topParts.push(el('section', { class: 'pc ok-card' }, el('b', { class: 'g', text: '✓ You are all set.' }), el('div', { class: 'hint', text: 'Nothing is needed right now. Check below and change anything that is out of date.' })));
-  if(anyUpload) topParts.push(accept(), ssn());
-  if(need.details) topParts.push(detailsCard());
-  if(need.skills) topParts.push(skillsCard());
-  if(need.states) topParts.push(statesCard());
+  // ---- steps: 1. company information, 2. documents, then Save and finish ----
+  const skipW9 = el('input', { type: 'checkbox' });
+  const skipRow = el('label', { class: 'skipw9' }, skipW9, ' I am a sole proprietor and only have an SSN. I will call or email ' + from + ' about my W-9.');
+  const val = k => String((inputs[k] && inputs[k].value) || '').trim();
+  const anyOn = boxes => boxes.some(l => l.querySelector('input').checked);
+  const stillNeed = () => {
+    const o = {}, miss = [];
+    [['name', 'company name'], ['contactName', 'contact name'], ['phone', 'phone'], ['email', 'email'], ['address', 'home base / address']].forEach(p => { if(!val(p[0])) miss.push(p[1]); });
+    if(miss.length) o.details = miss;
+    const sm = []; if((f.skills || []).length && !anyOn(skillBoxes)) sm.push('at least one skillset'); if(!anyOn(stateBoxes)) sm.push('at least one licensed state');
+    if(sm.length) o.skills = sm;
+    if(!docs.license.has) o.license = true;
+    if(!docs.w9.has && !skipW9.checked) o.w9 = true;
+    const l = daysLeft(docs.coi.expires); if(!docs.coi.has || l == null || l <= 30) o.coi = true;
+    return o;
+  };
+  const reqMsg = () => el('div', { class: 'req', hidden: '' });
+  const mDetails = reqMsg(), mSkills = reqMsg(), mDoc = { license: reqMsg(), w9: reqMsg(), coi: reqMsg() };
+  const stepCard = (n, title) => { const num = el('div', { class: 'num', text: String(n) }), tag = el('span', { class: 'tag', text: 'To do' }); const box = el('section', { class: 'step' }, el('div', { class: 'sh' }, num, el('div', { class: 'st', text: title }), tag)); return { box, num, tag }; };
+  const company = need.details || need.skills || need.states;
   const needDocs = DOCS.filter(d => need[d[0]]);
-  if(needDocs.length) topParts.push(el('section', { class: 'pc' }, el('h4', { text: 'Documents' }), ...needDocs.map(d => docCard(d[0], d[1], d[2], false))));
+  let n = 0, s1 = null, s2 = null;
+  const topParts = [];
+  if(company){
+    s1 = stepCard(++n, 'Fill in your company information');
+    s1.box.append(detailsCard(), mDetails);
+    if((f.skills || []).length) s1.box.append(skillsCard());
+    s1.box.append(statesCard(), mSkills);
+    topParts.push(s1.box);
+  }
+  if(anyUpload){
+    s2 = stepCard(++n, 'Upload required documents');
+    s2.box.append(accept(), ssn(need.w9));
+    needDocs.forEach(d => { s2.box.append(docCard(d[0], d[1], d[2], false), mDoc[d[0]]); if(d[0] === 'w9') s2.box.append(skipRow); });
+    topParts.push(s2.box);
+  }
+  const onDocs = () => {};
+  const updTags = () => {
+    const s = stillNeed();
+    if(s1){ const left = !!(s.details || s.skills); s1.tag.textContent = left ? 'To do' : 'Done'; s1.tag.className = 'tag' + (left ? '' : ' g'); s1.num.className = 'num' + (left ? '' : ' done'); s1.num.textContent = left ? '1' : '✓'; }
+    if(s2){ const c = needDocs.filter(d => s[d[0]]).length; s2.tag.textContent = c ? c + ' to go' : 'Done'; s2.tag.className = 'tag' + (c ? '' : ' g'); s2.num.className = 'num' + (c ? '' : ' done'); s2.num.textContent = c ? String(s1 ? 2 : 1) : '✓'; }
+  };
+  window.__docChanged = updTags; root.addEventListener('input', updTags); root.addEventListener('change', updTags);
 
+  // ---- what we have on file (tap to open and edit) ----
+  const accordion = (title, summary, kids) => el('details', { class: 'step have' }, el('summary', { class: 'sh' }, el('div', { class: 'num done', text: '✓' }), el('div', { class: 'st' }, title, el('div', { class: 'sum', text: summary })), el('span', { class: 'tag g', text: 'On file' }), el('span', { class: 'edit', text: 'Edit' })), ...kids);
   const haveParts = [];
-  if(!need.details) haveParts.push(detailsCard());
-  if(!need.skills && (f.skills || []).length) haveParts.push(skillsCard());
-  if(!need.states) haveParts.push(statesCard());
-  const haveDocs = DOCS.filter(d => docs[d[0]].has);
-  if(haveDocs.length) haveParts.push(el('section', { class: 'pc' }, el('h4', { text: 'Compliance' }), ...haveDocs.map(d => docCard(d[0], d[1], d[2], true)), el('div', { class: 'hint', text: 'Compliance only changes when you upload a newer document. PDF, JPG, PNG or HEIC, up to 12 MB. Please do not send Social Security numbers.' })));
+  let accDetails = null, accSkills = null;
+  if(!company){
+    const place = [sub.city, sub.state].filter(Boolean).join(', ');
+    accDetails = accordion('Company information', [sub.name, sub.contactName, sub.phone, place].filter(Boolean).join(' · '), [detailsCard(), mDetails]);
+    haveParts.push(accDetails);
+    const skl = (f.skills || []).length ? (sub.skills || []) : [];
+    const ssum = (skl.length ? skl.slice(0, 3).join(', ') + (skl.length > 3 ? ' +' + (skl.length - 3) + ' more' : '') : '') + ((skl.length && (sub.licStates || []).length) ? ' · ' : '') + ((sub.licStates || []).length ? (sub.licStates || []).join(', ') : '');
+    accSkills = accordion((f.skills || []).length ? 'Skillsets and licensed states' : 'Licensed states', ssum, [...((f.skills || []).length ? [skillsCard()] : []), statesCard(), mSkills]);
+    haveParts.push(accSkills);
+  }
+  const haveDocs = DOCS.filter(d => docs[d[0]].has && !need[d[0]]);
+  if(haveDocs.length) haveParts.push(el('section', { class: 'pc' }, el('h4', { text: 'Documents' }), ...haveDocs.map(d => docCard(d[0], d[1], d[2], true)), el('div', { class: 'hint', text: 'Documents only change when you upload a newer one. PDF, JPG, PNG or HEIC, up to 12 MB. Do not send Social Security numbers.' })));
 
-  const save = el('button', { class: 'sp-save', type: 'button', text: 'Save changes' });
+  // ---- finish ----
+  const topbar = el('div', { class: 'topbar', hidden: '' });
+  const flag = () => {
+    const s = stillNeed(), keys = Object.keys(s);
+    topbar.hidden = !keys.length; [s1, s2].forEach(x => x && x.box.classList.remove('bad'));
+    const put = (m, on, text) => { m.hidden = !on; m.textContent = on ? text : ''; };
+    put(mDetails, !!s.details, 'Required: fill in your ' + (s.details || []).join(', ') + '.');
+    put(mSkills, !!s.skills, 'Required: choose ' + (s.skills || []).join(' and ') + '.');
+    put(mDoc.license, !!s.license, 'Required: upload your business license.');
+    put(mDoc.w9, !!s.w9, 'Required: upload your W-9, or check the box below it.');
+    put(mDoc.coi, !!s.coi, docs.coi.has ? 'Required: upload a newer certificate of insurance.' : 'Required: upload your certificate of insurance.');
+    if((s.details || s.skills) && s1) s1.box.classList.add('bad');
+    if((s.license || s.w9 || s.coi) && s2) s2.box.classList.add('bad');
+    if(s.details && accDetails) accDetails.open = true;
+    if(s.skills && accSkills) accSkills.open = true;
+    const c = ((s.details || s.skills) ? 1 : 0) + ['license', 'w9', 'coi'].filter(k => s[k]).length;
+    topbar.textContent = 'Almost there. ' + c + (c === 1 ? ' thing still needs' : ' things still need') + ' you before you can finish (marked in red below).';
+    const first1 = document.querySelector('.bad, .req:not([hidden])'); if(first1) first1.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return keys.length;
+  };
+  const save = el('button', { class: 'sp-save', type: 'button', text: 'Save and finish' });
   const hp = el('input', { type: 'text', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true' });
+  const collect = () => {
+    const data = { hp: hp.value };
+    Object.keys(inputs).forEach(k => { data[k] = inputs[k].value; });
+    data.teamSize = Number(data.teamSize) || 1; data.crewsAvailable = Number(data.crewsAvailable) || 1;
+    if(skillBoxes.length) data.skills = skillBoxes.map(l => l.querySelector('input')).filter(c => c.checked).map(c => c.value);
+    data.licStates = stateBoxes.map(l => l.querySelector('input')).filter(c => c.checked).map(c => c.value);
+    return data;
+  };
+  const post = (path, body) => fetch(SUBAPI + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   save.onclick = async () => {
     say('');
-    if(pending.coi || pending.w9){ say('Please press "That is right" (or save) under your ' + (pending.coi ? 'certificate of insurance' : 'W-9') + ' first.'); return; }
+    if(pending.coi || pending.w9){ say('Press "That is right" (or save) under your ' + (pending.coi ? 'certificate of insurance' : 'W-9') + ' first.'); return; }
+    if(flag()){   // not finished: keep what they typed, but do not close the page
+      if(val('name')) post('/details', { t: token, data: collect() }).catch(() => {});
+      return;
+    }
     save.disabled = true; save.textContent = 'Saving…';
     try{
-      const data = { hp: hp.value };
-      Object.keys(inputs).forEach(k => { data[k] = inputs[k].value; });
-      data.teamSize = Number(data.teamSize) || 1; data.crewsAvailable = Number(data.crewsAvailable) || 1;
-      if(skillBoxes.length) data.skills = skillBoxes.map(l => l.querySelector('input')).filter(c => c.checked).map(c => c.value);
-      data.licStates = stateBoxes.map(l => l.querySelector('input')).filter(c => c.checked).map(c => c.value);
-      const r = await fetch(SUBAPI + '/details', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, data }) });
-      if(!r.ok){ const j = await r.json().catch(() => ({})); save.disabled = false; save.textContent = 'Save changes'; return say(j.message || (j.field ? 'Please check the ' + j.field + ' field.' : 'We could not save that. Please check what you entered and try again.')); }
-      const r2 = await fetch(SUBAPI + '/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token }) });
+      const r = await post('/details', { t: token, data: collect() });
+      if(!r.ok){ const j = await r.json().catch(() => ({})); save.disabled = false; save.textContent = 'Save and finish'; return say(j.message || (j.field ? 'Check the ' + j.field + ' field.' : 'We could not save that. Check what you entered and try again.')); }
+      const r2 = await post('/finish', { t: token });
       if(!r2.ok) throw new Error('finish');
-      return message('Thank you!', "We've saved it and " + from + ' has been notified. You can use this same link again until it expires if anything changes.', true);
-    }catch(e){ say('Something went wrong. Please try again in a moment.'); save.disabled = false; save.textContent = 'Save changes'; }
+      return message("You're all set", 'We received your information or updates. ' + from + ' has been notified. You can close this page now.', true, true);
+    }catch(e){ say('Something went wrong. Try again in a moment.'); save.disabled = false; save.textContent = 'Save and finish'; }
   };
 
   const welcome = isNew ? 'Welcome aboard' : 'Welcome back';
-  const lead = isNew ? (first ? first + ', please' : 'Please') + ' add what we need below so we can start sending you work.' : (first ? first + ', here' : 'Here') + ' is what we need, and what we have on file for you.';
+  const lead = isNew ? (first ? first + ', add' : 'Add') + ' what we need below so we can start sending you work.' : (first ? first + ', here' : 'Here') + ' is what we need, and what we have on file for you.';
   show(el('div', {},
     el('div', { class: 'sp-who' }, el('div', { class: 'sp-eyebrow', text: welcome }), el('div', { class: 'sp-co', text: sub.name || 'Your company' }), el('p', { class: 'sp-lead', text: lead })),
-    banner,
-    el('div', { class: 'sp-band need', text: 'Add What We Need' }), ...topParts,
+    banner, topbar,
+    n ? el('div', { class: 'sp-band need', text: 'Add What We Need - ' + n + (n === 1 ? ' item' : ' items') }) : el('section', { class: 'pc ok-card' }, el('b', { class: 'g', text: '✓ You are all set.' }), el('div', { class: 'hint', text: 'Nothing is needed right now. Check below and change anything that is out of date.' })),
+    ...topParts,
     haveParts.length ? el('div', { class: 'sp-band have', text: 'Feel Free To Edit What We Have On File' }) : null, ...haveParts,
     el('div', { class: 'hp' }, hp),
-    el('div', { class: 'sp-savebar' }, el('span', { class: 'hint', text: 'Saving tells ' + from + '.' }), save)));
+    el('div', { class: 'sp-savebar' }, save)));
+  updTags();
 }
 start();
 </script>

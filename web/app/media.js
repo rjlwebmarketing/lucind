@@ -30,7 +30,7 @@
   }
   function mount(el, o){
     const A = o.api + '/api/media', tok = () => typeof o.token === 'function' ? o.token() : o.token, H = () => ({ Authorization: 'Bearer ' + tok() });
-    const blobs = {}; let S = null, showHidden = false, sortMode = 'new', page = 0, query = '', onlyThis = false, kindF = '';
+    const blobs = {}; let S = null, showHidden = false, sortMode = 'new', page = 0, query = '', onlyThis = false, kindF = o.fixedKind || '';
     try{ sortMode = localStorage.getItem('mpSort') || 'new'; }catch(e){}   // a remembered per-viewer choice: new | old | cat
     const get = async path => { const r = await fetch(A + path, { headers: H() }); const j = await r.json().catch(() => ({})); if(!r.ok) throw Object.assign(new Error(j.error || 'failed'), j); return j; };
     const post = async (path, body) => { const r = await fetch(A + path, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, H()), body: JSON.stringify(body || {}) }); const j = await r.json().catch(() => ({})); if(!r.ok) throw Object.assign(new Error(j.error || 'failed'), j); return j; };
@@ -72,7 +72,24 @@
     }
     let busy = false, again = false;
     function draw(){ if(busy){ again = true; return; } busy = true; try{ draw0(); } finally{ busy = false; } if(again){ again = false; draw(); } }
+    // One document type in one row (the sub editor's Compliance card): newest file, a drop zone, and a History fold. Nothing is deleted.
+    function drawC(){
+      const all = S.files.filter(f => f.kind === o.fixedKind).sort((a, b) => (b.uploadedAt - a.uploadedAt) || (Number(b.id) - Number(a.id)));
+      const cur = all.find(f => !f.hidden);
+      const hist = all.length > 1 || (all.length === 1 && all[0].hidden);
+      el.innerHTML = (cur ? `<div class="mc-f">📄 <a data-o="${cur.id}">${esc(cur.name)}</a> · ${when(cur.uploadedAt)}</div>` : '<div class="mc-none">No file yet.</div>')
+        + (hist ? `<details class="mc-old"><summary>History (${all.length})</summary>${all.map(f => `<div class="mc-h ${f.hidden ? 'mp-hid' : ''}"><a data-o="${f.id}">${esc(f.name)}</a> · ${when(f.uploadedAt)} · ${esc(f.uploadedBy || 'Unknown')}${f.hidden ? ' · hidden' + (f.hiddenReason ? ' (' + esc(f.hiddenReason) + ')' : '') : ''}${S.canHide ? (f.hidden ? ` <button class="mp-b" data-u="${f.id}" type="button">Restore</button>` : ` <button class="mp-b" data-h="${f.id}" type="button" title="Hide (the file stays on record; nothing is deleted)">Hide</button>`) : ''}</div>`).join('')}</details>` : '')
+        + (S.canAdd ? `<div class="mp-drop mc-drop" id="mpd">Drop a file here or <a id="mpb" class="mc-add">+ Add a file</a><input type="file" id="mpf" hidden><div id="mpp"></div></div>` : '');
+      el.querySelectorAll('[data-o]').forEach(a => a.onclick = () => open(S.files.find(f => f.id == a.dataset.o)));
+      el.querySelectorAll('[data-h]').forEach(b => b.onclick = async () => { const why = prompt('Why hide this file? (optional - it stays on record)'); if(why === null) return; await post('/' + b.dataset.h + '/hide', { reason: why }).catch(e => alert(e.message)); load(); });
+      el.querySelectorAll('[data-u]').forEach(b => b.onclick = async () => { await post('/' + b.dataset.u + '/unhide').catch(e => alert(e.message)); load(); });
+      if(S.canAdd){ const inp = el.querySelector('#mpf'), drop = el.querySelector('#mpd');
+        el.querySelector('#mpb').onclick = () => inp.click(); inp.onchange = () => upload([...inp.files].slice(0, 1));
+        ['dragover', 'dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); })); ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+        drop.addEventListener('drop', e => { collect(e.dataTransfer).then(fs => { if(fs.length) upload(fs.slice(0, 1)); }); }); }
+    }
     function draw0(){
+      if(o.compact) return drawC();
       const byDate = (a, b) => (sortMode === 'old' ? 1 : -1) * ((a.uploadedAt - b.uploadedAt) || (Number(a.id) - Number(b.id)));
       const nre = onlyThis ? numRe() : null, q = query.trim().toLowerCase();
       const passK = f => !kindF || f.kind === kindF;
@@ -148,7 +165,7 @@
         bar.remove(); lab.textContent = '✓ ' + file.name + (j.duplicateOf ? ' (same content as ' + j.duplicateOf + ')' : '');
       }catch(e){ bar.remove(); fail(e.error === 'file_type_not_allowed' ? 'file type not allowed' : e.error === 'too_large' ? 'over the ' + S.maxMb + ' MB limit' : e.error === 'file_does_not_match_its_type' ? 'file does not match its type' : (e.message || 'failed')); }
     }
-    async function upload(files){ for(const f of files){ if(f.size > S.maxMb * 1048576){ const pr = el.querySelector('#mpp'); pr.insertAdjacentHTML('beforeend', `<div style="color:#D32F2F;font-size:11px;margin-top:6px">✗ ${esc(f.name)}: over the size limit</div>`); continue; } await one(f); } await load(true); if(o.onUploaded){ const cb = o.onUploaded; o.onUploaded = null; cb(files); } }
+    async function upload(files){ let did = 0; for(const f of files){ if(o.beforeUpload){ let ok = true; try{ ok = await o.beforeUpload(f); }catch(e){ ok = true; } if(ok === false) continue; } if(f.size > S.maxMb * 1048576){ const pr = el.querySelector('#mpp'); pr.insertAdjacentHTML('beforeend', `<div style="color:#D32F2F;font-size:11px;margin-top:6px">✗ ${esc(f.name)}: over the size limit</div>`); continue; } await one(f); did++; } await load(true); if(did && o.afterUpload){ try{ o.afterUpload(files); }catch(e){} } if(o.onUploaded){ const cb = o.onUploaded; o.onUploaded = null; cb(files); } }
     // ---- share links: send a project file to someone outside the company (no Google Drive, no sign-in for them) ----
     const SH = o.api + '/api/shares';
     const shReq = async (method, path, body) => { const r = await fetch(SH + path, { method, headers: Object.assign({ 'Content-Type': 'application/json' }, H()), body: body === undefined ? undefined : JSON.stringify(body) }); const j = await r.json().catch(() => ({})); if(!r.ok) throw Object.assign(new Error(j.message || j.error || 'failed'), j); return j; };

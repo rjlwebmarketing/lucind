@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-build" content="10.35.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
+<meta name="app-build" content="10.36.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{
@@ -73,6 +73,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 #bpTitle{text-transform:none}
 </style></head><body>
 <div id="app"></div>
+<script>/* Short sub link: go.lucasindustrial.us/profile/CODE opens the sub page (no sign-in). */(function(){ var m = location.pathname.match(/^\/profile\/([A-Za-z0-9_-]{7,100})\/?$/); if(m) location.replace("/app/profile.html?t=" + m[1]); })();</script>
 <script src="/config.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -200,22 +201,24 @@ let STALE = false;
 // The server decides who is told what. We poll, show each new one once as a toast in whatever branch the person is in, and remember dismissals on the server.
 const SEEN = new Set(); let NOTES = [], NOTE_TIMER = null, AUDIO = null, LAST_CHIME = 0;
 const soundOn = () => { try{ return localStorage.getItem('lucasToastSound') !== 'off'; }catch(e){ return true; } };
-function chime(){
+function chime(vol){
   if(!soundOn() || Date.now() - LAST_CHIME < 1500) return; LAST_CHIME = Date.now();
   try{ AUDIO = AUDIO || new (window.AudioContext || window.webkitAudioContext)(); const c = AUDIO; if(c.state === 'suspended') c.resume();
     [[880, 0], [1318.5, 0.16]].forEach(([f, dt]) => { const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + dt; o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.5); }); }catch(e){}
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.5); }); }catch(e){}
 }
 function dismissNote(id, el){ NOTES = NOTES.filter(n => n.id !== id); api('POST', '/notifications/dismiss', { ids: [id] }).catch(() => {}); if(el){ el.classList.add('leaving'); setTimeout(() => { el.remove(); paintToasts(); }, 180); } }
 function paintToasts(){
   let st = $('#toastStack'); if(!st){ st = document.createElement('div'); st.id = 'toastStack'; st.setAttribute('aria-live', 'polite'); document.body.appendChild(st); }
   const shown = NOTES.slice(0, 3); st.innerHTML = '';
+  if(UPD_ON && UPD_EL) st.appendChild(UPD_EL);   // the "newer version" toast sits under the work notices
   shown.forEach(n => { const el = document.createElement('div'); el.className = 'toast'; el.title = 'Click to dismiss';
     el.innerHTML = '<span style="flex:1">' + esc(n.text) + (n.by ? '<small>' + esc(n.by) + '</small>' : '') + '</span>' + (n.route ? '<button type="button" class="toast-go">Go &rarr;</button>' : '');
     el.onclick = () => dismissNote(n.id, el);
     const go = el.querySelector('.toast-go'); if(go) go.onclick = ev => { ev.stopPropagation(); dismissNote(n.id, el); navTo(n.route); };
     st.appendChild(el); });
   if(NOTES.length > shown.length){ const m = document.createElement('div'); m.className = 'toastmore'; m.textContent = '+' + (NOTES.length - shown.length) + ' more'; m.onclick = () => { NOTES.slice(0, NOTES.length - 0).forEach(n => dismissNote(n.id)); NOTES = []; paintToasts(); }; m.title = 'Click to dismiss all'; st.appendChild(m); }
+  if(UPD_ON && UPD_EL && UPD_EL.parentNode === st) st.appendChild(UPD_EL);
 }
 async function pollNotes(){
   if(!TOKEN || !ME || document.hidden) return;
@@ -228,8 +231,30 @@ function startNotes(){ if(NOTE_TIMER) return; NOTE_TIMER = setInterval(pollNotes
 function paintFooter(){ const v = $('#gver'), st = $('#gstat'); if(!v) return; v.textContent = 'v' + BUILD;
   st.innerHTML = STALE ? '<a style="color:var(--bad)" id="gre">&#9888;&#65039; Update available — click to reload</a>' : '<span style="color:var(--ok)">&#10003; Up to date</span>';
   const re = $('#gre'); if(re) re.onclick = () => location.reload(); }
-async function checkBuild(){ try{ const r = await fetch('/?b=' + Date.now(), { cache: 'no-store' }); const t = await r.text(); const m = t.match(/name="app-build" content="([^"]*)"/); if(m && m[1] !== BUILD){ STALE = true; paintFooter(); } }catch(e){} }
-setInterval(checkBuild, 5 * 60 * 1000);
+// ---- "A newer version is ready" toast. One check for the whole app (every branch opens inside this shell). ----
+let UPD_EL = null, UPD_ON = false, UPD_SNOOZE = 0, UPD_TIMER = null;
+const frameDirty = () => { try{ const f = document.getElementById('appFrame'); return !!(f && f.contentWindow && f.contentWindow.goHasUnsaved && f.contentWindow.goHasUnsaved()); }catch(e){ return false; } };
+function paintUpdateToast(){
+  if(!UPD_EL) return; const dirty = frameDirty();
+  UPD_EL.querySelector('.upd-msg').innerHTML = '<b>A newer version of Go is ready.</b><small>' + (dirty ? 'You have unsaved changes. Save or discard them first, then reload.' : 'Reload to get the latest changes. It takes a second.') + '</small>';
+  const go = UPD_EL.querySelector('.toast-go'); go.disabled = dirty; go.style.opacity = dirty ? '.45' : '1'; go.style.cursor = dirty ? 'not-allowed' : 'pointer';
+}
+function showUpdateToast(first){
+  if(!STALE || !ME || Date.now() < UPD_SNOOZE) return;
+  if(!UPD_EL){
+    UPD_EL = document.createElement('div'); UPD_EL.id = 'updToast'; UPD_EL.className = 'toast'; UPD_EL.setAttribute('role', 'status'); UPD_EL.style.borderLeftColor = '#FFDC4B';
+    UPD_EL.innerHTML = '<span class="upd-msg" style="flex:1"></span><button type="button" class="toast-go">Reload &rarr;</button><button type="button" class="toast-x" title="Later" aria-label="Hide for 30 minutes" style="flex-shrink:0;background:none;border:0;font-size:18px;line-height:1;cursor:pointer;color:#55696A">&times;</button>';
+    UPD_EL.querySelector('.toast-go').onclick = ev => { ev.stopPropagation(); if(!frameDirty()) location.reload(); };
+    UPD_EL.querySelector('.toast-x').onclick = ev => { ev.stopPropagation(); UPD_SNOOZE = Date.now() + 30 * 60 * 1000; hideUpdateToast(); };
+  }
+  const was = UPD_ON; UPD_ON = true; paintUpdateToast(); paintToasts();
+  if(!UPD_TIMER) UPD_TIMER = setInterval(paintUpdateToast, 1000);
+  if(first || !was) chime(0.07);   // a quiet ding, once, when the toast first appears
+}
+function hideUpdateToast(){ UPD_ON = false; if(UPD_EL && UPD_EL.parentNode) UPD_EL.remove(); if(UPD_TIMER){ clearInterval(UPD_TIMER); UPD_TIMER = null; } }
+async function checkBuild(){ try{ const r = await fetch('/?b=' + Date.now(), { cache: 'no-store' }); const t = await r.text(); const m = t.match(/name="app-build" content="([^"]*)"/); if(m && m[1] !== BUILD){ const first = !STALE; STALE = true; paintFooter(); showUpdateToast(first); } }catch(e){} }
+setInterval(() => { checkBuild(); if(STALE && Date.now() >= UPD_SNOOZE && !UPD_ON) showUpdateToast(false); }, 5 * 60 * 1000);   // re-show after "Later" has run out
+document.addEventListener('visibilitychange', () => { if(!document.hidden && ME) checkBuild(); });
 
 // ---------- signed-in shell ----------
 // Modules register themselves here: MODULES['pm.dispatch'] = { render(el, ctx) {...} }. The shell only shows panes the person may open.
@@ -268,7 +293,7 @@ function shell(path){
   $('#app').innerHTML = `<div class="top"><button id="menuBtn" type="button" class="btn sec" aria-label="Main menu" title="Main menu">&#9776;</button><a href="/home" class="brandlink" style="display:flex;align-items:center;gap:12px;color:inherit" title="Home"><img src="/logo.png" alt=""><div><b>Lucas Industrial</b><small>Company platform</small></div></a><span class="sp l"></span><nav class="topnav" aria-label="Main menu">${(ME.menu || []).map(m => `<a href="${menuHref(m)}" class="${cur === m.key && path !== 'home' ? 'on' : ''}">${esc(m.label)}</a>`).join('')}</nav><span class="sp"></span><span id="uname">${esc(ME.user.name)}</span><a id="lo">Sign out</a></div>
   <div id="gmShade"></div><div id="gfoot"><span id="gver"></span><span id="gstat"></span><span>&reg; Lucas Industrial</span></div><nav id="gm" aria-label="Main menu">${gm}</nav>
   <div class="layout">${side ? `<div class="side">${side}</div>` : ''}<div class="main" id="main"></div></div>`;
-  paintFooter(); startNotes(); document.body.classList.remove('gm-open'); document.body.classList.toggle('fullpage', !!FRAMED[path]);
+  paintFooter(); startNotes(); checkBuild(); document.body.classList.remove('gm-open'); document.body.classList.toggle('fullpage', !!FRAMED[path]);
   const toggle = () => document.body.classList.toggle('gm-open');
   $('#menuBtn').onclick = toggle; $('#gmShade').onclick = toggle;
   document.querySelectorAll('#gm a').forEach(a => a.addEventListener('click', () => document.body.classList.remove('gm-open')));
