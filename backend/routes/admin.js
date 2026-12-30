@@ -15,7 +15,7 @@ const R = requirePerm('admin.users', 'read'), W = requirePerm('admin.users', 'wr
 const emailOk = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 190;
 const wrap = fn => async (req, res) => { try{ await fn(req, res); }catch(e){ console.error('[admin]', e); res.status(500).json({ error: 'server_error' }); } };
 
-const shape = (u, ov, extra) => ({ id: Number(u.id), username: u.username || null, email: u.email, name: u.name, role: u.role_key, extraRoles: extra || [], status: u.status, authMode: u.auth_mode === 'google' ? 'google' : 'both', googleLinked: !!u.google_sub, mustChangePassword: !!u.must_change_password, lastLoginAt: u.last_login_at == null ? null : Number(u.last_login_at), createdAt: Number(u.created_at), overrides: ov || {} });
+const shape = (u, ov, extra) => ({ id: Number(u.id), username: u.username || null, email: u.email, name: u.name, phone: u.phone || '', role: u.role_key, extraRoles: extra || [], status: u.status, authMode: u.auth_mode === 'google' ? 'google' : 'both', googleLinked: !!u.google_sub, mustChangePassword: !!u.must_change_password, lastLoginAt: u.last_login_at == null ? null : Number(u.last_login_at), createdAt: Number(u.created_at), overrides: ov || {} });
 
 const anyOf = (...keys) => (req, res, next) => keys.some(k => req.perms && req.perms[k] && req.perms[k] !== 'none') ? next() : res.status(403).json({ error: 'forbidden' });
 router.get('/catalog', anyOf('admin.users', 'builder.roles'), wrap(async (req, res) => {
@@ -87,6 +87,7 @@ router.patch('/users/:id', W, wrap(async (req, res) => {
   if(!isOwnerish(req.user) && (b.role === 'owner' || (Array.isArray(b.extraRoles) && b.extraRoles.includes('owner')))) return res.status(403).json({ error: 'owner_only' });
   const sets = [], vals = [], changed = {};
   if(b.name !== undefined){ const n = String(b.name).trim(); if(!n) return res.status(400).json({ error: 'name_required' }); sets.push('name = ?'); vals.push(n); changed.name = n; }
+  if(b.phone !== undefined){ const ph = String(b.phone).replace(/[^0-9()+\-. xX#ext]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40); sets.push('phone = ?'); vals.push(ph || null); changed.phone = ph; }
   if(b.email !== undefined){
     const e = String(b.email).trim().toLowerCase(); if(!emailOk(e)) return res.status(400).json({ error: 'bad_email' });
     const [d] = await pool.query('SELECT id FROM users WHERE email = ? AND id <> ?', [e, id]); if(d.length) return res.status(409).json({ error: 'email_in_use' });

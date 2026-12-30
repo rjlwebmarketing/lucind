@@ -43,18 +43,25 @@ async function accessToken(user){
   return j.access_token;
 }
 
-function buildMime({ fromName, from, to, bcc, subject, text }){
-  const body = Buffer.from(String(text || '').replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n');
-  return ['From: ' + addr(fromName, from), 'To: ' + to, bcc.length ? 'Bcc: ' + bcc.join(', ') : null, 'Subject: ' + word(clean(subject)), 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', body].filter(x => x !== null).join('\r\n');
+const wrap76 = t => Buffer.from(String(t || '').replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n');
+function buildMime({ fromName, from, to, bcc, subject, text, html }){
+  const head = ['From: ' + addr(fromName, from), 'To: ' + to, bcc.length ? 'Bcc: ' + bcc.join(', ') : null, 'Subject: ' + word(clean(subject)), 'MIME-Version: 1.0'].filter(x => x !== null);
+  if(!html) return head.concat(['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(text)]).join('\r\n');
+  // Both versions go out: mail apps that cannot show the branded one fall back to the plain text.
+  const bd = 'go_' + crypto.randomBytes(12).toString('hex');
+  return head.concat(['Content-Type: multipart/alternative; boundary="' + bd + '"', '',
+    '--' + bd, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(text),
+    '--' + bd, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(html),
+    '--' + bd + '--', '']).join('\r\n');
 }
 
 // from = the sender's own company address. The company inbox and the sender are copied (BCC) so the thread is on record.
-async function sendAs({ from, fromName, to, subject, text }){
+async function sendAs({ from, fromName, to, subject, text, html }){
   if(!config()) throw new MailError('not_configured');
   if(!allowedSender(from)) throw new MailError('bad_sender', 'Only company addresses (@' + domain() + ') can send from here.');
   if(!EMAIL_RE.test(String(to || ''))) throw new MailError('bad_recipient', 'There is no valid email on file for this sub.');
   const f = from.toLowerCase(), t = String(to).trim().toLowerCase(), bcc = Array.from(new Set([goInbox(), f].filter(x => x && x !== t)));
-  const raw = b64u(buildMime({ fromName, from: f, to: t, bcc, subject, text }));
+  const raw = b64u(buildMime({ fromName, from: f, to: t, bcc, subject, text, html }));
   const tok = await accessToken(f);
   const r = await fetch(SEND_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });
   const j = await r.json().catch(() => ({}));

@@ -608,6 +608,7 @@ async function freeUsername(base, exceptId){
 // Databases created before usernames existed get the column added and filled in (from the email name) on the next boot.
 async function migrateUsernames(){
   try{ await pool.query('ALTER TABLE users ADD COLUMN username VARCHAR(40) NULL'); }catch(e){ /* already there */ }
+  try{ await pool.query('ALTER TABLE users ADD COLUMN phone VARCHAR(40) NULL'); }catch(e){ /* already there */ }
   try{ await pool.query('CREATE UNIQUE INDEX uq_users_username ON users (username)'); }catch(e){ /* already there */ }
   const [rows] = await pool.query('SELECT id, email FROM users WHERE username IS NULL');
   for(const u of rows) await pool.query('UPDATE users SET username = ? WHERE id = ?', [await freeUsername(usernameFromEmail(u.email), u.id), u.id]);

@@ -183,6 +183,34 @@ const W = requirePerm('pm.people', 'write'), R = requirePerm('pm.people', 'read'
 const baseUrl = () => process.env.APP_URL || 'https://go.lucasindustrial.us';
 
 
+// ---- The email: plain text is what the PM sees and edits; the branded HTML copy is built from that same text ----
+const escH = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const URL_ONLY = /^https?:\/\/[^\s<>"]+$/;
+const BUTTON_LABEL = asked => asked === 'new onboard info' ? 'Complete your profile' : asked === 'certificate of insurance' ? 'Upload your new certificate' : 'Update your profile';
+function renderEmailHtml(text, button){
+  const blocks = String(text || '').replace(/\r/g, '').trim().split(/\n{2,}/).map(b => b.trim()).filter(Boolean);
+  const P = 'margin:0 0 14px;font-size:15px;line-height:1.6;color:#1f2a33';
+  let out = '', sig = null;
+  const last = blocks.length - 1;
+  if(blocks.length > 3 && !URL_ONLY.test(blocks[last]) && blocks[last].split('\n').length >= 2 && !/:$/.test(blocks[last].split('\n')[0])) sig = blocks.pop();
+  for(let i = 0; i < blocks.length; i++){
+    const b = blocks[i];
+    if(URL_ONLY.test(b)){
+      const note = blocks[i + 1] && /^the link works/i.test(blocks[i + 1]) ? blocks[++i] : '';
+      out += '<p style="margin:4px 0 16px"><a href="' + escH(b) + '" style="display:inline-block;background:#0a3fb0;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;border-radius:8px;padding:12px 22px">' + escH(button) + '</a></p>'
+        + '<p style="margin:0 0 16px;font-size:12.5px;line-height:1.6;color:#6b7780">Or copy this link into your browser:<br><a href="' + escH(b) + '" style="color:#6b7780">' + escH(b) + '</a>' + (note ? '<br>' + escH(note) : '') + '</p>';
+    }else out += '<p style="' + P + '">' + escH(b).replace(/\n/g, '<br>') + '</p>';
+  }
+  if(sig){ const L = sig.split('\n'); out += '<div style="border-top:1px solid #e6e9ec;margin-top:6px;padding-top:12px;font-size:13px;line-height:1.55;color:#1f2a33"><b>' + escH(L[0]) + '</b>' + (L.length > 1 ? '<br><span style="color:#6b7780">' + L.slice(1).map(escH).join('<br>') + '</span>' : '') + '</div>'; }
+  const logo = baseUrl() + '/logo-full.png';
+  return '<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f3f5f7">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f5f7"><tr><td align="center" style="padding:20px 12px">'
+    + '<table role="presentation" width="520" cellpadding="0" cellspacing="0" style="width:100%;max-width:520px;background:#ffffff;border:1px solid #e1e6ea;border-radius:10px;font-family:Arial,Helvetica,sans-serif">'
+    + '<tr><td style="padding:16px 22px;border-bottom:4px solid #ffdc4b"><img src="' + escH(logo) + '" alt="Lucas Industrial" height="40" style="display:block;height:40px;width:auto;border:0"></td></tr>'
+    + '<tr><td style="padding:22px">' + out + '</td></tr></table></td></tr></table></body></html>';
+}
+function reachLine(user){ return 'Reach out if you run into issues.' + (user.phone ? ' ' + user.phone : ''); }
+function sigBlock(user){ return user.name + '\nLucas Industrial\n' + (user.phone ? user.phone + ' · ' : '') + user.email; }
 // What a link asks the sub for, in words: the same rules the sub's page uses for "Add What We Need".
 function askedFor(p, purpose){
   if(purpose === 'onboard') return 'new onboard info';
@@ -223,10 +251,14 @@ router.post('/create', W, express.json({ limit: '5kb' }), wrap(async (req, res) 
   await audit(req.user, 'sublink.create', 'person', String(p.id), { purpose }, req.ip);
   const first = String(p.contactName || '').trim().split(/\s+/)[0] || String(p.name || '').trim() || 'there';   // greeting: the contact's first name if we have it, otherwise the company name
   const exp = (p.compliance && p.compliance.coi && p.compliance.coi.expires) || '';
-  const subject = purpose === 'onboard' ? 'Complete Your Profile With Lucas Industrial' : 'Updated insurance certificate needed';
-  const text = purpose === 'onboard'
-    ? 'Hi ' + first + ',\n\nTo get you set up with Lucas Industrial, please complete your company profile and upload your business license, W-9 and certificate of insurance. It takes about 5 minutes and needs no login:\n\n' + url + '\n\nThe link works for 30 days.\n\nThanks,\n' + req.user.name
-    : 'Hi ' + first + ',\n\n' + (exp ? 'The certificate of insurance we have on file for ' + p.name + ' expires on ' + exp + '. ' : 'We need an updated certificate of insurance for ' + p.name + '. ') + 'Please upload the new one here (no login needed):\n\n' + url + '\n\nThe link works for 30 days.\n\nThanks,\n' + req.user.name;
+  const asked = askedFor(p, purpose), insurance = purpose !== 'onboard' && asked === 'certificate of insurance';
+  const subject = purpose === 'onboard' ? 'Complete Your Profile With Lucas Industrial' : insurance ? 'Updated insurance certificate needed' : 'Updates needed for your Lucas Industrial profile';
+  const lead = purpose === 'onboard'
+    ? 'To get you set up with Lucas Industrial, please complete your company profile and upload your business license, W-9 and certificate of insurance. It takes about 5 minutes and needs no login:'
+    : insurance
+      ? (exp ? 'The certificate of insurance we have on file for ' + p.name + ' expires on ' + exp + '. ' : 'We need an updated certificate of insurance for ' + p.name + '. ') + 'Please upload the new one here (no login needed):'
+      : 'We need a few updates to the information we have on file for ' + p.name + '. Please update your profile or upload new documents here (no login needed):';
+  const text = 'Hi ' + first + ',\n\n' + lead + '\n\n' + url + '\n\nThe link works for 30 days.\n\n' + reachLine(req.user) + '\n\n' + sigBlock(req.user);
   res.json({ ok: true, id: Number(r.insertId), url, expiresAt: now + TTL_MS, email: { to: p.email || '', subject, text } });
 }));
 // The PM sent it (by hand until sending is switched on): record that.
@@ -246,7 +278,7 @@ router.post('/:id/send', W, express.json({ limit: '30kb' }), wrap(async (req, re
   const hits = (sendLog.get(req.user.id) || []).filter(t => t > Date.now() - 3600000); if(hits.length >= 20) return res.status(429).json({ error: 'too_many' });
   const p = personOf((await handoff.readBoard()).board, l.person_id); if(!p) return res.status(404).json({ error: 'not_found' });
   // The only place this goes is the email on the sub's own record.
-  try{ var r = await gmail.sendAs({ from: req.user.email, fromName: req.user.name, to: p.email, subject, text }); }
+  try{ var r = await gmail.sendAs({ from: req.user.email, fromName: req.user.name, to: p.email, subject, text, html: renderEmailHtml(text, BUTTON_LABEL(l.asked)) }); }
   catch(e){ if(!(e instanceof gmail.MailError)) throw e; const st = { not_approved: 502, bad_sender: 400, bad_recipient: 400, token_failed: 502, send_failed: 502, not_configured: 503 }[e.code] || 502; return res.status(st).json({ error: e.code, message: e.message }); }
   sendLog.set(req.user.id, hits.concat(Date.now()));
   await pool.query('UPDATE sub_links SET sent_at = ? WHERE id = ?', [Date.now(), l.id]);
@@ -273,4 +305,5 @@ router.get('/events', R, wrap(async (req, res) => {
   const pending = pl[0] ? { linkId: Number(pl[0].id), at: Number(pl[0].sent_at), by: pl[0].created_by_name || 'A PM', data: pl[0].asked || 'information', expiresAt: Number(pl[0].expires_at) } : null;
   res.json({ pending, events: rows.map(r => ({ id: Number(r.id), at: Number(r.at), kind: r.kind, text: r.text, by: r.user_name || '', fileId: r.file_id ? Number(r.file_id) : null })) });
 }));
+router._renderEmailHtml = renderEmailHtml; router._buttonLabel = BUTTON_LABEL;   // exposed for tests only
 module.exports = router;

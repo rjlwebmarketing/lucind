@@ -530,6 +530,7 @@
   .pp-title{flex:1; display:flex; align-items:center; gap:12px; min-width:0;} .pp-title h3{margin:0; font-size:20px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .pp-actions{display:flex; gap:8px; align-items:center;}
   /* sub editor: compliance rows, thin banner, full-width accordions */
+  .cmp-drop{border:1.5px dashed var(--line); border-radius:10px; padding:10px; text-align:center; font-size:13px; color:var(--text-dim);} .cmp-drop.on{border-color:var(--accent); background:rgba(10,63,176,.06);} .cmp-held{display:flex; align-items:center; justify-content:space-between; gap:8px; border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:13px;}
   .cmp-row{padding:12px 0; border-bottom:1px solid var(--line);} .cmp-row:first-child{padding-top:0;} .cmp-row:last-of-type{border-bottom:0;}
   .cmp-t{font-size:14.5px; font-weight:700; margin-bottom:8px;} .cmp-files{margin-top:4px;} .cmp-st{margin-top:10px;}
   #p_compCard .cmp-st .pp-pill{background:none; border:0; padding:0; font-weight:800; font-size:12.5px; border-radius:0;} #p_compCard .field{margin-bottom:8px;}
@@ -1095,7 +1096,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.36.0"></script>
+<script src="/app/media.js?v=10.36.1"></script>
 <script src="/app/compliance.js?v=10.5.0"></script>
 <script>
 /* =========================================================
@@ -9251,29 +9252,27 @@ async function openSubLinkDialog(personId, purpose){
   catch(e){ await customAlert('Could not make the link (' + (e.message || 'error') + ').'); return; }
   const back = document.createElement('div'); back.style.cssText = 'position:fixed;inset:0;background:rgba(20,28,40,.55);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px';
   let ms = {}; try{ ms = await (await subApi('/mail-status')).json(); }catch(e){}
-  const em = j.email || {}; const canSend = !!(ms.enabled && em.to); const mailto = 'mailto:' + encodeURIComponent(em.to || '') + '?subject=' + encodeURIComponent(em.subject || '') + '&body=' + encodeURIComponent(em.text || '');
+  const em = j.email || {}; const canSend = !!(ms.enabled && em.to);
   back.innerHTML = `<div class="pp-card" style="max-width:560px;width:100%;max-height:90vh;overflow:auto;background:var(--panel,#fff);padding:18px;border-radius:12px" role="dialog" aria-label="Sub link">
     <h3 style="margin:0 0 4px">${purpose === 'onboard' ? 'Onboard' : 'Request updated documents'}: ${esc((DATA.people.find(x => String(x.id) === String(personId)) || {}).name || 'this sub')}</h3>
     <div class="hint" style="margin:0 0 10px">The unique link is for this sub and only works for 30 days.</div>
     <div class="field"><label>Link</label><div style="display:flex;gap:6px"><input id="slUrl" readonly value="${esc(j.url)}" style="flex:1"><button class="btn small" id="slCopy" type="button">Copy link</button></div></div>
     <div class="field"><label>Email to ${esc(em.to || '(no email on file)')}</label><input id="slSub" value="${esc(em.subject || '')}"><textarea id="slBody" rows="9" style="margin-top:6px">${esc(em.text || '')}</textarea></div>
-    ${canSend ? `<div class="hint">Sends this from <strong>${esc(ms.from)}</strong> to ${esc(em.to)}. Submission info comes here, but any back-and-forth happens in your email.</div>` : '<div class="hint">Send it from your own email (the button below opens a draft), then press "I sent it" so it is recorded in this sub\'s history.</div>'}
+    ${canSend ? `<div class="hint">Sends this from <strong>${esc(ms.from)}</strong> to ${esc(em.to)}. Submission info comes here, but any back-and-forth happens in your email.</div>` : '<div class="hint">Send it from your own email, then press "I sent it myself" so it is recorded in this sub\'s history.</div>'}
     <div id="slMsg" style="min-height:18px; font-size:13px; color:var(--status-delayed); margin-top:6px;"></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px"><button class="btn ghost" id="slClose" type="button">Close</button><button class="btn small" id="slCopyMail" type="button">Copy email text</button><a class="btn small" id="slMail" href="${mailto}">Open an email draft</a>${canSend ? '<button class="btn primary" id="slSend" type="button">Send email now</button>' : ''}<button class="btn ${canSend ? 'small' : 'primary'}" id="slSent" type="button">${canSend ? 'I sent it myself' : 'I sent it'}</button></div></div>`;
+    <div style="display:flex;gap:8px;justify-content:flex-start;align-items:center;flex-wrap:wrap;margin-top:12px">${canSend ? '<button class="btn primary" id="slSend" type="button">Send email now</button>' : ''}<button class="btn ${canSend ? 'small' : 'primary'}" id="slCopyMail" type="button">Copy email text</button><button class="btn small" id="slSent" type="button">I sent it myself</button><button class="btn ghost" id="slClose" type="button">Close</button></div></div>`;
   document.body.appendChild(back);
   const q = id => back.querySelector('#' + id), close = () => back.remove();
   q('slClose').onclick = close;
   const copy = async (t, btn, label) => { try{ await navigator.clipboard.writeText(t); }catch(e){ const x = document.createElement('textarea'); x.value = t; document.body.appendChild(x); x.select(); try{ document.execCommand('copy'); }catch(e2){} x.remove(); } const o = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = o; }, 1200); };
   q('slCopy').onclick = () => copy(j.url, q('slCopy'));
   q('slCopyMail').onclick = () => copy(q('slBody').value, q('slCopyMail'));
-  const upd = () => { q('slMail').href = 'mailto:' + encodeURIComponent(em.to || '') + '?subject=' + encodeURIComponent(q('slSub').value) + '&body=' + encodeURIComponent(q('slBody').value); };
-  q('slSub').oninput = q('slBody').oninput = upd;
   if(q('slSend')) q('slSend').onclick = async () => {
     const b = q('slSend'), msg = q('slMsg'); msg.textContent = ''; b.disabled = true; b.textContent = 'Sending…';
     try{
       const r = await subApi('/' + j.id + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: q('slSub').value, text: q('slBody').value }) }); const x = await r.json().catch(() => ({}));
       if(!r.ok){
-        msg.textContent = ({ not_approved: 'Google has not finished approving sending for the app yet, so nothing was sent. Use "Open an email draft" or "Copy email text" for now.', bad_sender: 'Only company email addresses can send from here. Use "Open an email draft" instead.', bad_recipient: 'This sub has no valid email on file. Add one in their record first.', too_many: 'That is a lot of emails in a short time. Please try again later.', expired: 'This link has expired. Close this and make a new one.' })[x.error] || 'The email did not send. Nothing was recorded. Use "Open an email draft" instead.';
+        msg.textContent = ({ not_approved: 'Google has not finished approving sending for the app yet, so nothing was sent. Use "Copy email text" for now.', bad_sender: 'Only company email addresses can send from here. Use "Copy email text" instead.', bad_recipient: 'This sub has no valid email on file. Add one in their record first.', too_many: 'That is a lot of emails in a short time. Please try again later.', expired: 'This link has expired. Close this and make a new one.' })[x.error] || 'The email did not send. Nothing was recorded. Use "Copy email text" instead.';
         b.disabled = false; b.textContent = 'Send email now'; return;
       }
       close(); const hm = document.getElementById('p_histMount'); if(hm) renderPersonHistory(hm, personId); showToast && showToast({ text: 'Sent to ' + x.to + '. Recorded in the sub\'s history.', force: true });
@@ -9730,6 +9729,18 @@ function personHistoryHTML(d){
   if(!h.length) return head + `<div class="hint">Nothing logged yet. From now on, every time this person is put on or taken off a project, it is recorded here.</div></div></details>`;
   return head + `<table class="responsive-table" style="margin-top:0;"><thead><tr><th>Project</th><th>On</th><th>Off</th></tr></thead><tbody>${h.map(e => `<tr><td data-label="Project"><span class="mono" style="font-size:11.5px; color:var(--text-dim);">${esc(e.code || '')}</span> ${esc(e.name || '')}${e.phase ? ' — ' + esc(e.phase) : ''}</td><td data-label="On">${esc(fmt(e.from))}</td><td data-label="Off">${e.to ? esc(fmt(e.to)) : '<span class="tag" style="background:var(--ok)22; color:var(--ok);">Current</span>'}</td></tr>`).join('')}</tbody></table></div></details>`;
 }
+// Files dropped on a new sub's document rows are filed once the sub is saved (each goes through the normal file panel, so history and kinds work as usual).
+function uploadHeldFiles(personId, savedPromise){
+  const held = (window.__heldFiles && window.__heldFiles()) || {}, KIND = { lic: 'Business License', w9: 'W-9', coi: 'Certificate of Insurance (COI)' };
+  const ks = ['lic', 'w9', 'coi'].filter(k => held[k]); if(!ks.length || !window.MediaPanel) return;
+  Promise.resolve(savedPromise).then(ok => {
+    if(ok === false){ showToast && showToast({ text: 'The sub did not save, so the documents were not filed. Add them again.', force: true }); return; }
+    let left = ks.length;
+    ks.forEach(k => { const host = document.createElement('div');
+      MediaPanel.mount(host, { type: 'person', id: personId, api: GO_CONFIG.API, token: () => AUTH_TOKEN, me: () => GO_USER && GO_USER.id, compact: true, fixedKind: KIND[k], pending: [held[k]],
+        onUploaded: () => { if(--left === 0 && showToast) showToast({ text: 'Documents filed on the new sub.', force: true }); } }); });
+  });
+}
 function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
   const p = id ? DATA.people.find(x=>x.id===id) : null;
   const isNew = !p;
@@ -9756,7 +9767,7 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
     <div class="pp-grid">
       <div class="pp-col">
         <section class="pp-card"><h4>Details</h4>
-    ${isNew ? `<div class="field">
+    ${isNew ? `<div class="field" id="p_autoField" style="${d.type === 'sub' ? 'display:none' : ''}">
       <label>Auto-fill from a document</label>
       <input type="file" id="p_docUpload" accept="image/*,.pdf">
       <div class="hint" id="p_docStatus">Photo or PDF of employment/subcontractor paperwork. Only pulls name, location, and contact info — never SSN, DOB, or other sensitive fields. Review everything below before saving.</div>
@@ -9859,7 +9870,7 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
               <div class="cmp-st"><span class="pp-pill" id="p_coiPill"></span></div></div>
             <div class="cmp-row"><div class="cmp-t">Other documents</div><div class="cmp-files" id="p_files_other"></div></div>
             <div class="hint">Heads-up 30 days before the COI expires, hard warning at 10 days. The warning also fires earlier when a job they are on runs past the expiration. Older files stay on record; nothing is deleted.</div>
-            ${isNew ? '<div class="hint" style="margin-top:8px">Save this sub first. Then you can send them a link to fill in their details and upload their documents.</div>' : '<div style="margin-top:12px"><button class="btn primary" type="button" id="p_sendLink">Send Link To Upload New Docs</button></div><div class="hint" style="margin-top:6px">Emails the sub a private link (works 30 days, no login). Uploads land on this record and you get a notice when they finish.</div>'}
+            ${isNew ? '<div class="hint" style="margin-top:8px">Files you add here are filed when you press Save. After that you can also send the sub a link to fill in their details and upload their documents.</div>' : '<div style="margin-top:12px"><button class="btn primary" type="button" id="p_sendLink">Send Link To Upload New Docs</button></div><div class="hint" style="margin-top:6px">Emails the sub a private link (works 30 days, no login). Uploads land on this record and you get a notice when they finish.</div>'}
           </div>
         </section>
       </div>
@@ -10040,7 +10051,7 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
     chip.innerHTML = w === 'ok' ? '<span class="pp-pill ok">Compliant</span>' : w === 'info' ? '<span class="pp-pill">Incomplete</span>' : w === 'heads_up' ? '<span class="pp-pill warn">Heads-up</span>' : '<span class="pp-pill hard">Action needed</span>';
     box.innerHTML = '';   // the alert bars are gone: the red / yellow / green marks in the Compliance section say the same thing
   }
-  const showSubOnly = () => { const sub = $p('p_type').value === 'sub'; ['p_statesCard', 'p_compCard'].forEach(k => { const el = $p(k); if(el) el.style.display = sub ? '' : 'none'; }); refreshCompliance(); };
+  const showSubOnly = () => { const sub = $p('p_type').value === 'sub'; ['p_statesCard', 'p_compCard'].forEach(k => { const el = $p(k); if(el) el.style.display = sub ? '' : 'none'; }); const af = $p('p_autoField'); if(af) af.style.display = sub ? 'none' : ''; refreshCompliance(); };
   document.querySelectorAll('#p_statesList input, #p_compCard input, #p_email, #p_name').forEach(el => { el.addEventListener('change', refreshCompliance); el.addEventListener('input', refreshCompliance); });
   $p('p_type').addEventListener('change', showSubOnly);
   $p('p_statesAll').onclick = () => { document.querySelectorAll('#p_statesList input').forEach(x => { x.checked = true; }); refreshCompliance(); };
@@ -10070,7 +10081,37 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
     };
     box.querySelector('[data-mine]').onclick = () => { say(k, ''); const e = $p(k === 'lic' ? 'p_licNum' : k === 'w9' ? 'p_ein' : 'p_coiExp'); if(e) e.focus(); };
   };
-  if(window.MediaPanel) ['lic', 'w9', 'coi', 'other'].forEach(k => { const host = $p('p_files_' + k); if(!host) return;
+  // New sub (not saved yet): a file dropped on a row is read now and filed when the sub is first saved.
+  const held = {};
+  const heldMount = (k, host) => {
+    const draw = () => {
+      host.innerHTML = held[k]
+        ? '<div class="cmp-held"><span>📎 ' + esc(held[k].name) + '</span><button type="button" class="btn small ghost" data-x>Remove</button></div>'
+        : '<div class="cmp-drop" data-drop>Drop a file here or <button type="button" class="btn small" data-add>+ Add a file</button></div><input type="file" accept=".pdf,.jpg,.jpeg,.png,image/*" hidden>';
+      const x = host.querySelector('[data-x]'); if(x) x.onclick = () => { held[k] = null; lastRead[k] = null; say(k, ''); filesHave[k] = false; autoHas(); refreshCompliance(); draw(); };
+      const add = host.querySelector('[data-add]'), inp = host.querySelector('input[type=file]'), dz = host.querySelector('[data-drop]');
+      if(add) add.onclick = () => inp.click();
+      if(inp) inp.onchange = () => { if(inp.files[0]) take(inp.files[0]); };
+      if(dz){ dz.ondragover = e => { e.preventDefault(); dz.classList.add('on'); }; dz.ondragleave = () => dz.classList.remove('on'); dz.ondrop = e => { e.preventDefault(); dz.classList.remove('on'); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if(f) take(f); }; }
+    };
+    const take = async file => {
+      const ext = (String(file.name).split('.').pop() || '').toLowerCase();
+      if(!/^(pdf|jpe?g|png)$/.test(ext)){ say(k, '<div class="rd-box rd-bad">Add a PDF or a photo (JPG or PNG).</div>'); return; }
+      if(file.size > 18 * 1048576){ say(k, '<div class="rd-box rd-bad">That file is over 18 MB.</div>'); return; }
+      lastRead[k] = null; say(k, '<div class="rd-wait">⏳ Reading the file…</div>');
+      try{
+        const r = await subApi('/read-file?kind=' + RK[k] + '&name=' + encodeURIComponent(file.name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+        const j = await r.json().catch(() => ({}));
+        if(r.status === 422 && j.error === 'w9_has_ssn'){ say(k, '<div class="rd-box rd-bad">We did not keep this file. This W-9 shows a Social Security number, and we never store those. Ask the sub for one with an EIN.</div>'); return; }
+        if(r.ok) lastRead[k] = j.read || null;
+      }catch(e){}
+      held[k] = file; filesHave[k] = true; draw(); autoHas(); refreshCompliance(); say(k, ''); showRead(k);
+    };
+    draw();
+  };
+  window.__heldFiles = () => held;
+  if(isNew){ ['lic', 'w9', 'coi'].forEach(k => { const h = $p('p_files_' + k); if(h) heldMount(k, h); }); const ho = $p('p_files_other'); if(ho) ho.innerHTML = '<div class="hint" style="margin:0">Other documents can be added once the sub is saved.</div>'; }
+  else if(window.MediaPanel) ['lic', 'w9', 'coi', 'other'].forEach(k => { const host = $p('p_files_' + k); if(!host) return;
     MediaPanel.mount(host, { type: 'person', id: d.id, api: GO_CONFIG.API, token: () => AUTH_TOKEN, me: () => GO_USER && GO_USER.id, compact: true, fixedKind: KIND[k],
       beforeUpload: k === 'other' ? null : async file => {
         lastRead[k] = null; say(k, '');
@@ -10204,7 +10245,8 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
     function commit(){
       if(isNew) DATA.people.push(newRec);
       else DATA.people = DATA.people.map(x=>x.id===d.id ? newRec : x);
-      saveData(); closeModal(); render();
+      const savedP = saveData(); closeModal(); render();
+      if(isNew && newRec.type === 'sub'){ uploadHeldFiles(newRec.id, savedP); }
       if(isNew && newRec.type === 'sub'){ try{ subApi('/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ personId: newRec.id, kind: 'created' }) }); }catch(e){} }
       if(submissionId) dismissProfileSubmissions([submissionId]);
       if(returnToScheduleId) setTimeout(()=>openPersonScheduleModal(returnToScheduleId), 50);
@@ -10226,7 +10268,7 @@ function openPersonModal(id, offcanvas, returnToScheduleId, prefill){
         </div>`;
         document.getElementById('dupMergeBtn').onclick = () => {
           mergeCandidateIntoPerson(dupes[0].p, newRec);
-          saveData(); closeModal(); render();
+          const savedM = saveData(); closeModal(); render(); if(newRec.type === 'sub') uploadHeldFiles(dupes[0].p.id, savedM);
           if(submissionId) dismissProfileSubmissions([submissionId]);
           openPersonModal(dupes[0].p.id);
         };
@@ -13815,6 +13857,20 @@ async function openRequestsModal(){
    v16.2 — "Complete your profile" links + the submissions inbox
    ========================================================= */
 function profileLinkUrl(token){ return new URL('/profile/' + encodeURIComponent(token), location.origin).href; }
+// The company or email typed into "Onboard New" is already on the list: send that sub an update link, or make a new one anyway.
+function askSubDuplicate(ex){
+  return new Promise(done => {
+    const coi = ex.compliance && ex.compliance.coi, exp = coi && coi.expires ? ' Insurance expires ' + fmtDate(coi.expires) + '.' : '';
+    const back = document.createElement('div'); back.style.cssText = 'position:fixed;inset:0;background:rgba(20,28,40,.55);z-index:10001;display:flex;align-items:center;justify-content:center;padding:16px';
+    back.innerHTML = `<div class="pp-card" style="max-width:520px;width:100%;background:var(--panel,#fff);padding:18px;border-radius:12px" role="dialog" aria-label="Already on your list">
+      <h3 style="margin:0 0 8px">Already on your list</h3>
+      <div class="hint" style="margin:0 0 14px"><strong>${esc(ex.name)}</strong> looks like the same sub.${esc(exp)} You can send them a link to update their information or documents instead of making a second record.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" id="dupUpd" type="button">Send an update link instead</button><button class="btn small" id="dupNew" type="button">Create a new one anyway</button><button class="btn ghost" id="dupX" type="button">Close</button></div></div>`;
+    document.body.appendChild(back);
+    const fin = v => { back.remove(); done(v); };
+    back.querySelector('#dupUpd').onclick = () => fin('update'); back.querySelector('#dupNew').onclick = () => fin('new'); back.querySelector('#dupX').onclick = () => fin(null);
+  });
+}
 function openSendProfileLinkModal(){
   if(GO_PANES['pm.people'] !== 'write') return;
   const body = document.getElementById('modalBody');
@@ -13825,6 +13881,11 @@ function openSendProfileLinkModal(){
       <div class="field"><label>Company Name *</label><input id="plName" placeholder="e.g. Ferris Concrete" autocomplete="off"></div>
       <div class="field"><label>Email *</label><input id="plEmail" type="email" placeholder="Who the link goes to" autocomplete="off"></div>
     </div>
+    <div class="row2">
+      <div class="field"><label>Contact name (optional)</label><input id="plContact" placeholder="Main point of contact" autocomplete="off"></div>
+      <div class="field"><label>Phone (optional)</label><input id="plPhone" type="tel" placeholder="(555) 123-4567" autocomplete="off"></div>
+    </div>
+    <div class="hint" style="margin:-4px 0 8px">With a contact name, the email starts "Hi Danny,". Without one, it uses the company name.</div>
     <div id="plErr" style="min-height:18px; color:var(--status-delayed); font-size:13px;"></div>
     <div class="modal-actions"><span></span><div class="right">
       <button class="btn ghost" id="plCloseBtn" type="button">Close</button>
@@ -13837,15 +13898,16 @@ function openSendProfileLinkModal(){
     err.textContent = '';
     if(!name){ err.textContent = 'Please enter the company name.'; document.getElementById('plName').focus(); return; }
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ err.textContent = 'Please enter a valid email. That is where the link goes.'; document.getElementById('plEmail').focus(); return; }
-    const dupes = findPossibleDuplicatePeople({ name, email, type: 'sub' }, null).filter(x => x.type === 'sub' || x.p && x.p.type === 'sub');
+    const contactName = document.getElementById('plContact').value.replace(/\s+/g, ' ').trim().slice(0, 100), phone = document.getElementById('plPhone').value.trim().slice(0, 40);
+    const dupes = findPossibleDuplicatePeople({ name, email, type: 'sub' }, null).filter(x => x.p && x.p.type === 'sub');
     if(dupes.length){
-      const nm = (dupes[0].p || dupes[0]).name;
-      let ok = false; try{ ok = await customConfirm('There is already a sub that looks like this: ' + nm + '. Create a new one anyway?'); }catch(e){ ok = confirm('There is already a sub that looks like this: ' + nm + '. Create a new one anyway?'); }
-      if(!ok) return;
+      const ex = dupes[0].p, choice = await askSubDuplicate(ex);
+      if(choice === 'update'){ closeModal(); openSubLinkDialog(ex.id, 'compliance'); return; }
+      if(choice !== 'new') return;
     }
     btn.disabled = true; btn.textContent = 'Creating…';
     const id = uid('ppl');
-    DATA.people.push({ id, type: 'sub', name, email, phone: '', contactName: '', address: '', website: '', city: '', state: '', lat: null, lon: null, availability: 'available', grades: {}, notes: '', skills: [], licStates: [], compliance: {}, teamSize: 1, crewsAvailable: 1 });
+    DATA.people.push({ id, type: 'sub', name, email, phone, contactName, address: '', website: '', city: '', state: '', lat: null, lon: null, availability: 'available', grades: {}, notes: '', skills: [], licStates: [], compliance: {}, teamSize: 1, crewsAvailable: 1 });
     const saved = await saveData();
     if(!saved){ DATA.people = DATA.people.filter(x => x.id !== id); err.textContent = "That didn't save. Please try again."; btn.disabled = false; btn.textContent = 'Create link'; return; }
     try{ await subApi('/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ personId: id, kind: 'created' }) }); }catch(e){}
