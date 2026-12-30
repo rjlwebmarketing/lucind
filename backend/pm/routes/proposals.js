@@ -327,8 +327,11 @@ async function store(req, res, status) {
   }
   if (status !== 'draft') {
     await audit('proposal_' + status, req, null, `${r.info.project.name} (sub link ${r.link.id})`.slice(0, 200));
-    require('../../lib/notify').notify({ kind: 'sub_response', toPane: 'pm.proposals', route: '/pm?view=bids',
-      text: (status === 'declined' ? 'A sub declined the proposal request for ' : 'A sub sent a proposal for ') + String(r.info.project.name || 'a project').slice(0, 120) });
+    // One notice per sub per project: a re-send or an updated proposal replaces the earlier notice instead of stacking another.
+    const who = (r.info.personName || 'A sub'), what = (status === 'declined' ? ' declined the proposal request for ' : ' sent a proposal for ') + String(r.info.project.name || 'a project').slice(0, 120);
+    const text = (who + what).slice(0, 300);
+    try { await pool.query("UPDATE notifications SET resolved_at = ? WHERE kind = 'sub_response' AND resolved_at IS NULL AND text IN (?, ?)", [Date.now(), (who + ' declined the proposal request for ' + String(r.info.project.name || 'a project').slice(0, 120)).slice(0, 300), (who + ' sent a proposal for ' + String(r.info.project.name || 'a project').slice(0, 120)).slice(0, 300)]); } catch (e) { /* the new notice still goes out */ }
+    require('../../lib/notify').notify({ kind: 'sub_response', toPane: 'pm.proposals', route: '/pm?view=bids', text });
   }
   res.json({ ok: true, status, savedAt: now });
 }

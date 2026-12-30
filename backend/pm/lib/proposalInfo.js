@@ -36,7 +36,7 @@ function infoFor(board, projectId, inviteId, now) {
   if (p.status === 'Completed') closed = 'project_done';
   else if (props.some(x => x.status === 'awarded' && !(x.phaseId))) closed = 'awarded';
   else if (b.dueAt && dueMs(b.dueAt) && now > dueMs(b.dueAt) + GRACE_MS) closed = 'past_due';
-  return { project: safe, contact, closed, personId: inv.personId || '', pastDue: !!(dueMs(b.dueAt) && now > dueMs(b.dueAt)) };
+  return { project: safe, contact, personName: pe ? str(pe.name).trim().slice(0, 120) : '', closed, personId: inv.personId || '', pastDue: !!(dueMs(b.dueAt) && now > dueMs(b.dueAt)) };
 }
 
 module.exports = { infoFor, GRACE_MS };
