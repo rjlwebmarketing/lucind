@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="app-build" content="10.37.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
+<meta name="app-build" content="10.38.0"><title>Lucas Industrial | Platform</title><link rel="icon" type="image/png" href="/logo.png"><link rel="apple-touch-icon" href="/logo.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{
@@ -73,7 +73,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 #bpTitle{text-transform:none}
 </style></head><body>
 <div id="app"></div>
-<script>/* Short sub link: go.lucasindustrial.us/profile/CODE opens the sub page (no sign-in). */(function(){ var m = location.pathname.match(/^\/profile\/([A-Za-z0-9_-]{7,100})\/?$/); if(m) location.replace("/app/profile.html?t=" + m[1]); })();</script>
+<script>/* Short sub link: go.lucasindustrial.us/profile/CODE opens the sub page (no sign-in). */(function(){ var m = location.pathname.match(/^\/profile\/([A-Za-z0-9_-]{7,100})\/?$/); if(m) location.replace("/app/profile.html?t=" + m[1]); var q = location.pathname.match(/^\/proposal\/([A-Za-z0-9_-]{7,100})\/?$/); if(q) location.replace("/app/proposal.html?t=" + q[1] + (/[?&]decline=1(&|$)/.test(location.search) ? "&decline=1" : "")); })();</script>
 <script src="/config.js"></script>
 <script>
 const $ = s => document.querySelector(s);

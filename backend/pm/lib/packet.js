@@ -278,9 +278,11 @@ async function buildSubBrief(info, opts) {
       info.phases.map(ph => ({ cells: ['Phase ' + ph.number, day(ph.plannedStart), day(ph.plannedEnd), (ph.requiredSkills || []).join(', ')] })), 'No phases.');
   }
   L.h2('Scope of work');
-  L.text(info.scope && info.scope.trim() ? info.scope.trim() : 'The detailed scope will be added here. Until then, please use the information above and contact Lucas Industrial with questions.', { size: 10, after: 6 });
+  const tasks = info.tasks || [];
+  if (tasks.length) tasks.forEach((t, i) => { L.text((i + 1) + '. ' + clean(t.title || 'Task'), { size: 10.5, bold: true, after: t.detail ? 1 : 5 }); if (t.detail) L.text(clean(t.detail), { size: 10, after: 6 }); });
+  else L.text(info.scope && info.scope.trim() ? info.scope.trim() : 'The detailed scope will be added here. Until then, please use the information above and contact Lucas Industrial with questions.', { size: 10, after: 6 });
   L.h2('What to include in your proposal');
-  L.text('Your total price (or a price per phase), what is included and excluded, how long your price is good for, and your earliest start.', { size: 10 });
+  L.text('Your total price for the entire scope of work (or a price per phase), and your confirmation that you can complete all of it. If you can only do part of it, please let us know that you can’t bid.', { size: 10 });
   const bytes = await pdf.save();
   return { pdf: Buffer.from(bytes), name: safeName((opts.fileBase || info.name) + ' - Project Details') + '.pdf' };
 }

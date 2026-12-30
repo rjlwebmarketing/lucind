@@ -66,6 +66,7 @@ function validateProposal(d, phaseIds, strict) {
     if (s === null) return bad(key, `${label} is too long or not text.`);
     v[key] = s;
   }
+  v.confirmedScope = d.confirmedScope === true;
   if (v.email && !EMAIL_RE.test(v.email)) return bad('email', 'That email address does not look right.');
   if (v.phone && !PHONE_RE.test(v.phone)) return bad('phone', 'That phone number does not look right.');
   for (const key of ['validUntil', 'earliestStart']) {
@@ -90,6 +91,7 @@ function validateProposal(d, phaseIds, strict) {
   }
   if (strict) {
     if (!v.prices.length) return bad('prices', 'Please enter your price.');
+    if (!v.confirmedScope) return bad('confirmedScope', 'Please confirm you can complete the entire scope of work to send your proposal. If you can’t, use “We can’t bid” below.');
     if (!v.contactName) return bad('contactName', 'Please enter your name.');
     if (!v.phone && !v.email) return bad('phone', 'Please give a phone number or an email address.');
   }
@@ -110,7 +112,25 @@ async function tokenFor(linkId) {
   const mac = crypto.createHmac('sha256', await linkKey()).update('proposal-link:' + linkId).digest('base64url').slice(0, 32);
   return linkId + '.' + mac;
 }
-async function linkFromToken(t) {
+const CODE_RE = /^[A-HJ-NP-Za-km-z2-9]{7}$/;
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+function makeCode() { let c = ''; while (c.length < 7) { const b = crypto.randomBytes(1)[0]; if (b < 228) c += CODE_CHARS[b % 57]; } return c; }
+// Every link gets a short 7-character code (shown in e-mails). Old rows get one the first time it is asked for.
+async function codeFor(linkId, existing) {
+  if (existing) return existing;
+  const [r0] = await pool.query('SELECT code FROM proposal_links WHERE id = ?', [Number(linkId)]);
+  if (r0.length && r0[0].code) return r0[0].code;
+  for (let i = 0; i < 8; i++) { const c = makeCode(); try { await pool.query('UPDATE proposal_links SET code = ? WHERE id = ? AND code IS NULL', [c, Number(linkId)]); } catch (e) { continue; } const [r] = await pool.query('SELECT code FROM proposal_links WHERE id = ?', [Number(linkId)]); if (r.length && r[0].code) return r[0].code; }
+  return null;
+}
+async function linkFromToken(t, ip) {
+  if (typeof t === 'string' && CODE_RE.test(t)) {
+    const recent = ip ? (windows.get('pcodemiss:' + ip) || []).filter(x => Date.now() - x < 3600000).length : 0;
+    if (recent >= 30) return null;   // wrong guesses are limited per address
+    const [rows] = await pool.query('SELECT id, project_id, invite_id, person_id FROM proposal_links WHERE code = ?', [t]);
+    if (!rows.length && ip) hit('pcodemiss', ip, 1e9, 3600000);   // only misses count
+    return rows.length ? rows[0] : null;
+  }
   if (typeof t !== 'string' || t.length < 10 || t.length > 80) return null;
   const m = /^(\d{1,12})\.([A-Za-z0-9_-]{32})$/.exec(t); if (!m) return null;
   const good = await tokenFor(m[1]);
@@ -163,7 +183,7 @@ router.post('/links/batch', requireAuth(...STAFF), wrap(async (req, res) => {
       [rows] = await pool.query('SELECT id FROM proposal_links WHERE project_id = ? AND invite_id = ?', [projectId, inviteId]);
     }
     const linkId = Number(rows[0].id);
-    out.push({ inviteId, linkId, token: await tokenFor(linkId) });
+    out.push({ inviteId, linkId, token: await tokenFor(linkId), code: await codeFor(linkId) });
   }
   res.json({ items: out });
 }));
@@ -191,7 +211,7 @@ router.post('/send', requireAuth(...STAFF), express.json({ limit: '200kb' }), wr
     // The only place it goes is the e-mail on that sub's own record (never an address from the request).
     const pe = people.get(String(rows[0].person_id || '')); const to = pe && String(pe.email || '').trim();
     if (!to || !EMAIL_RE.test(to)) { out.push({ inviteId, ok: false, error: 'bad_recipient' }); continue; }
-    const token = await tokenFor(Number(rows[0].id)), url = appBase() + '/app/proposal.html?t=' + encodeURIComponent(token), decline = url + '&decline=1';
+    const code = await codeFor(rows[0].id), token = code || await tokenFor(Number(rows[0].id)), url = code ? appBase() + '/proposal/' + code : appBase() + '/app/proposal.html?t=' + encodeURIComponent(token), decline = url + (url.includes('?') ? '&' : '?') + 'decline=1';
     const htmlText = text.split('{LINK}').join(url);
     // the plain-text version also carries the "can't bid" link, right after the personal link
     const blocks = htmlText.split(/\n{2,}/), at = blocks.findIndex(x => x.trim() === url);
@@ -238,7 +258,7 @@ router.post('/handle', requireAuth(...STAFF), wrap(async (req, res) => {
 // Resolves a token to the live link, the project info, and whether answers are still accepted.
 async function resolve(req, res, t, rateName, max) {
   if (!hit(rateName, ipKey(req.ip), max, 60 * 60 * 1000)) { res.status(429).json({ error: 'too_many_requests' }); return null; }
-  const link = await linkFromToken(t);
+  const link = await linkFromToken(t, ipKey(req.ip));
   if (!link) { res.status(404).json({ error: 'invalid_link' }); return null; }
   const board = await loadBoard();
   const info = infoFor(board, link.project_id, link.invite_id, Date.now());
@@ -252,7 +272,7 @@ router.get('/info', wrap(async (req, res) => {
   const [rows] = await pool.query('SELECT link_id, status, version, handled_version, updated_at, submitted_at, data_json FROM proposal_submissions WHERE link_id = ?', [r.link.id]);
   const mine = rows.length ? shape(rows[0]) : null;
   // The sub's own answer, minus staff bookkeeping.
-  res.json({ project: r.info.project, closed: r.info.closed, pastDue: r.info.pastDue, mine: mine ? { status: mine.status, updatedAt: mine.updatedAt, submittedAt: mine.submittedAt, data: mine.data } : null });
+  res.json({ project: r.info.project, contact: r.info.contact, closed: r.info.closed, pastDue: r.info.pastDue, mine: mine ? { status: mine.status, updatedAt: mine.updatedAt, submittedAt: mine.submittedAt, data: mine.data } : null });
 }));
 
 async function store(req, res, status) {
@@ -271,6 +291,9 @@ async function store(req, res, status) {
     const checked = validateProposal(body.data, phaseIds, status === 'submitted');
     if (checked.error) return res.status(400).json(checked);
     data = checked.value;
+    // Someone other than the contact on file may fill this in. Record that on the submission (the sub's profile is never changed by it).
+    const on = r.info.contact || {}, low = x => String(x || '').trim().toLowerCase(), dig = x => String(x || '').replace(/\D/g, '');
+    data.byOther = !!((on.name && data.contactName && low(on.name) !== low(data.contactName)) || (on.email && data.email && low(on.email) !== low(data.email)) || (on.phone && data.phone && dig(on.phone) !== dig(data.phone)));
   }
   const now = Date.now();
   const [rows] = await pool.query('SELECT version, status, data_json FROM proposal_submissions WHERE link_id = ?', [r.link.id]);
@@ -288,6 +311,19 @@ async function store(req, res, status) {
       await pool.query('UPDATE proposal_submissions SET status = ?, version = version + 1, updated_at = ?, submitted_at = ?, ip = ?, data_json = ? WHERE link_id = ?',
         [status, now, status === 'draft' ? null : now, String(req.ip || '').slice(0, 64), JSON.stringify(data), r.link.id]);
     }
+  }
+  if (status !== 'draft' && r.info.personId) {
+    // Put it in the sub's History so it is on their record, not only on the project.
+    try {
+      const nm = String(r.info.project.name || 'a project').slice(0, 80);
+      let text;
+      if (status === 'declined') text = ('Declined the proposal request for ' + nm + (data.reason ? ': ' + data.reason : '')).slice(0, 500);
+      else {
+        const total = (data.prices || []).reduce((a, x) => a + x.price, 0), who = [data.contactName, data.email || data.phone].filter(Boolean).join(', ');
+        text = ('Sent a proposal for ' + nm + ': $' + total.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ', confirmed the entire scope' + (data.byOther ? ' (sent by ' + who + ', not the contact on file)' : '')).slice(0, 500);
+      }
+      await pool.query('INSERT INTO person_events (at, person_id, kind, text, user_id, user_name, via_link, file_id) VALUES (?, ?, ?, ?, NULL, NULL, ?, NULL)', [now, String(r.info.personId), 'proposal', text, r.link.id]);
+    } catch (e) { console.error('[proposals] history entry failed', e.message); }
   }
   if (status !== 'draft') {
     await audit('proposal_' + status, req, null, `${r.info.project.name} (sub link ${r.link.id})`.slice(0, 200));

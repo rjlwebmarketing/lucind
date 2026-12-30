@@ -23,14 +23,20 @@ function infoFor(board, projectId, inviteId, now) {
     plannedStart: str(p.plannedStart).slice(0, 10), plannedEnd: str(p.plannedEnd).slice(0, 10),
     requiredSkills: (p.requiredSkills || []).map(str).filter(Boolean).slice(0, 30),
     crewNeeded: Number.isFinite(Number(p.crewNeeded)) ? Number(p.crewNeeded) : null,
-    phases, scope: str(b.scope), dueAt: str(b.dueAt)
+    phases, scope: str(b.scope), dueAt: str(b.dueAt),
+    // The Scope of Work task list (the same list the PM tracks), as the Estimator wrote it.
+    tasks: ((p.sow && p.sow.tasks) || []).filter(t => t && !t.void && (str(t.title).trim() || str(t.detail).trim())).slice(0, 60)
+      .map(t => ({ title: str(t.title).trim().slice(0, 300), detail: str(t.detail).trim().slice(0, 3000) }))
   };
+  // The sub's own contact details on file, used only to pre-fill their own form (they can change them).
+  const pe = inv.personId ? (board.people || []).find(x => x && String(x.id) === String(inv.personId)) : null;
+  const contact = pe ? { name: str(pe.contactName).trim().slice(0, 100), phone: str(pe.phone).trim().slice(0, 40), email: str(pe.email).trim().slice(0, 120) } : { name: '', phone: '', email: '' };
   let closed = null;
   const props = (b.proposals || []).filter(x => x && !x.void);
   if (p.status === 'Completed') closed = 'project_done';
   else if (props.some(x => x.status === 'awarded' && !(x.phaseId))) closed = 'awarded';
   else if (b.dueAt && dueMs(b.dueAt) && now > dueMs(b.dueAt) + GRACE_MS) closed = 'past_due';
-  return { project: safe, closed, personId: inv.personId || '', pastDue: !!(dueMs(b.dueAt) && now > dueMs(b.dueAt)) };
+  return { project: safe, contact, closed, personId: inv.personId || '', pastDue: !!(dueMs(b.dueAt) && now > dueMs(b.dueAt)) };
 }
 
 module.exports = { infoFor, GRACE_MS };

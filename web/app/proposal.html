@@ -24,6 +24,8 @@
   @media (max-width:520px){ dl.facts{grid-template-columns:1fr;} dl.facts dt{margin-top:6px;} }
   table{width:100%; border-collapse:collapse; font-size:13.5px; margin:6px 0 4px;}
   th,td{text-align:left; padding:7px 6px; border-bottom:1px solid var(--line);} th{color:var(--dim); font-weight:600; font-size:12px;}
+  .task{display:grid; grid-template-columns:28px 1fr; gap:8px; padding:10px 0; border-top:1px solid var(--line);} .task:first-child{border-top:0;} .task .tn{font-weight:700; color:#5a6a6b; text-align:right;} .task .tt{font-weight:600; overflow-wrap:anywhere;} .task .td{white-space:pre-wrap; font-size:13.5px; background:#F6F9F9; border:1px solid var(--line); border-radius:4px; padding:8px 10px; margin-top:4px; overflow-wrap:anywhere;}
+  .chk{display:flex; gap:10px; align-items:flex-start; margin:14px 0 2px; font-size:14.5px; cursor:pointer;} .chk input{width:auto; margin-top:3px; flex:0 0 auto; transform:scale(1.15);}
   .scope{white-space:pre-wrap; font-size:14px; background:#F6F9F9; border:1px solid var(--line); border-radius:4px; padding:10px 12px;}
   label.field{display:block; margin-bottom:15px; font-size:13px; font-weight:600;}
   label.field .opt{font-weight:400; color:var(--dim);}
@@ -127,6 +129,7 @@ function detailsCard(){
       el('table', {}, el('thead', {}, el('tr', {}, ['Phase', 'Start', 'Finish', 'Skills'].map(h => el('th', { text: h })))),
         el('tbody', {}, p.phases.map(ph => el('tr', {}, el('td', { text: 'Phase ' + ph.number }), el('td', { text: fmtDay(ph.plannedStart) || 'TBD' }), el('td', { text: fmtDay(ph.plannedEnd) || 'TBD' }), el('td', { text: (ph.requiredSkills || []).join(', ') })))))) : null,
     el('h2', { text: 'Scope of work', style: 'margin-top:14px;' }),
+    (p.tasks || []).length ? el('div', { class: 'tasks' }, p.tasks.map((t, i) => el('div', { class: 'task' }, el('div', { class: 'tn', text: String(i + 1) }), el('div', {}, el('div', { class: 'tt', text: t.title || 'Task ' + (i + 1) }), t.detail ? el('div', { class: 'td', text: t.detail }) : null)))) :
     p.scope && p.scope.trim() ? el('div', { class: 'scope', text: p.scope.trim() }) : el('p', { class: 'lead', text: 'A detailed scope has not been added yet. Use the information above, and contact us with any questions.' }),
     el('a', { class: 'dl', href: BACKEND_URL + '/api/proposals/pdf?t=' + encodeURIComponent(token), target: '_blank', rel: 'noopener', text: '⬇ Download project details (PDF)' }));
 }
@@ -180,26 +183,32 @@ function render(){
   const draftBtn = el('button', { class: 'alt', type: 'button', text: 'Save draft & finish later' });
   const declineBtn = el('button', { class: 'link', type: 'button', text: mine && mine.status === 'declined' ? 'Update my note' : "We can't bid on this project" });
   const phases = p.phases || [];
+  const on = info.contact || {}, onFile = !!(on.name || on.phone || on.email), nTasks = (p.tasks || []).length;
+  const pre = k => d[k] !== undefined && d[k] !== null ? d[k] : (on[{ contactName: 'name', phone: 'phone', email: 'email' }[k]] || '');
+  const confirm = el('input', { type: 'checkbox', name: 'confirmedScope' }); confirm.checked = d.confirmedScope === true;
+  const confirmErr = el('div', { class: 'err', hidden: '' }); errs.confirmedScope = confirmErr;
 
   const form = el('form', { novalidate: '' },
     el('h2', { text: 'Your proposal' }),
     el('p', { class: 'lead', text: 'Take your time. Save a draft and come back to this same link whenever you like; nothing is sent to us until you press “Send my proposal”.' }),
     banner, okNote,
-    el('div', { class: 'row' }, field('contactName', 'Your name', { ac: 'name' }), field('phone', 'Phone', { type: 'tel', ac: 'tel', mode: 'tel', max: 40 })),
-    field('email', 'Email', { type: 'email', ac: 'email', mode: 'email' }),
+    el('h2', { text: 'Who is sending this?', style: 'margin-top:6px;' }),
+    el('p', { class: 'lead', text: onFile ? 'We filled this in from our records. If someone else is sending the proposal, just change it.' : 'So we know who to contact about this proposal.' }),
+    el('div', { class: 'row' }, field('contactName', 'Your name', { ac: 'name', value: pre('contactName') }), field('phone', 'Phone', { type: 'tel', ac: 'tel', mode: 'tel', max: 40, value: pre('phone') })),
+    field('email', 'Email', { type: 'email', ac: 'email', mode: 'email', value: pre('email') }),
     el('h2', { text: 'Price', style: 'margin-top:6px;' }),
-    phases.length ? [phases.map(ph => priceRow(ph.id, 'Phase ' + ph.number + ' price ($)')), priceRow('', 'Or: one price for the whole project ($)', 'Fill in per-phase prices, or one price for everything, or both.')] : priceRow('', 'Total price ($)'),
+    phases.length ? [phases.map(ph => priceRow(ph.id, 'Phase ' + ph.number + ' price ($)')), priceRow('', 'Or: one price for the whole project ($)', 'Fill in per-phase prices, or one price for everything, or both.')] : priceRow('', 'Total price ($)', nTasks ? 'One price for all ' + nTasks + ' task' + (nTasks === 1 ? '' : 's') + ' in the scope of work above.' : 'One price for the work described above.'),
     priceErr,
-    field('included', 'What is included', { area: true, optional: true }),
-    field('excluded', 'What is excluded', { area: true, optional: true }),
-    field('notes', 'Anything else we should know?', { area: true, optional: true }),
-    el('div', { class: 'never', text: 'Please don’t include Social Security numbers, bank details or tax ID numbers here.' }),
+    el('label', { class: 'chk' }, confirm, el('span', {}, 'I confirm we can complete ', el('strong', { text: nTasks ? 'all ' + nTasks + ' task' + (nTasks === 1 ? '' : 's') : 'the entire scope of work' }), nTasks ? ' in the scope of work above for this price.' : ' for this price.')),
+    el('div', { class: 'hint', text: 'Required to send. If you can only do part of it, use “We can’t bid” below and let us know.' }),
+    confirmErr,
     el('div', { class: 'hp' }, el('label', {}, 'Leave this empty', hp)),
     submit, draftBtn, declineBtn);
 
   const collect = () => {
     const data = { hp: hp.value };
     for(const k of Object.keys(inputs)) data[k] = inputs[k].value;
+    data.confirmedScope = confirm.checked;
     data.prices = priceInputs.map(x => ({ phaseId: x.phaseId, price: x.input.value.trim() })).filter(x => x.price !== '');
     return data;
   };
@@ -207,7 +216,7 @@ function render(){
   const showErr = (res, body) => {
     if(res.status === 400 && body.field){
       const e = body.field === 'prices' ? priceErr : errs[body.field];
-      if(e){ e.textContent = body.message || 'Please check this.'; e.hidden = false; (inputs[body.field] || e).scrollIntoView && (inputs[body.field] || e).scrollIntoView({ block: 'center' }); }
+      if(e){ e.textContent = body.message || 'Please check this.'; e.hidden = false; (inputs[body.field] || (body.field === 'confirmedScope' ? confirm : e)).scrollIntoView({ block: 'center' }); }
       else { banner.textContent = body.message || 'Please check what you entered.'; banner.hidden = false; }
     } else if(res.status === 410){ start(); return; }
     else if(res.status === 429) { banner.textContent = 'Too many tries from this connection. Please wait a little while and try again.'; banner.hidden = false; }
@@ -231,7 +240,7 @@ function render(){
     showErr(res, body);
   }));
   const openDecline = () => {
-    const REASONS = ['Can’t make the dates', 'Too busy right now', 'Not a fit for us', 'Other'];
+    const REASONS = ['Can’t do the full scope', 'Can’t make the dates', 'Too busy right now', 'Not a fit for us', 'Other'];
     let chosen = '';
     const note = el('textarea', { maxlength: '900', placeholder: 'Add a note (optional)' });
     const prior = mine && mine.status === 'declined' ? (mine.data.reason || '') : '';

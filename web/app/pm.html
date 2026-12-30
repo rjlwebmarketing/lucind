@@ -1096,7 +1096,7 @@ h1,h2,h3,h4,h5,.pk-h b,.mp-h b,.es-aic summary{text-transform:capitalize}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="/config.js"></script>
-<script src="/app/media.js?v=10.37.0"></script>
+<script src="/app/media.js?v=10.38.0"></script>
 <script src="/app/compliance.js?v=10.5.0"></script>
 <script>
 /* =========================================================
@@ -7906,7 +7906,7 @@ function bidsEmailText(p, kind){
 }
 /* ---- What subs have done on their links (opened it, saved a draft, sent a proposal, declined) ---- */
 const BIDSUB = { items: [], views: [], at: 0, loading: false };
-function proposalLinkUrl(token){ return new URL('/app/proposal.html', location.origin).href + '?t=' + encodeURIComponent(token); }
+function proposalLinkUrl(token, code){ return code ? new URL('/proposal/' + encodeURIComponent(code), location.origin).href : new URL('/app/proposal.html', location.origin).href + '?t=' + encodeURIComponent(token); }
 async function bidsRefreshSubs(){
   if(!GATE_PASSED || BIDSUB.loading) return;
   BIDSUB.loading = true;
@@ -7939,7 +7939,7 @@ function bidsResponseSummary(x, p){
   const ph = id => id ? 'Phase ' + ((p.phases || []).find(z => z.id === id) || {}).number : 'Whole project';
   const bits = (d.prices || []).map(r => `${esc(ph(r.phaseId))}: <strong class="mono">${mUsd(r.price)}</strong>`);
   const extra = [d.earliestStart ? 'earliest start ' + esc(fmtDate(d.earliestStart)) : '', d.validUntil ? 'price good until ' + esc(fmtDate(d.validUntil)) : ''].filter(Boolean).join(' · ');
-  return `<strong>Sent a proposal</strong> (${bits.join(' · ')})${extra ? '<br><span style="font-size:12px; color:var(--text-faint);">' + extra + '</span>' : ''}${d.included ? '<br><span style="font-size:12px;">Included: ' + esc(d.included) + '</span>' : ''}${d.excluded ? '<br><span style="font-size:12px;">Excluded: ' + esc(d.excluded) + '</span>' : ''}${d.notes ? '<br><span style="font-size:12px;">Notes: ' + esc(d.notes) + '</span>' : ''}<br><span style="font-size:12px; color:var(--text-faint);">${esc([d.contactName, d.phone, d.email].filter(Boolean).join(' · '))}</span>`;
+  return `<strong>Sent a proposal</strong> (${bits.join(' · ')})${extra ? '<br><span style="font-size:12px; color:var(--text-faint);">' + extra + '</span>' : ''}${d.included ? '<br><span style="font-size:12px;">Included: ' + esc(d.included) + '</span>' : ''}${d.excluded ? '<br><span style="font-size:12px;">Excluded: ' + esc(d.excluded) + '</span>' : ''}${d.notes ? '<br><span style="font-size:12px;">Notes: ' + esc(d.notes) + '</span>' : ''}${d.confirmedScope ? '<br><span style="font-size:12px;">&#10003; Confirmed they can complete the entire scope of work</span>' : ''}<br><span style="font-size:12px; color:var(--text-faint);">${esc([d.contactName, d.phone, d.email].filter(Boolean).join(' · '))}${d.byOther ? ' &middot; <strong style="color:var(--status-delayed);">not the contact on file</strong>' : ''}</span>`;
 }
 function bidsActivityLine(pid, i){
   const { sub, view } = bidsSubActivity(pid, i.id);
@@ -7978,7 +7978,7 @@ async function bidsAcceptResponse(pid, linkId){
     if(kept.length) await customAlert(`${bidsPersonName(inv)} has been marked declined, but their awarded proposal was left alone. Use Reopen on it if the award should be cancelled.`);
   } else {
     const d = x.data || {}, today = new Date(x.submittedAt || Date.now()).toISOString().slice(0, 10);
-    const note = [d.earliestStart ? 'Earliest start: ' + fmtDate(d.earliestStart) : '', d.included ? 'Included: ' + d.included : '', d.excluded ? 'Excluded: ' + d.excluded : '', d.notes ? 'Notes: ' + d.notes : '', [d.contactName, d.phone, d.email].filter(Boolean).length ? 'Contact: ' + [d.contactName, d.phone, d.email].filter(Boolean).join(', ') : ''].filter(Boolean).join('\n');
+    const note = [d.earliestStart ? 'Earliest start: ' + fmtDate(d.earliestStart) : '', d.included ? 'Included: ' + d.included : '', d.excluded ? 'Excluded: ' + d.excluded : '', d.notes ? 'Notes: ' + d.notes : '', d.confirmedScope ? 'Confirmed they can complete the entire scope of work' : '', [d.contactName, d.phone, d.email].filter(Boolean).length ? (d.byOther ? 'Sent by (not the contact on file): ' : 'Contact: ') + [d.contactName, d.phone, d.email].filter(Boolean).join(', ') : ''].filter(Boolean).join('\n');
     const seen = new Set();
     (d.prices || []).forEach(r => {
       const ph = r.phaseId || ''; seen.add(ph);
@@ -8062,7 +8062,7 @@ async function openBidEmailModal(pid, inviteIds, kind, pendingPersonIds){
     try{
       const res = await authFetch(`${BACKEND_URL}/api/proposals/links/batch`, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ projectId: pid, items: need.map(r => ({ inviteId: r.i.id, personId: r.personId || '' })) }) });
       const j = await res.json().catch(() => ({})); if(!res.ok) throw new Error('links');
-      (j.items || []).forEach(it => { const r = need.find(z => z.i && z.i.id === it.inviteId); if(r && it.token) r.url = proposalLinkUrl(it.token); });
+      (j.items || []).forEach(it => { const r = need.find(z => z.i && z.i.id === it.inviteId); if(r && it.token) r.url = proposalLinkUrl(it.token, it.code); });
     }catch(e){ msg.textContent = 'The personal links could not be made just now. Check your connection and try again.'; return false; }
     return need.every(r => r.url);
   };
@@ -8086,9 +8086,12 @@ async function openBidEmailModal(pid, inviteIds, kind, pendingPersonIds){
     if(ok) (j.items || []).forEach(it => { const r = targets.find(z => z.i && z.i.id === it.inviteId); if(!r) return; if(it.ok){ markSent(r); r.err = ''; sent++; } else r.err = ERR[it.error] || 'Did not send.'; });
     if(sent) await saveData();
     rows.forEach(paint); refresh();
-    if(sent && showToast) showToast({ text: sent === 1 ? 'E-mail sent.' : sent + ' e-mails sent.', force: true });
     if(targets.length - sent && ok) msg.textContent = (targets.length - sent) + ' did not send. See the red note on each.';
-    if(!sent){ sendBtn.disabled = todo().length === 0; }
+    if(!sent){ sendBtn.disabled = todo().length === 0; return; }
+    const toast = sent === 1 ? 'E-mail sent to ' + nameOf(targets.find(r => r.sentAt)) + '.' : sent + ' e-mails sent.';
+    // Everything went out: go back to this project's request-for-proposal page (the list now shows them as invited).
+    if(rows.every(r => r.sentAt)){ setTimeout(() => { bidsCloseModal(); if(showToast) showToast({ text: toast, force: true }); }, 700); }
+    else if(showToast) showToast({ text: toast + ' Subs with no e-mail on file still need their link sent another way.', force: true });
   };
   body.onclick = async ev => {
     const bt = ev.target.closest('[data-b]'); if(!bt) return;
@@ -9298,7 +9301,7 @@ async function renderPersonHistory(mount, personId){
     if(rb){ const q = j.pending; const nm = (DATA.people.find(x => x.id === personId) || {}).name || 'the sub';
       rb.innerHTML = q ? '<div class="pp-alert ok"><span>\u2709\ufe0f</span><span>' + esc(q.by) + ' sent ' + esc(nm) + ' a request to update their ' + esc(q.data) + ' on ' + esc(new Date(q.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) + '. Waiting on them.</span></div>' : ''; }
     const fmt = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const hot = e => e.kind === 'completed' || e.kind === 'doc' || e.kind === 'update';
+    const hot = e => e.kind === 'completed' || e.kind === 'doc' || e.kind === 'update' || e.kind === 'proposal';
     window.__evl = ev.length; if(window.__updEv) window.__updEv();
     mount.innerHTML = `<div style="font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-faint)">Links &amp; uploads</div>` + (ev.length
       ? `<table class="responsive-table" style="margin-top:6px"><thead><tr><th>When</th><th>What</th></tr></thead><tbody>${ev.map(e => `<tr><td data-label="When" style="white-space:nowrap">${esc(fmt(e.at))}</td><td data-label="What" style="${hot(e) ? 'color:var(--ok,#1b7f3b)' : ''}">${esc(e.text)}${e.by && !e.text.includes(e.by) ? ' <span class="hint" style="margin:0">(' + esc(e.by) + ')</span>' : ''}</td></tr>`).join('')}</tbody></table>`

@@ -185,6 +185,9 @@ const DDL = [
 const WHO_TABLES = ['project_events', 'money_archive', 'board_history', 'closed_packets', 'house_rules', 'proposal_links', 'requests', 'intake_invites', 'suggestions', 'drive_connection'];
 async function ensureSchema() {
   for (const stmt of DDL) await pool.query(stmt);
+  // short link code (7 characters) for the sub's proposal link; the long link keeps working
+  try { await pool.query('ALTER TABLE proposal_links ADD COLUMN code VARCHAR(12) NULL'); } catch (e) { /* already there */ }
+  try { await pool.query('CREATE UNIQUE INDEX uq_proposal_links_code ON proposal_links (code)'); } catch (e) { /* already there */ }
   for (const t of WHO_TABLES) {
     for (const col of ['user_id BIGINT NULL', 'user_name VARCHAR(120) NULL', 'user_username VARCHAR(40) NULL']) {
       try { await pool.query('ALTER TABLE ' + t + ' ADD COLUMN ' + col); } catch (e) { /* already there */ }
